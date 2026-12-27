@@ -26,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 KIT = HERE.parents[1]
 SOURCE = "android/server/"
 AUTHOR = "UnNamedKiller"
-VERSION, CODE = "1.16", 23      # XIFO Server's own version and versionCode (app/AndroidManifest.xml)
+VERSION, CODE = "1.18", 25      # XIFO Server's own version and versionCode (app/AndroidManifest.xml)
 REVISION = 1                    # raise with every change here to the phone setup script
 TOOLS = CODE * 100 + REVISION   # what the phone tools call themselves: above every XIFO Server versionCode
 PACKAGE = "com/xifo/servercontrol/"
@@ -35,9 +35,9 @@ LOCALHOST = "127.0.0.1"
 
 # SHA-256 of every file in android/server: what the edits below were written for. The folder holds nothing else
 # but its README.md (SOURCE_ZIP is the archive they came out of, "XIFO-Server-app-source.zip").
-SOURCE_ZIP = "a8d81a1ef53442c0ad49bbdc0436bf44615992d690416ab69e94e5fe44af83c7"
+SOURCE_ZIP = "09e998b7cacbe17e4229049c603f72fb8bc099e1a79efafd3419a0c779c3692a"
 FILES = {
-    "app/AndroidManifest.xml": "7b75e21bc36cf45189a9331405751f90920bdf4bcb5c04fd6644df4ee7c3ef29",
+    "app/AndroidManifest.xml": "7f94354df2192328410e19ac41054780be996f1f4fd8cbc67429e199bb79b556",
     "app/assets/fonts/FONTS-LICENSE.txt": "f47d1cf71cc39b567cbcc94920f8513ad2fbe5f5c45fbda55f5f8789ce7bd13c",
     "app/src/com/xifo/servercontrol/ApkProvider.java": "0a9132bd50fb0676f557c571c71fe23e754ee545e901ebddde94a69e89c5a343",
     "app/src/com/xifo/servercontrol/CrashCatcher.java": "03f47206e6f2db7d0385c8a70dd8778c8b3fe19dc15e0e56e82e787c71369454",
@@ -61,14 +61,14 @@ FILES = {
     "server/launcher_bridge6.py": "268c4ed2a70bab56d83a2120074256197b1795cf29def8ee256c4c7b59f0aefb",
     "server/make_setup.py": "02f145454d3e8a8f3856e403e449c78def91b09b34d6dde75feb6acfe6a67364",
     "server/relay.sh": "d04be20259914eb3527957a8ae0729e69bb8dde59adec3dec0fcb1c33fd94f07",
-    "server/setup.template.sh": "c65cb7a2e682a7c470c0d23591d460b378c5dbc2b126914551a655d30d01be0d",
+    "server/setup.template.sh": "d8a505f767495b29ec9764501fc2b7672799d3d601c3e45363affc6686cf21ff",
     "server/xifo_accounts.py": "778be6e44a2a87be9fb6663d7772e050de09c2d9d29fe53b75895d3e25e32de3",
     "server/xifo_chars.py": "e90be0db78a3f228106e631780f3a85d71626095fdb23f2493f06e8c21f23c1e",
     "server/xifo_coop.py": "acc6e60f59f72f49c59f46f9c3ef0f488614d81da573c6c389ab1239ef4cce8d",
     "server/xifo_gm.py": "85c4b1ccb97b0511da39f995fe8e5382e13fd9f5c96767d990ae075a3344fedb",
     "server/xifo_gm_queue.lua": "e4b8d732b947a9a209c871d335e88678414692ad1c29a536cd7003f0abb25ce3",
     "server/xifo_perf.py": "11f4fde9a7c8fa5c2b25f556d9ff91ca8a86a752880b24ffe179c3b6f485f84c",
-    "server/xifo_rules.py": "43574b8da1d6ea4752167e99ce2b189d1a6ceeecf23bd7c66cf7659954bb260a",
+    "server/xifo_rules.py": "e255fd5625ff272bc40f305ccddada33a488b14ddd2364f3e603028c350f5ee8",
     "server/xifo_server_message.lua": "c00fafb1e20f416e3a43367641fb7ebcd3db9b61b3d3486768b179a479753431",
     "server/xifoctl.lua": "255a85c8e4f5dcf7a1bd9051d58487bd54f83f5e69d4c48c1ccf7e8485266035",
     "server/zz_xifo_phone_bot_habits.lua": "0e5790259cad342f042702133d7339680d13b8b55a8e4739766e13e803e2221d",
@@ -88,7 +88,7 @@ PARTS = (("@@XIFOCTL_LUA@@", "xifoctl.lua"), ("@@XIFO_ACCOUNTS_PY@@", "xifo_acco
          ("@@XIFO_BRIDGE6_PY@@", "launcher_bridge6.py"), ("@@XIFO_SERVMES_LUA@@", "xifo_server_message.lua"),
          ("@@XIFO_GM_PY@@", "xifo_gm.py"), ("@@XIFO_PERF_PY@@", "xifo_perf.py"), ("@@XIFO_GM_LUA@@", "xifo_gm_queue.lua"))
 # the setup script XIFO Server VERSION carries, before this app's edits: its own packager makes exactly this
-SCRIPT_AS_SENT = "78e42b0f5293c2c0560a78b1b46344deb3512510543ccc45907d26b8d13c1698"
+SCRIPT_AS_SENT = "da35fca43a3b1195c5ce7ee6cdc10f04a7be79a38b2b77b19ca40fcb99283c0c"
 
 # What the app must be allowed, beyond what the Hub page and the game need.
 PERMISSIONS = (

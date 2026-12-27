@@ -1,8 +1,13 @@
 # XIFO Server by UnNamedKiller
 
-This folder holds **XIFO Server 1.16**, the Android app UnNamedKiller wrote to run a whole XI: Forever Offline world on a phone. He sent it to be built into the project's Android app, where it is **My world on this phone**. The work in this folder is his.
+This folder holds **XIFO Server 1.18**, the Android app UnNamedKiller wrote to run a whole XI: Forever Offline world on a phone. He sent it to be built into the project's Android app, where it is **My world on this phone**. The work in this folder is his.
 
-The files are exactly as he sent them (`XIFO-Server-app-source.zip`, 24 December 2026). Nothing here is edited by hand.
+The files are exactly as he sent them (`XIFO-Server-app-source.zip` inside `XIFO-Server-1.18.zip`, 25 December 2026; 1.16 came on 24 December). Nothing here is edited by hand.
+
+What 1.17 and 1.18 changed (his notes):
+
+- 1.17: the phone's world is always level 75 and stops at Treasures of Aht Urhgan. The level cap and the later expansions are gone from the Rules tab and kept at those values on every save, preset and load (the PC launcher hides the same rules from players).
+- 1.18: a rate saved on the Config tab (for example "From monsters") is set on the Rules tab too; a value the Rules tab does not allow stays Config-only. The Rules tab already updated the Config tab.
 
 - `app/` is the app: its pages (`src/com/xifo/servercontrol`), the pictures of its four looks and its notification icon (`res`), and the notice for its fonts.
 - `server/` is the phone's side: `setup.template.sh` is the setup script that runs in Termux, and the other files are the helpers it writes onto the phone. `make_setup.py` is his packager, which puts the helpers into the template.
@@ -18,7 +23,7 @@ Left out on purpose: his build tools, which name his own signing key, his app ic
 - **Only this phone** is one more way to connect, and a new world starts that way;
 - a phone builds released versions unless its owner switches to the newest work.
 
-The app's own setup script is made from `server/setup.template.sh` at build time, the same way `make_setup.py` does it, with those changes. `android/game/tests/test_apply.py` checks that the unchanged result is byte for byte the script XIFO Server 1.16 itself carries.
+The app's own setup script is made from `server/setup.template.sh` at build time, the same way `make_setup.py` does it, with those changes. `android/game/tests/test_apply.py` checks that the unchanged result is byte for byte the script XIFO Server 1.18 itself carries.
 
 ## Taking a newer XIFO Server
 
@@ -31,7 +36,7 @@ The app's own setup script is made from `server/setup.template.sh` at build time
 
 XIFO Server's own app and this one can both be installed. They drive the same world in Termux.
 
-- The phone tools this app installs call themselves `CODE * 100 + REVISION` (2301 for XIFO Server 1.16, whose own number is 23), so that this app can tell its tools from his.
+- The phone tools this app installs call themselves `CODE * 100 + REVISION` (2501 for XIFO Server 1.18, whose own number is 25; 2301 for 1.16), so that this app can tell its tools from his.
 - XIFO Server's own app only replaces phone tools that have a lower number than its `versionCode`. Once this app has updated the tools, the standalone app keeps using them. To put the standalone app's own tools back, run its setup script in Termux with `--tools`.
 - A world that was set up by the standalone app keeps following the newest work and keeps its way of connecting.
 
