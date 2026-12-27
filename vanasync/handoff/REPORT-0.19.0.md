@@ -280,6 +280,7 @@ Battle Themes page lists its rows by volume (VI before XX, the bonus first in XX
 
 ## Release status
 
-Not committed and not published when this was written. The PC part goes out with the next kit release (VanaSync
-0.19.0; players have 0.18.0 with kit v0.5.8). The app part goes out with the next app release (players have app
-2.2.12). Hurami decides when.
+Committed and pushed on 2026-12-27: the kit as `084f87e` ("VanaSync 0.19.0: Add The Dunes, Battle Themes Vol. VI and
+a Vol. XX bonus track, and use J's approved titles") and the app as `56642ad`. Not published. The PC part goes out
+with the next kit release (VanaSync 0.19.0; players have 0.18.0 with kit v0.5.8). The app part goes out with the
+next app release (players have app 2.2.12). Hurami decides when.
