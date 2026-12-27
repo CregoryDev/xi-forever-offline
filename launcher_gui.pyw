@@ -2025,7 +2025,9 @@ class RatesTab(tk.Frame):
         self.gear_scaling_sync = tk.BooleanVar(value=rates.get("gear_scaling_sync", False))   # (2026-12-07, UnNamedKiller) RULES > Comforts (launcher_pages shows it)
         tk.Checkbutton(inner, text="Short quest waits: Chocobo's Wounds 1 minute between feedings (era: a game day each), "
                        "Forge Your Destiny 1 hour at the forge (era: three game days), Aht Urhgan missions about 1 minute "
-                       "between missions. Off = the era waits.",
+                       "between missions. The Circle of Time ring is ready after 1 hour or at Japanese midnight, "
+                       "whichever comes first. Changing this setting leaves a buried ring’s deadline in place. "
+                       "Off = the era waits.",
                        variable=self.short_quest_waits, bg=BG, fg=FG, selectcolor=PANEL, activebackground=BG, activeforeground=FG,
                        wraplength=520, justify="left").grid(row=R[23], column=0, columnspan=2, sticky="w", padx=6, pady=2)
         # (2026-11-18) seasonal events: by their dates (default), all year, or none (events_mode.lua)

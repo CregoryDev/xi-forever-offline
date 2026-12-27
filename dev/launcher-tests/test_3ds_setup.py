@@ -129,7 +129,7 @@ class Folders(unittest.TestCase):
         for name in n3ds.SOURCES:
             folder = n3ds.source_dir(self.kit, name)
             fake_tools(folder, name, **(more if name == "game" else {}))
-            write(os.path.join(folder, "BUILD_ID"), b"stand-in")
+            write(os.path.join(folder, "BUILD_ID"), (n3ds.SOURCES[name][0] + "\n").encode("ascii"))
 
     def make(self, *extra):
         cmd = [sys.executable, MAKE, "--game-tools", n3ds.source_dir(self.kit, "game"), "--data-tools", n3ds.source_dir(self.kit, "data"),
@@ -143,7 +143,7 @@ class MakeData(Folders):
         real = subprocess.run
         # the packages the real tools need are not needed by the stand-ins
         for name in ("capstone", "pefile", "PIL"):
-            write(os.path.join(self.tmp, "mods", name + ".py"))
+            write(os.path.join(self.tmp, "mods", name + ".py"), b"")
         self.enterContext(mock.patch.dict(os.environ, {"PYTHONPATH": os.path.join(self.tmp, "mods")}))
         self.assertIs(real, subprocess.run)
 
@@ -172,7 +172,7 @@ class MakeData(Folders):
     def test_an_unknown_game_stops_at_once_with_its_reason(self):
         self.tools()
         write(os.path.join(self.game, "FFXiMain.dll"), b"january")
-        with self.assertRaisesRegex(n3ds.N3dsError, "not one XI on Anything knows"):
+        with self.assertRaisesRegex(n3ds.N3dsError, "not one XI on Anything knows.*Characters > Set up my 3DS"):
             self.make()
         self.assertEqual(ran(n3ds.source_dir(self.kit, "game")), [])
 
@@ -257,6 +257,44 @@ class SetUp(Folders):
         write(os.path.join(self.game, "FFXiMain.dll"), b"december and more")
         n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
         self.assertEqual(len(self.made), 2)
+
+    def test_stale_reader_stops_before_conversion_and_keeps_the_cache(self):
+        folder = n3ds.source_dir(self.kit, "game")
+        marker = os.path.join(folder, "BUILD_ID")
+        for old in (b"other-build", b"", bytes([255])):
+            write(marker, old)
+            with self.assertRaisesRegex(n3ds.N3dsError, "out of date"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            with open(marker, "rb") as handle:
+                self.assertEqual(handle.read(), old)
+        self.assertEqual(self.made, [])
+        self.assertEqual(os.listdir(self.sd), [])
+
+    def test_repeat_copy_after_moving_tools_recovers_only_the_pinned_data_tool(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        folder = n3ds.source_dir(self.kit, "data")
+        backup = folder + "-backup"
+        shutil.move(folder, backup)
+
+        def recover(kit, name, on_event):
+            self.assertEqual((kit, name), (self.kit, "data"))
+            shutil.copytree(backup, folder)
+            return folder
+        with mock.patch.object(n3ds, "get_source", side_effect=recover) as fetch:
+            result = n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        fetch.assert_called_once()
+        self.assertEqual(result["missing"], [])
+        self.assertEqual(len(self.made), 1)
+        self.assertTrue(os.path.isfile(os.path.join(backup, "BUILD_ID")))
+
+    def test_repeat_copy_rechecks_tools_without_rebuilding_or_writing_the_card(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        folder = n3ds.source_dir(self.kit, "data")
+        os.remove(os.path.join(folder, "tools", "card3ds.py"))
+        with self.assertRaisesRegex(n3ds.N3dsError, "incomplete"):
+            n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertEqual(len(self.made), 1)
+        self.assertEqual(os.listdir(self.sd), [])
 
     def test_the_card_can_come_later(self):
         self.assertEqual(n3ds.set_up(self.kit, self.cfg, None, self.events.append), {"app": None, "missing": []})

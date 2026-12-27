@@ -112,12 +112,26 @@ def content_hash(archive):
     return top, total.hexdigest()
 
 
+def check_cached_tool(kit, name, script):
+    """Reject a stale tool in a reused folder. Leave its files available for recovery."""
+    folder = source_dir(kit, name)
+    try:
+        with open(os.path.join(folder, "BUILD_ID"), encoding="ascii") as handle:
+            current = handle.read(128).strip() == SOURCES[name][0]
+    except (OSError, UnicodeError):
+        current = False
+    if not current or not os.path.isfile(os.path.join(folder, "tools", script)):
+        raise N3dsError(f"The cached 3DS tools in {os.path.basename(folder)} are incomplete or out of date. "
+                        "Move that folder out of 3ds-setup for backup, then press Set up my 3DS again.")
+
+
 def get_source(kit, name, on_event, download=None):
     """One of SOURCES, downloaded and checked before anything of it is unpacked. Returns its folder."""
     commit, size, wanted = SOURCES[name]
     folder = source_dir(kit, name)
     mark = os.path.join(folder, "BUILD_ID")      # the makers read it too; written last
     if os.path.isfile(mark):
+        check_cached_tool(kit, name, "setup_3ds.py")
         return folder
     if download is None:
         import launcher_game
@@ -294,7 +308,12 @@ def copy_data(kit, python, root, on_event, procs=None):
     if need > free:
         raise N3dsError(f"The SD card needs {gb(need):.1f} GB free and has {gb(free):.1f} GB. Make room or use a bigger card "
                         "(32 GB or more), then press Set up again.")
-    run_events(python + [os.path.join(source_dir(kit, "data"), "tools", "card3ds.py"), "send", card_dir(kit), "--to", root,
+    # A repeat copy can skip make_data entirely, even if the tools have since been moved.
+    folder = source_dir(kit, "data")
+    if not os.path.exists(folder):
+        get_source(kit, "data", on_event)
+    check_cached_tool(kit, "data", "card3ds.py")
+    run_events(python + [os.path.join(folder, "tools", "card3ds.py"), "send", card_dir(kit), "--to", root,
                          "--json"], on_event, procs)
 
 

@@ -83,7 +83,11 @@ def read_game(tool, a):
     game = os.path.normpath(a.game)
     if not tool.ss.is_game(game):
         raise Failure(f"There is no FINAL FANTASY XI in {game} (FFXiMain.dll and the ROM folder).")
-    label = tool.ss.identify(game)
+    try:
+        label = tool.ss.identify(game)
+    except tool.ss.Failure as err:
+        raise Failure(f"{err} Check the game folder and use Characters > Set up my 3DS in the latest Windows launcher. "
+                      "If the version is still unknown, report the game and launcher versions.") from None
     note(f"{game}: game version {label}")
     if tool.ss.prepared(label, game):
         note("read already")

@@ -631,6 +631,8 @@ PLUGIN_NOTES = {"addons": "Runs Lua addons (keep this on).", "thirdparty": "Lets
 # our Squads menu and Gambits read from the server no longer match.
 ADDON_WARNINGS = {"gateway": "Forces doors open. This can interfere with the lift in Upper Delkfutt's Tower. "
                              "If the floor disappears, turn Gateway off and restart the game before trying again.",
+                  "simplelog": "If TP or damage changes but WS or JA animations and chat disappear, turn SimpleLog off, "
+                               "restart the game and try the same action again.",
                   "chatfix": "Do not use here. It is for servers with the old chat layout: on XI: Forever Offline it cuts the "
                              "first letter off every chat line, and the Squads menu and Gambits stop working."}
 

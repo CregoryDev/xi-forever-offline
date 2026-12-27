@@ -29,7 +29,7 @@ NEXUS = "https://www.nexusmods.com/finalfantasy11/mods"
 # which is also in every file name Nexus hands out (<name>-<mod>-<version...>-<time>.zip).
 KNOWN = (
     {"id": "ashenbubs", "nexus": 1, "name": "AshenbubsHD", "by": "Ashenbubs", "url": NEXUS + "/1", "match": r"ashenbubs",
-     "note": "Every texture in the game, redone. Two versions: Basic (twice the size of the originals) and Prime (four times). "
+     "note": "Higher-resolution textures. Coverage varies by file. Two versions: Basic (twice the size of the originals) and Prime (four times). "
              "Pick one. Prime is about 7 GB to download and 26 GB unpacked."},
     {"id": "nextgames", "nexus": 12, "name": "NextGames HD / Lore Friendly", "by": "NextGames, with work by Amelila and RadialArcana",
      "url": NEXUS + "/12", "match": r"next\s*(hd|lore)",
