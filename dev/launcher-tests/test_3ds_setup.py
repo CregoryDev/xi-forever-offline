@@ -30,7 +30,7 @@ def write(path, data=b"x"):
         handle.write(data)
 
 
-def fake_tools(folder, kind, fail_first=False):
+def fake_tools(folder, kind, fail_first=False, control=None):
     """A stand-in for one copy of the source: the names make_data.py uses, and what they would leave behind."""
     write(os.path.join(folder, "tools", "setup_3ds.py"), textwrap.dedent(f'''
         import os
@@ -67,6 +67,15 @@ def fake_tools(folder, kind, fail_first=False):
             if name == "zonedump3ds.py":
                 zones, out = cmd[cmd.index("--zones") + 1], Path(cmd[cmd.index("--out") + 1])
                 print("  [###...]  50%  zone 100")
+                control = {control!r}
+                if control and zones == "235":
+                    assert Path(cmd[cmd.index("--game") + 1], "FFXiMain.dll").is_file()
+                    print("window 1: the game did not start: no control port on 54310: is FFXI_CONTROL set?")
+                    if control == "error":
+                        raise Failure("stopped too often")
+                    if control == "short":
+                        (out / "z235.xz3").write_bytes(b"z" * 67)
+                        return
                 if {fail_first!r}:
                     return
                 for z in ("100", "235") if zones == "missing" else zones.split(","):
@@ -168,6 +177,21 @@ class MakeData(Folders):
         with self.assertRaisesRegex(n3ds.N3dsError, "first area could not be made"):
             self.make()
         self.assertEqual(ran(n3ds.source_dir(self.kit, "data")), [])
+
+    def test_control_port_failure_stops_before_conversion_on_error_or_short_output(self):
+        target = os.path.join(self.tmp, "game with spaces")
+        os.rename(self.game, target)
+        self.game = target
+        for mode in ("error", "short"):
+            self.tools(control=mode)
+            with self.assertRaisesRegex(n3ds.N3dsError, "control port 54310.*zone 235.*setup.log"):
+                self.make()
+            self.assertEqual(ran(n3ds.source_dir(self.kit, "data")), [])
+        # The partial output must not bypass the next probe. A successful retry
+        # can have an earlier failure in the worker's output.
+        self.tools(control="recovered")
+        self.assertEqual(self.make()["areas"], 2)
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "game")).count("zonedump3ds.py"), 4)
 
     def test_an_unknown_game_stops_at_once_with_its_reason(self):
         self.tools()

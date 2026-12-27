@@ -124,6 +124,19 @@ class Devices(unittest.TestCase):
             self.assertEqual(core.borderless_size(tk), tk)
             run.assert_not_called()
 
+    def test_offset_outputs_never_become_a_combined_fullscreen_resolution(self):
+        with mock.patch.object(core, "IS_LINUX", True), mock.patch.object(core.subprocess, "run") as run:
+            run.return_value.stdout = "eDP connected 1280x800+0+280\nDP connected primary 1920x1080+1280+0"
+            self.assertEqual(core.borderless_size((3200, 1080)), (1920, 1080))
+            run.return_value.stdout += "\nHDMI connected 1600x900+0+0"
+            self.assertEqual(core.borderless_size((3200, 1080)), (1600, 900))
+            run.return_value.stdout = "eDP connected 1280x800+0+280\nDP disconnected"
+            self.assertEqual(core.borderless_size((3200, 1080)), (1280, 800))
+
+    def test_out_of_range_numeric_text_does_not_abort_startup(self):
+        for value in ("1e9999", "inf", "-inf"):
+            self.assertEqual(core.clean_graphics({"screen_w": value})["screen_w"], core.GRAPHICS_DEFAULTS["screen_w"])
+
     def test_this_pc_has_a_name(self):
         core.device_id = self.real
         self.assertTrue(core.device_id())

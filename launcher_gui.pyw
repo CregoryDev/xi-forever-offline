@@ -7084,7 +7084,7 @@ class App(tk.Tk):
         day 'Set up GM account' made it, so a later change on the Graphics page never reached the GM game."""
         try:
             if self.graphics_tab is not None and self.ashita and boot:
-                values = self.graphics_tab.collect()
+                values = self.graphics_tab.collect(at_play=True)
                 try:                       # (2026-11-30, Stanjoly) the GM game's own window settings, when it has them
                     import launcher_gm_graphics
                     values = launcher_gm_graphics.merge(values, self.cfg)

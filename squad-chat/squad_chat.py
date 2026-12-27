@@ -1499,7 +1499,6 @@ def respond(
         reply = candidate
         source = "written" if written else "generated"
         reason = ""
-    LAST_REPLY[mate_name] = reply
 
     if PAUSED:
         return None
@@ -1516,6 +1515,7 @@ def respond(
         return None
     log(f"{trace} source={source} reason={reason or 'ok'}")
     write_out("TOLD" if private else "SAY", mate_name, reply)
+    LAST_REPLY[mate_name] = reply
     if event:
         if record_event:
             remember_event(event)

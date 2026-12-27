@@ -48,6 +48,14 @@ def _without_identity(mate):
     return {k: v for k, v in mate.items() if k not in ("mateUid", "squadId")}
 
 
+def _job_matches(mate, job):
+    """An older untagged job keeps its previous behavior. Never downgrade a UID check."""
+    for key in ("mateUid", "squadId"):
+        if job.get(key):
+            return mate is not None and mate.get(key) == job[key]
+    return True
+
+
 def _belongs_to_mate(current, sent):
     """A job and slot can be reused. Prefer permanent identity, then the in-world row id."""
     for field in ("mateUid", "squadId"):
@@ -155,6 +163,17 @@ class Ventures:
             if isinstance(ch.get("unlocked"), list):
                 out[name.lower()]["unlocked"] = sorted({_num(j, 1, 22, 1) for j in ch["unlocked"][:22]})
         with self.lock:
+            # The phone sees a random reference, never the database ID or passport UID.
+            # Keep it through routine syncs only while the same mate occupies this slot.
+            previous = self.state["roster"].get(owner) or {}
+            for name, ch in out.items():
+                old = {m["slot"]: m for m in previous.get(name, {}).get("mates", [])}
+                for m in ch["mates"]:
+                    was = old.get(m["slot"]) or {}
+                    field = "mateUid" if m.get("mateUid") or was.get("mateUid") else "squadId"
+                    if m.get(field) or m.get("squadId"):
+                        same = m.get(field) and m[field] == was.get(field)
+                        m["jobRef"] = (same and was.get("jobRef")) or os.urandom(16).hex()
             self.state["roster"][owner] = out
             self.save()
         return {"ok": True, "chars": len(out)}
@@ -182,7 +201,11 @@ class Ventures:
                                         "level": res["levels"][i], "job": m.get("job")} for i, m in enumerate(plan["mates"])],
                              "gil": res["gil"], "items": [[iid, c] for iid, c, _ in res["items"]]})
             # The launcher echoes this opaque key. Old saved requests used the slot itself.
-            jobs = [dict(j, key=j.get("key", k)) for k, j in (self.state["jobs"].get(owner) or {}).items()]
+            # Also guard pollers which still use only the slot. Keep the queue intact on a partial roster.
+            current = {f"{name}|{m['slot']}": m for name, ch in (self.state["roster"].get(owner) or {}).items()
+                       for m in ch.get("mates", [])}
+            jobs = [dict(j, key=j.get("key", k)) for k, j in (self.state["jobs"].get(owner) or {}).items()
+                    if _job_matches(current.get(k), j)]
             return {"away": away, "done": done, "now": int(now), "jobs": jobs}
 
     def applied(self, owner, ids, jobs=None):
@@ -221,7 +244,7 @@ class Ventures:
         pending = self.state["jobs"].get(owner) or {}
         for m in mates:
             j = pending.get(f"{ch['name'].lower()}|{m['slot']}")
-            if j:
+            if j and _job_matches(m, j):
                 m["job"], m["sjob"], m["pending"] = j["job"], j["sjob"], True
                 # (2026-11-30, Dugahst, FalconX51: a mate switched to its support job went out at the main job's level)
                 # a job the launcher sent no level for has never been levelled: level 1
@@ -334,6 +357,9 @@ class Ventures:
             mate = next((m for m in ch.get("mates", []) if m["slot"] == slot), None)
             if not mate:
                 return {"error": "No such squad mate."}
+            # Older clients omit jobRef entirely. A stale cached screen sends null.
+            if "jobRef" in body and body["jobRef"] != mate.get("jobRef"):
+                return {"error": "The squad changed. Refresh it and choose the member again."}
             job, sjob = _num(body.get("job"), 1, 22, 0), _num(body.get("sjob"), 0, 22, 0)
             if not job:
                 return {"error": "Pick a main job."}
@@ -355,5 +381,7 @@ class Ventures:
             if key in pending or job != mate["job"] or sjob != mate["sjob"]:
                 pending[key] = {"char": ch["name"], "slot": slot, "job": job, "sjob": sjob, "at": int(now),
                                 "key": os.urandom(16).hex()}
+                # The slot can be reused before the launcher polls. Use only the uploaded roster.
+                pending[key].update({k: mate[k] for k in ("mateUid", "squadId") if mate.get(k)})
             self.save()
             return {"ok": True}

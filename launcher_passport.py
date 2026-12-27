@@ -984,8 +984,14 @@ def _put_back_kept(cur, charid, kept_items, kept_links, tables):
         return []
     used = {(int(r[0]), int(r[1])) for r in _all(cur, "SELECT location, slot FROM char_inventory WHERE charid = ?", (charid,))}
     sizes = {location: max(0, min(80, int(_cell(tables, "char_storage", column, 0) or 0))) for location, column in CONTAINERS}
+    # Restore every uncontested home slot first. Otherwise the first displaced
+    # pearl may occupy another pearl's slot, losing its equipped link on return.
+    def displaced(entry):
+        names, values = entry
+        return (int(values[names.index("location")]), int(values[names.index("slot")])) in used
+
     homeless = []
-    for cols, row in kept_items:
+    for cols, row in sorted(kept_items, key=displaced):
         location, slot = int(row[cols.index("location")]), int(row[cols.index("slot")])
         target = None
         if (location, slot) not in used:
@@ -1154,12 +1160,17 @@ def _keep_home_unlocks(passport, home, squad, strict):
         key, value = cols.index("varname"), cols.index("value")
         expiry = cols.index("expiry") if "expiry" in cols else None
         rows = passport["tables"]["char_vars"]["rows"]
-        known = {r[key].lower() for r in rows if isinstance(r[key], str)}
+        known = {r[key].lower(): i for i, r in enumerate(rows) if isinstance(r[key], str)}
         for row in old["rows"]:
             if (row[value] == 1 and (expiry is None or not row[expiry]) and
-                    isinstance(row[key], str) and re.fullmatch(r"SQUAD_ITEMU_[0-9]+", row[key]) and
-                    row[key].lower() not in known):
-                rows.append(row)
+                    isinstance(row[key], str) and re.fullmatch(r"SQUAD_ITEMU_[0-9]+", row[key])):
+                # V2 reads exactly 1 with no expiry. An older host's zero or temporary
+                # record must not replace an unlock already permanent at home.
+                index = known.get(row[key].lower())
+                if index is None:
+                    rows.append(row)
+                else:
+                    rows[index] = row
         if len(rows) > (OPEN_ROWS.get("char_vars", MAX_ROWS) if strict else MAX_ROWS):
             raise BadPassport("Keeping this character's unlocks would exceed the character variable limit.")
     # The permanent collection is shared across all mates. Keep its item IDs,

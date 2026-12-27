@@ -382,12 +382,24 @@ def apply_jobs(conn, jobs, log=print):
         key = str(j.get("key", ""))
         try:
             charid = homes.get(str(j.get("char", "")).lower())
-            row = A._all(conn.cursor(), "SELECT id, name FROM squad_mate WHERE charid = ? AND slot = ?",
+            uid = str(j.get("mateUid") or "").lower()
+            if uid:
+                columns = A._columns(conn.cursor(), "squad_mate")
+                if columns and "uid" not in columns:
+                    raise ValueError("This world cannot verify the requested squad member.")
+            column = ", uid" if uid else ""
+            row = A._all(conn.cursor(), "SELECT id, name" + column + " FROM squad_mate WHERE charid = ? AND slot = ?",
                          (charid, int(j.get("slot", -1)))) if charid else []
             if not row:
                 done.append(key)
                 continue
             mate_id, name = int(row[0][0]), str(row[0][1])
+            # Older queued jobs lack both identifiers. Prefer permanent identity across imports.
+            if uid:
+                if not re.fullmatch(r"[0-9a-f]{32}", uid) or str(row[0][2] or "").lower() != uid:
+                    raise ValueError("The squad member in that slot changed.")
+            elif j.get("squadId") and int(j["squadId"]) != mate_id:
+                raise ValueError("The squad member in that slot changed.")
             job, sjob = int(j.get("job") or 1), int(j.get("sjob") or 0)
             rolled = sq.random_jobs(conn, charid, mate_id)
             if rolled and (job not in rolled or (sjob and sjob not in rolled)):

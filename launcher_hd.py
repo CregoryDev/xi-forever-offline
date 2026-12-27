@@ -245,6 +245,10 @@ def write_overlays(ashita, names):
             text = DEFAULT_INI
     newline = "\r\n" if "\r\n" in text else "\n"
     text = text.replace("\r\n", "\n")
+    # The section parser needs a line break after the header, even when the editor
+    # left an empty [overlays] section at EOF. Otherwise a second section is hidden.
+    if text and not text.endswith("\n"):
+        text += "\n"
     seen, clean = set(), []
     for name in names:
         if name and name.lower() not in seen:

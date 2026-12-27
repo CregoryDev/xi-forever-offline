@@ -123,6 +123,17 @@ class TellTests(unittest.TestCase):
         self.assertNotIn("private-marker", log)
         self.assertNotIn("Aye.", log)
 
+    def test_dropped_line_does_not_replace_generated_reply(self):
+        sc.CONFIG["stub"] = False
+        self.reply = "Let us leave at sunrise."
+        sc.CONTEXT["party"] = ["Gio"]
+        self.assertIsNone(sc.respond("Kasumi", "narrator", "", event="A greeting", allow_crosstalk=False))
+        self.assertNotIn("Kasumi", sc.LAST_REPLY)
+        sc.CONTEXT["party"] = ["Kasumi", "Gio"]
+        sc.handle_line("TALK\tKasumi\tWhen do we leave?")
+        self.assertEqual(self.lines(), [["TOLD", "Kasumi", self.reply]])
+        self.assertEqual(sc.LAST_REPLY["Kasumi"], self.reply)
+
     def test_written_mode_remains_explicit(self):
         sc.CONFIG["stub"] = True
         sc.handle_line("TALK\tKasumi\tprivate-marker-932")

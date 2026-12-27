@@ -2297,7 +2297,7 @@ def clean_graphics(values):
     for gid, (_key, default, lo, hi) in GRAPHICS_KEYS.items():
         try:
             number = int(round(float(str(values.get(gid, default)).strip())))
-        except ValueError:
+        except (ValueError, OverflowError):
             number = default
         out[gid] = max(lo, min(hi, number))
     if out["window_mode"] not in WINDOW_MODES:
@@ -2322,9 +2322,20 @@ def borderless_size(fallback):
             info = subprocess.run(["/usr/bin/xrandr", "--current"], timeout=0.75, capture_output=True,
                                   text=True, errors="replace", check=True).stdout
             # Borderless windows start at (0, 0). Avoid the combined width of an extended desktop.
-            output = re.search(r"^\S+ connected (?:primary )?(\d+)x(\d+)\+0\+0(?:\s|$)", info, re.MULTILINE)
-            if output:
-                return int(output[1]), int(output[2])
+            # Staggered displays can leave (0, 0) empty. Prefer the primary output
+            # in that case, then another active display before the combined Tk size.
+            fallback_output = None
+            for output in re.finditer(r"^\S+ connected (primary )?(\d+)x(\d+)([+-]\d+)([+-]\d+)(?:\s|$)",
+                                      info, re.MULTILINE):
+                size = int(output[2]), int(output[3])
+                if size[0] < 640 or size[1] < 480:
+                    continue
+                if int(output[4]) == 0 and int(output[5]) == 0:
+                    return size
+                if output[1] or fallback_output is None:
+                    fallback_output = size
+            if fallback_output:
+                return fallback_output
         except (OSError, subprocess.SubprocessError):
             pass
     return fallback

@@ -138,6 +138,32 @@ class VisitorItems(unittest.TestCase):
         self.assertEqual(self.variables(1), before)
         self.assertEqual(self.db.execute("SELECT state FROM coop_away").fetchone(), ("away",))
 
+    def test_permanent_home_unlock_survives_a_stale_or_temporary_return(self):
+        self.arrive()
+        self.db.executescript("""
+            INSERT INTO char_vars VALUES (1, 'SQUAD_ITEMU_4120', 1, 0);
+            UPDATE char_vars SET value=0 WHERE charid=2 AND varname='SQUAD_ITEMU_4112';
+            INSERT INTO char_vars VALUES (2, 'SQUAD_ITEMU_4120', 1, 12345);
+            DELETE FROM char_inventory WHERE charid=2;
+        """)
+        pp.come_home(self.db, self.return_file())
+        got = self.db.execute("SELECT varname,value,expiry FROM char_vars WHERE charid=1 "
+                              "AND varname LIKE 'SQUAD_ITEMU_%' ORDER BY varname").fetchall()
+        self.assertEqual(got, [("SQUAD_ITEMU_4112", 1, 0), ("SQUAD_ITEMU_4120", 1, 0)])
+        self.assertFalse(self.db.execute("SELECT 1 FROM char_inventory WHERE charid=1").fetchall())
+
+    def test_displaced_pearl_does_not_steal_the_worn_pearls_free_slot(self):
+        self.db.execute("CREATE TABLE char_equip(charid INTEGER, equipslotid INTEGER, slotid INTEGER, containerid INTEGER)")
+        cols = ["location", "slot", "itemId", "quantity"]
+        worn = [(["equipslotid", "slotid", "containerid"], [16, 2, 0])]
+        storage = {"char_storage": {"cols": ["inventory"], "rows": [[3]]}}
+        # The returning trade occupies slot 1. Slot 2 still belongs to the worn pearl.
+        kept = [(cols, [0, 1, 514, 1]), (cols, [0, 2, 515, 1])]
+        self.assertEqual(pp._put_back_kept(self.cur, 1, kept, worn, storage), [])
+        items = self.db.execute("SELECT slot,itemId,quantity FROM char_inventory WHERE charid=1 ORDER BY slot").fetchall()
+        self.assertEqual(items, [(1, 4151, 5), (2, 515, 1), (3, 514, 1)])
+        self.assertEqual(self.db.execute("SELECT * FROM char_equip").fetchall(), [(1, 16, 2, 0)])
+
     def test_legacy_merge_does_not_bypass_row_caps(self):
         self.arrive()
         self.db.executescript("""
