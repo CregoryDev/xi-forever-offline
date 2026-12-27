@@ -829,6 +829,10 @@ def find_update(kit, cfg, fetch):
     info = lu.check(kit, cfg.get("server_dir"), False, fetch)
     skip = load_skip(kit)
     found = {"kit": None, "server": None, "waiting": []}
+    coming = info["kit"].get("coming") or info["server"].get("coming")
+    if coming and coming not in (skip.get("kit"), skip.get("server")):       # (one half is up, the other is still being built)
+        found["waiting"].append(coming)
+        return found
     for key, pattern, what in _patterns():
         item = info[key]
         if not item["newer"] or skip.get(key) == item["newest"]:

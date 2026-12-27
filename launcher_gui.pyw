@@ -3439,6 +3439,9 @@ class UpdatesTab(tk.Frame):
                     size = lu.size_text(i.get("size")) if i["newer"] else ""
                     self.lines.put(("line", f"{label}: you have {i['installed'] or '?'}, newest {i['newest'] or 'none published'}"
                                             + (" - update available" if i["newer"] else "") + (f" (download {size})" if size else "")))
+                coming = info["kit"].get("coming") or info["server"].get("coming")
+                if coming:                 # (2026-12-27) Linux: one half of it is up, the other is still being built
+                    self.lines.put(("line", f"{coming} is out, but its Linux files are still being built. Check again in about an hour."))
             if newer and silent:
                 self.offer_update()
         threading.Thread(target=work, daemon=True).start()

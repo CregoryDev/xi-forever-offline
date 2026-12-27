@@ -2,6 +2,17 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## Next update
+
+### Squads and Gambits
+• Beastmaster squadmates bring their jug pets into an arena and out again, and a mate says ok to Call Beast only once its pet is out. Without a jug it uses its free supplies, when those are on. Thanks Josh.
+• Gambits: with Use in turn, one item used on an enemy (such as Terroanima) starts the wait for the whole party, or the alliance. Set the time between uses with Then wait. Thanks Josh.
+
+### Launcher and app
+• PLAY after START WORLD uses the Graphics page as it is now, and VanaCore follows the launcher's window mode and size.
+• Craftzilla in XIFO shows what still has to be sent and what waits for your world to start, and never sends the same crafts twice.
+• Linux: an update is offered once both the launcher and the server are ready, not one before the other.
+
 ## v0.5.9 · 27 December 2026
 
 ### Weather

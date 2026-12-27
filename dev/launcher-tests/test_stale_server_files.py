@@ -109,12 +109,15 @@ class StaleFiles(unittest.TestCase):
         old = ["modules/era/data/wotg/mob_skill_lists.yaml", "modules/era/data/wotg/mob_skills.yaml"]
         for rel in old + ["modules/era/data/wotg/pets.yaml"]:
             make(self.server, rel)
+        self.assertEqual(up.remove_stale(self.server, log=lambda *_: None), [])                # a v0.5.8 server still reads them
+        make(self.server, up.NEW_PET_DATA)
         self.assertEqual(sorted(up.remove_stale(self.server, log=lambda *_: None)), old)       # at PLAY, no release named
         self.assertTrue(os.path.exists(os.path.join(self.server, "modules", "era", "data", "wotg", "pets.yaml")))
 
     def test_a_dedicated_world_clears_old_files_too(self):
         import launcher_world
         make(self.server, "modules/era/data/wotg/mob_skill_lists.yaml")
+        make(self.server, up.NEW_PET_DATA)
         said = []
         world = type("World", (), {"cfg": {"server_dir": self.server}, "rates": {}, "kit": KIT, "say": lambda _s, t: said.append(t),
                                    "script": lambda *_a, **_k: ""})()
