@@ -1787,7 +1787,16 @@ items.sort(key=lambda i: -i['time'])
 print(json.dumps({'ok': True, 'storage': os.path.isdir(base), 'items': items}))
 PY
         ;;
-    files|settings|set|reset|world|world-set)
+    set)
+        luajit "$XIFO_LIB/xifoctl.lua" "$XIFO_SRV" "$cmd" "$@"
+        rc=$?
+        # (1.18) a Config tab value for a Rules rate is set in the Rules tab too (its answer above is the app's)
+        if [ "$rc" = 0 ] && [ "$#" -ge 3 ]; then
+            python3 -I "$XIFO_LIB/xifo_rules.py" config-sync "$1" "$2" "$3" >/dev/null 2>&1 || true
+        fi
+        exit "$rc"
+        ;;
+    files|settings|reset|world|world-set)
         exec luajit "$XIFO_LIB/xifoctl.lua" "$XIFO_SRV" "$cmd" "$@"
         ;;
     rules|rules-set|rules-preset)

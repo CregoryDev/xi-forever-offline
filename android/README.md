@@ -37,7 +37,7 @@ The app sends The Hub nothing until the server has shown The Hub's own key, and 
 
 ## My world on this phone
 
-**My world on this phone**, under **This phone**, runs a whole XI: Forever Offline world on the phone itself, as the launcher does on a PC, and plays it in the same app. It needs no Hub and, once it is set up, no Wi-Fi. These pages are **XIFO Server 1.16 by UnNamedKiller**, built into the app. His files are in [server](server) as he sent them, and [game/xifoserver.py](game/xifoserver.py) lists what was changed to fit them in.
+**My world on this phone**, under **This phone**, runs a whole XI: Forever Offline world on the phone itself, as the launcher does on a PC, and plays it in the same app. It needs no Hub and, once it is set up, no Wi-Fi. These pages are **XIFO Server 1.18 by UnNamedKiller**, built into the app. His files are in [server](server) as he sent them, and [game/xifoserver.py](game/xifoserver.py) lists what was changed to fit them in.
 
 - **Setting up** takes a few hours, once. The pages fetch [Termux](https://github.com/termux/termux-app) from Termux's own GitHub page, ask for what they need, and give you one line to paste into Termux. Termux then installs Ubuntu and a database and builds the game server on the phone. Keep the phone plugged in and Termux open. A big file can need 3 to 4 GB of memory while it builds, so a phone with little memory may not manage it.
 - **Start** the world, then press **PLAY ON THIS PHONE** on the Status page. The first time it asks for an account name and makes that account in your world. The game opens and signs in by itself: the app gives the account a new password each time, so there is nothing to type.
