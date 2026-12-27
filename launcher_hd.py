@@ -249,6 +249,14 @@ def write_overlays(ashita, names):
     # left an empty [overlays] section at EOF. Otherwise a second section is hidden.
     if text and not text.endswith("\n"):
         text += "\n"
+    # Older versions could append a second list after a final empty header.
+    # Keep the reader's first list authoritative. Preserve shadowed entries as
+    # comments so a subsequent toggle cannot turn an old mapping back on.
+    for duplicate in reversed(list(_SECTION.finditer(text))[1:]):
+        lines = duplicate.group().splitlines(keepends=True)
+        inactive = "".join(line if not line.strip() or line.lstrip().startswith((";", "#")) else ";" + line
+                           for line in lines)
+        text = text[:duplicate.start()] + inactive + text[duplicate.end():]
     seen, clean = set(), []
     for name in names:
         if name and name.lower() not in seen:

@@ -139,6 +139,35 @@ class HdPacks(unittest.TestCase):
                 self.assertEqual(ini.count("[overlays]"), 1)
                 self.assertIn("debug_log=false" + nl + "[overlays]" + nl, ini)
 
+    def test_existing_duplicate_map_header_does_not_survive_an_explicit_selection(self):
+        for nl in ("\n", "\r\n"):
+            with self.subTest(newline=repr(nl)):
+                # The old writer appended a second section after a final header with no newline.
+                with open(hd.ini_path(self.ashita), "w", newline="") as handle:
+                    handle.write(nl.join(["[settings]", "debug_log=true", "[overlays]", "", "[overlays]",
+                                          "0=OldMap", "; player's note", "[cache]", "size=512"]))
+                self.assertEqual(hd.read_overlays(self.ashita), [])
+                hd.set_on(self.ashita, "Annotated Maps", True)
+                saved = self.ini()
+                self.assertEqual(saved.splitlines().count("[overlays]"), 1)
+                self.assertIn(nl.join(["[cache]", "size=512"]), saved)
+                self.assertIn("; player's note", saved)
+                self.assertNotIn("0=OldMap", saved.splitlines())
+                self.assertEqual(hd.read_overlays(self.ashita), ["Annotated Maps"])
+                hd.set_on(self.ashita, "Annotated Maps", False)
+                self.assertEqual(hd.read_overlays(self.ashita), [])
+
+    def test_overlay_rewrite_keeps_active_order_and_does_not_reenable_a_shadowed_map(self):
+        with open(hd.ini_path(self.ashita), "w") as handle:
+            handle.write("[overlays]\n0=Mine\n1=Theirs\n[cache]\nsize=512\n[overlays]\n0=Hidden")
+        hd.move(self.ashita, "Theirs", True)
+        self.assertEqual(self.ini().splitlines().count("[overlays]"), 1)
+        self.assertEqual(hd.read_overlays(self.ashita), ["Theirs", "Mine"])
+        self.assertNotIn("0=Hidden", self.ini().splitlines())
+        before = self.ini()
+        hd.write_overlays(self.ashita, ["Theirs", "Mine"])
+        self.assertEqual(self.ini(), before)
+
     def test_moved_kit_root_path_is_fixed(self):
         # (2026-11-23, Ryan) the kit moved: its old DATs folder in root_path is gone, so XIPivot loaded nothing
         with open(hd.ini_path(self.ashita), "w", newline="") as handle:

@@ -218,6 +218,17 @@ def whole(a):
     part("convert", data_tools, game=a.game, label=label, jobs=jobs)
     step(4)
     part("areas", game_tools, zones="missing", **dump)
+    # A later worker can leave a partial file even after the first probe passed.
+    # Ask for those zones explicitly once, before touching the previous card.
+    expected = {zones / f"z{FIRST_AREA}.xz3"}
+    expected.update(path for path in zones.glob("z*.xz3") if re.fullmatch(r"z[0-9]+\.xz3", path.name))
+    retry = [path.stem[1:] for path in sorted(expected) if not path.is_symlink() and not usable_area(path)]
+    if retry:
+        part("areas", game_tools, zones=",".join(retry), **dump)
+    for path in sorted(expected):
+        if not usable_area(path):
+            raise Failure(f"The 3DS area {path.name} is missing or incomplete. Check "
+                          f"{game_tools / 'build/3ds/setup.log'} and retry Set up my 3DS.")
     step(5)
     part("collect", data_tools, out=a.out, compress=game_tools / "build/3ds/lsb/compress.dat")
     emit(t="done", card=str(a.out), game=label, areas=len(list(zones.glob("z*.xz3"))))

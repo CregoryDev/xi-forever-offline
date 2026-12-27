@@ -6729,16 +6729,19 @@ class App(tk.Tk):
         """The Mods page's row for vana-client: its download from its own releases, and the game client switch."""
         import launcher_vana as vana
         installed, on = vana.installed(HERE), vana.switched_on(self.cfg)
+        step = getattr(self, "vana_install_step", "")
+        state = "disabled" if step else "normal"
         tk.Label(self.dl_rows, text="vana-client", bg=BG, fg=FG, font=(UI_FONT, 10, "bold"), anchor="w").grid(
             row=row * 2, column=0, sticky="w", pady=(6, 0))
-        tk.Label(self.dl_rows, text="installed" if installed else "not installed", bg=BG,
-                 fg=GREEN if installed else DIM, anchor="w").grid(row=row * 2, column=1, sticky="w", padx=10, pady=(6, 0))
+        self.vana_status_label = tk.Label(self.dl_rows, text=step or ("installed" if installed else "not installed"),
+                                          bg=BG, fg=FG if step else GREEN if installed else DIM, anchor="w")
+        self.vana_status_label.grid(row=row * 2, column=1, sticky="w", padx=10, pady=(6, 0))
         tk.Button(self.dl_rows, text="Reinstall / update" if installed else "Install", relief="flat",
-                  bg=PANEL if installed else ACCENT, fg=FG if installed else "white", padx=10,
+                  bg=PANEL if installed else ACCENT, fg=FG if installed else "white", padx=10, state=state,
                   command=self.install_vana).grid(row=row * 2, column=2, sticky="w", pady=(6, 0))
         if installed:
             tk.Button(self.dl_rows, text=("On - turn off" if on else "Off - turn on"), relief="flat", bg=PANEL,
-                      fg=GREEN if on else FG, padx=10, command=lambda v=not on: self.toggle_vana(v)).grid(
+                      fg=GREEN if on else FG, padx=10, state=state, command=lambda v=not on: self.toggle_vana(v)).grid(
                 row=row * 2 + 1, column=2, sticky="w")
         tk.Label(self.dl_rows, text="by the vana-client project and its vana-client-xifo fork - license: MIT - another "
                  "game client, in testing; runs XIFO's add-ons without Ashita", bg=BG, fg=DIM, font=(UI_FONT, 9),
@@ -6752,18 +6755,50 @@ class App(tk.Tk):
             messagebox.showinfo("vana-client", "Close the game first, then install.")
             return
         self.dl_busy = True
+        self.vana_install_step = "Checking for updates..."
+        events = queue.Queue()
 
         def work():
             try:
                 import launcher_vana as vana
-                vana.install(HERE, self.say)
+                version = vana.install(HERE, self.say, progress=lambda text: events.put(("stage", text)))
+                events.put(("done", f"vana-client {version} installed." if version else "vana-client installed."))
             except Exception as e:
-                self.say(f"vana-client was not installed: {e}")
-            finally:
-                self.dl_busy = False
-                self.after(0, self.show_downloads)
+                events.put(("error", f"vana-client was not installed: {e}"))
 
-        threading.Thread(target=work, daemon=True).start()
+        def pump():
+            # The Downloads page can be rebuilt during a check. Use its current row on the UI thread.
+            while True:
+                try:
+                    kind, text = events.get_nowait()
+                except queue.Empty:
+                    self.after(100, pump)
+                    return
+                if kind == "stage":
+                    self.vana_install_step = text
+                    label = getattr(self, "vana_status_label", None)
+                    if label is not None and label.winfo_exists():
+                        label.configure(text=text)
+                    continue
+                self.dl_busy = False
+                self.vana_install_step = ""
+                try:
+                    self.show_downloads()
+                except Exception as e:
+                    self.say(f"Could not refresh Downloads: {e}")
+                if kind == "error":
+                    self.say(text)
+                    messagebox.showerror("vana-client", text)
+                else:
+                    messagebox.showinfo("vana-client", text)
+                return
+
+        try:
+            self.show_downloads()
+            threading.Thread(target=work, daemon=True).start()
+        except Exception as e:
+            events.put(("error", f"vana-client could not start the download: {e}"))
+        self.after(100, pump)
 
     def toggle_vana(self, on):
         """config.json "game_client": "vana", or nothing (Ashita)."""

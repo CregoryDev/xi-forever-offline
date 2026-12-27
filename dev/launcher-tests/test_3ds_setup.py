@@ -79,7 +79,8 @@ def fake_tools(folder, kind, fail_first=False, control=None):
                 if {fail_first!r}:
                     return
                 for z in ("100", "235") if zones == "missing" else zones.split(","):
-                    (out / f"z{{z}}.xz3").write_bytes(b"z" * 200)
+                    short = z == "100" and (control == "late" or (control == "retry" and zones == "missing"))
+                    (out / f"z{{z}}.xz3").write_bytes(b"z" * (67 if short else 200))
         def build_pc_client():
             log("client"); note("building")
             return OUT / "pc/host64-dump.exe"
@@ -192,6 +193,23 @@ class MakeData(Folders):
         self.tools(control="recovered")
         self.assertEqual(self.make()["areas"], 2)
         self.assertEqual(ran(n3ds.source_dir(self.kit, "game")).count("zonedump3ds.py"), 4)
+
+    def test_a_truncated_later_area_is_retried_before_collection(self):
+        self.tools(control="retry")
+        self.assertEqual(self.make()["areas"], 2)
+        zone = os.path.join(n3ds.card_dir(self.kit), "3ds", "xinet", "zones", "z100.xz3")
+        self.assertEqual(os.path.getsize(zone), 200)
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "game")).count("zonedump3ds.py"), 3)
+
+    def test_a_second_truncated_area_cannot_replace_the_previous_card(self):
+        self.tools(control="late")
+        zone = os.path.join(n3ds.card_dir(self.kit), "3ds", "xinet", "zones", "z100.xz3")
+        write(zone, b"old" * 100)
+        with self.assertRaisesRegex(n3ds.N3dsError, "z100.xz3"):
+            self.make()
+        with open(zone, "rb") as handle:
+            self.assertEqual(handle.read(), b"old" * 100)
+        self.assertFalse(any(event["t"] == "done" for event in self.events))
 
     def test_an_unknown_game_stops_at_once_with_its_reason(self):
         self.tools()

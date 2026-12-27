@@ -861,8 +861,6 @@ def remove_stale(server, log=print, release_names=None):
     if not server or not os.path.isdir(os.path.join(server, "scripts")):
         return []
     stale = set(STALE_SERVER_FILES)
-    if not os.path.isfile(os.path.join(server, *NEW_PET_DATA.split("/"))):
-        stale -= OLD_PET_DATA                   # (this server is still v0.5.8 or older: they are its own files)
     if release_names:
         # (2026-12-11) compared the way the system compares file names: the release has modules/phoenix/lua/Quests and .../quests,
         # which are one folder on Windows, and the two files of the second were taken for leftovers at every update
@@ -877,6 +875,11 @@ def remove_stale(server, log=print, release_names=None):
                         if os.path.normcase(rel) not in release_names:
                             stale.add(rel)
     stale.update(_old_silver_guards(server, release_names or set(), log))
+    # A release scan of modules/era can add the old pet files back to the
+    # candidates. Protect them until the replacement is actually on disk.
+    if not os.path.isfile(os.path.join(server, *NEW_PET_DATA.split("/"))):
+        keep = {os.path.normcase(path) for path in OLD_PET_DATA}
+        stale = {path for path in stale if os.path.normcase(path) not in keep}
     moved = []
     for rel in sorted(stale):
         path = os.path.join(server, *rel.split("/"))

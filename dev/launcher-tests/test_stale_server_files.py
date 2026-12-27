@@ -114,6 +114,20 @@ class StaleFiles(unittest.TestCase):
         self.assertEqual(sorted(up.remove_stale(self.server, log=lambda *_: None)), old)       # at PLAY, no release named
         self.assertTrue(os.path.exists(os.path.join(self.server, "modules", "era", "data", "wotg", "pets.yaml")))
 
+    def test_manifest_sweep_cannot_bypass_the_replacement_pet_file_check(self):
+        old = set(up.OLD_PET_DATA)
+        for rel in old:
+            make(self.server, rel)
+        unrelated = "modules/era/data/wotg/gone.yaml"
+        make(self.server, unrelated)
+        release = {"scripts/enum/inv.codegen.lua", "scripts/enum/action.lua", "scripts/commands/additem.lua",
+                   "modules/era/lua/globals/other.lua", up.NEW_PET_DATA}
+        self.assertEqual(up.remove_stale(self.server, log=lambda *_: None, release_names=release), [unrelated])
+        for rel in old:
+            self.assertTrue(os.path.isfile(os.path.join(self.server, rel)))
+        make(self.server, up.NEW_PET_DATA)
+        self.assertEqual(set(up.remove_stale(self.server, log=lambda *_: None, release_names=release)), old)
+
     def test_a_dedicated_world_clears_old_files_too(self):
         import launcher_world
         make(self.server, "modules/era/data/wotg/mob_skill_lists.yaml")

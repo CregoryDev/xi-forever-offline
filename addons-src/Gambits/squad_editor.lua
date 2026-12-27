@@ -11373,14 +11373,9 @@ local function rf_turns(r, cat, labelW, label)
             r.turn = turn[1] or nil
         end
 
-        if r.kind == 'item' then
-            tooltip('On an enemy, only one member uses this item at a time. Set Then wait to space uses across the party or alliance. '
-                .. 'Different items and different enemies have separate waits.')
-        else
-            tooltip('Several members have this rule, and one of them should act at a time: stuns, Raise, tank two-hours, Provoke. The '
-                .. 'role\'s list decides who goes first (!squad role stunners ..., raisers, tanks, 2hr); if that member cannot act '
-                .. '(recast, silenced, fallen), the next one does.')
-        end
+        tooltip('Several members have this rule, and one of them should act at a time: stuns, Raise, tank two-hours, Provoke. The '
+            .. 'role\'s list decides who goes first (!squad role stunners ..., raisers, tanks, 2hr); if that member cannot act '
+            .. '(recast, silenced, fallen), the next one does.')
         same(s(12))
     end
 
