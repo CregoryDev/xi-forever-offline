@@ -87,7 +87,7 @@ LOOK = {
 # the launcher or a PC program beside the game (autologin, discordpresence, dlss5, followme, stinkshell,
 # vanasync, venture, worldmonitor) and journal-era, which changes someone else's add-on.
 ADDONS_ON = ("Gambits", "servermenu", "XITrove", "squadpass", "hcicons")
-ADDONS_OFF = ("squadexp", "squadtrade", "squadpanel", "autobox", "autora", "weather", "craftzilla")
+ADDONS_OFF = ("squadexp", "squadtrade", "squadpanel", "autobox", "autora", "weather", "craftzilla", "chocobo")
 ADDON_SKIP = ("*.before-*", "*.bak")        # as launcher_setup.install_own_addons leaves them out
 # Ashita's own libraries and add-ons, which every add-on needs. They are Ashita's (GPL v3): like the launcher on
 # a PC, the app downloads them from Ashita's own page and never carries them. ref: the version the launcher

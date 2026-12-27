@@ -966,6 +966,7 @@ OWN_ADDONS = ("Gambits", "autobox", "followme", "servermenu", "squadpanel", "sti
               "squadtrade", # (2026-11-29, UnNamedKiller) /sqtrade: give gear and spell scrolls to the squad from any bag: copied, not started (off by default)
               "squadpass",  # (2026-12-03, Kiko) squad mates beside you stop holding you up: copied, and switched on once (ONCE_ADDONS, below)
               "worldmonitor",  # (2026-12-04, the user) kenny-wong's World monitor in game (/wm): copied, not started (off by default)
+              "chocobo",    # Chocobo Raising with Biscuit (/chocobo), enabled from OPTIONS > Addons.
               "craftzilla", # (2026-12-03) Craftzilla in the game (/craftzilla): Biscuit crafts with what is in your bags: copied, not started (off by default; the Addons page turns it on)
               "discordpresence",  # (2026-12-10, Zadagast) Discord Rich Presence (/drp): copied, and switched on once (ONCE_ADDONS, below)
               "dlss5",      # (2026-12-14, Zadagast) DLSS 5's look in one window (/dlss5): copied; PLAY starts it while DLSS 5 is on (launcher_dlss5.sync_addon)

@@ -52,6 +52,10 @@ try:                                 # (2026-12-18) Gambits in the paired app: t
     import launcher_app_gambits as AGB
 except Exception:                    # (Ventures go on without it)
     AGB = None
+try:
+    import launcher_app_stable as stable
+except ImportError:                  # older kits do not include the stable relay
+    stable = None
 GAMBITS_EVERY = 10                   # seconds between two looks for a Gambits page that was opened in the app
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -696,6 +700,8 @@ class Relay:
         self.gambits_relay = AGB.Relay(self.now) if AGB is not None else None      # (2026-12-18) Gambits in the app
         self.gambits_fast = AGB.Fast(self.gambits_relay, self.now) if AGB is not None else None
         self.gambits_down_until, self.gambits_at = 0, 0
+        self.stable_relay = stable.Relay(self.now) if stable is not None else None
+        self.stable_down_until = 0
         self.names, self.names_at = {}, -1e9
         try:
             st = self.state()
@@ -911,6 +917,7 @@ class Relay:
         self.recruit_merits()
         self.app_gear()
         self.app_gambits()
+        self.app_stable()
         self.publish()
 
     # ---------------------------------------------------------------- recruits' merits for the paired app
@@ -988,6 +995,21 @@ class Relay:
             return None
         if out[2] or out[0]:
             self.gambits_fast.wake(self.cfg.get("server_dir", ""), self._hub, self.stop_flag)
+        return out
+
+    def app_stable(self):
+        """Send the game's stable and pass on care requests only while a phone is paired."""
+        if self.stable_relay is None or self.now() < self.stable_down_until or not self.paired():
+            return None
+        try:
+            out = self.stable_relay.once(self.cfg.get("server_dir"), self._hub)
+        except Exception as e:
+            self.trouble(f"Chocobo raising: {e}")
+            return None
+        if out is None and self.hub_ok:        # the Hub answered but has no stable yet
+            self.stable_down_until = self.now() + MERITS_RETRY
+        if out and out[0]:
+            self.log(f"Chocobo raising: {out[0]} care request(s) from the XIFO app passed on to the game.")
         return out
 
     def _settle_doubles(self, hub, local):
@@ -1274,6 +1296,8 @@ class Relay:
                     self.look()
                 elif self.gambits_relay is not None and self.now() - self.gambits_at >= GAMBITS_EVERY:
                     self.app_gambits()     # (2026-12-18) a Gambits page opened in the app is noticed within seconds
+                elif self.stable_relay is not None and self.stable_relay.due():
+                    self.app_stable()
             except Exception as e:
                 self.trouble(f"Ventures: {e}")
             self.stop_flag.wait(TICK)
