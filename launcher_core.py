@@ -511,6 +511,15 @@ def ashita_start_error(ashita_dir, launched_at):
                  r"Failed to install the hooks required for: DirectX[ \t\r]*$", tail, re.M):
         return ("Ashita stopped during DirectX startup. Try a default graphics profile with optional graphics "
                 "add-ons and overlays off. If it still closes, use SYSTEM > Logs > Bundle logs after the next attempt.")
+    # A failed mode can be followed by a working one. Only use the last CreateDevice result.
+    for line in reversed(tail.splitlines()):
+        result = re.search(r"(?:^|\|)\s*newIDirect3D8::CreateDevice\s*\|\s*(.*)$", line, re.I)
+        if result:
+            if re.fullmatch(r"Device creation failed with error:\s*(?:0x)?8876086A\s*", result[1], re.I):
+                return ("DirectX could not create the display device (8876086A). In OPTIONS > Graphics try "
+                        "Borderless window with both Screen boxes empty, or enter the current display size. "
+                        "If it still closes, use SYSTEM > Logs > Bundle logs after the next attempt.")
+            break
     return ""
 
 
@@ -581,6 +590,41 @@ def tail(path, lines=12):
 
 
 # ---------- Ashita ----------
+def check_offline_boot(ashita_dir, boot):
+    """Reject a missing or retail Ashita profile before starting it. Never report the login line."""
+    import ntpath
+
+    if not boot:
+        raise RuntimeError("No Ashita boot profile is selected. Check the offline profile in Ashita.")
+    path = os.path.join(ashita_dir, "config", "boot", boot)
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as handle:
+            in_boot = False
+            found = False
+            for line in handle:
+                key, _, value = line.strip().partition("=")
+                if key.startswith("["):
+                    in_boot = bool(re.match(r"^\[\s*ashita\.boot\s*\]", key, re.I))
+                elif in_boot and key.strip().lower() == "file":
+                    # Some custom loaders are called bootloader\pol.exe. Leave those alone.
+                    target = value.partition(";")[0].strip().strip('"').strip()
+                    if not target:
+                        break
+                    found = True
+                    parts = ntpath.normpath(target).lower().split("\\")
+                    viewer = len(parts) == 1 or parts[-2] == "playonlineviewer"
+                    if viewer and parts[-1] in ("pol.exe", "polboot.exe"):
+                        raise RuntimeError("The selected Ashita boot profile points to PlayOnline. Offline PLAY needs "
+                                           "xiloader.exe. Check the file setting under [ashita.boot] in the offline "
+                                           "profile. Do not sign in or share the profile, which contains your login.")
+            if not found:
+                raise RuntimeError("The Ashita profile has no boot target. Check the file setting under [ashita.boot] "
+                                   "in the offline profile. Do not share the profile, which contains your login.")
+    except OSError:
+        raise RuntimeError("The selected Ashita boot profile is missing or unreadable. Check the offline profile in "
+                           "Ashita's config/boot folder. Offline PLAY does not need a PlayOnline sign-in.") from None
+
+
 def sync_loader(cfg):
     """Keep a copy of the built xiloader inside Ashita's bootloader folder (where Ashita expects it)."""
     built = None

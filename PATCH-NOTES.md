@@ -15,6 +15,9 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Squadmates put bolts with a crossbow and bullets with a gun, so the weapon no longer comes off.
 • A dual-wielding squadmate goes back to the saved weapon in each hand, and keeps its shield or hat on when a gear set's two-hander or cloak is missing.
 • !recruit conversion check no longer counts a squad put back from a backup twice, so it stops warning about more than 18.
+• A squadmate that shares its gil with you teleports you for free. Before, it took the fee and handed it straight back.
+• A squadmate's spell list follows the job and level it has right now, also under level sync or before a job change.
+• A squadmate first called in a Spire no longer has that Spire as its Home Point. Ones that already do get their nation's town at their next log in.
 • A puller can start a fight with big monsters, such as Desert Dhalmels, instead of standing just outside its reach.
 • A Summoner mate you told to release stays without an avatar when your next order can't be done.
 • Squad jobs you change in XIFO stay changed: a Venture started right after uses the new jobs, and an alliance plan no longer puts the old ones back when you log in. A job lost before this update has to be picked once more.
@@ -22,6 +25,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 
 ### Battles
 • An avatar called by an enemy uses its big attack once, not a second time when it changes target.
+• Dynamis-Bastok: four monsters by the bridge stand next to their statues, not far away or on another floor.
 
 ### Quests and items
 • Iron, Steel and Silver characters get the second scroll for Teleport-Holla, Teleport-Vahzl and Teleport-Yhoat too, for the squad. Already finished the quest? It comes the next time you change areas.
@@ -46,6 +50,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • XIFO Hub on Android: a fix for Windowed going back to another mode at the next start.
 • XITrove: Stop stays in view during a long sale, and the count shows how many pieces are listed.
 • The Graphics page keeps a change you made when you close the launcher without pressing PLAY.
+• PLAY stops with a clear message when the Ashita profile would open PlayOnline, not the game.
+• Start GM game says on its own page what it is doing or what went wrong, and Linux names a display mode that would not start.
 • World Monitor knows the newest monsters.
 • XIFO: the tool gear page no longer mixes up two characters' gear.
 • Linux: an update is offered once both the launcher and the server are ready, not one before the other.

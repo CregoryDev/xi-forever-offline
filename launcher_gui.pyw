@@ -6538,6 +6538,7 @@ class App(tk.Tk):
             core.kill("VanaCore")
             vana = False
         def through_ashita():
+            core.check_offline_boot(self.ashita, boot)
             self.say("Starting the game through Ashita...")
             launched_at = time.time()
             subprocess.Popen([cli, boot], cwd=self.ashita, stdout=alog,
@@ -6546,7 +6547,8 @@ class App(tk.Tk):
                 error = core.ashita_start_error(self.ashita, launched_at)
                 if error:
                     raise RuntimeError(error)
-                raise RuntimeError("The game loader never started.\n\nAshita said:\n"
+                raise RuntimeError("The game loader never started. If PlayOnline opened, close it without signing in. "
+                                   "Check that the selected Ashita profile starts xiloader.exe.\n\nAshita said:\n"
                                    + core.tail(os.path.join(LOGS, "ashita.log")))
 
             return launched_at
@@ -6928,18 +6930,25 @@ class App(tk.Tk):
                 self.say(f"PlayOnline language: {lang}.")
         except Exception as e:
             self.say(f"Could not set the PlayOnline language ({e}).")
+        launched_at = time.time()
         self.game_proc = linux.start_game(HERE, cfg, self.ashita, boot, alog)
         start, limit = time.time(), cfg.get("game_start_seconds", 300)     # the first start can download Proton's runtime
         while not core.is_running("xiloader"):
             self.check()
             # Unlike umu, Wine can return from Ashita-cli before its child xiloader is visible.
-            if self.game_proc.poll() is not None and (not IS_MAC or time.time() - start > 15):
+            exited = self.game_proc.poll() is not None and (not IS_MAC or time.time() - start > 15)
+            timed_out = time.time() - start > limit
+            if exited or timed_out:
+                error = core.ashita_start_error(self.ashita, launched_at)
+                if error:
+                    raise RuntimeError(error)
+            if exited:
                 if IS_MAC:
                     raise RuntimeError("Ashita closed before xiloader started. See logs/ashita.log and logs/proton-setup.log.")
                 raise RuntimeError("The game closed before it started (Proton said it was done).\n\nAshita / Proton said:\n"
                                    + core.tail(os.path.join(LOGS, "ashita.log"))
                                    + "\n\nTurn on 'Write Proton logs' on SYSTEM > Linux and send logs/steam-*.log with the report.")
-            if time.time() - start > limit:
+            if timed_out:
                 raise RuntimeError(f"The game loader never started.\n\nAshita / {WINE_NAME} said:\n" + core.tail(os.path.join(LOGS, "ashita.log")))
             self.say_status(f"Starting the game... {int(time.time() - start)} seconds")
             time.sleep(1)
@@ -6955,7 +6964,7 @@ class App(tk.Tk):
             roaming = glob.glob(os.path.join(HERE, "prefix", "drive_c", "users", "*", "AppData", "Roaming"))
         except Exception:
             roaming = []
-        self.explain_quick_close(began, roaming[0] if roaming else None)
+        self.explain_quick_close(began, roaming[0] if roaming else None, launched_at=launched_at)
 
     def launch_plain(self):
         cfg = self.cfg
@@ -7022,7 +7031,12 @@ class App(tk.Tk):
         except Exception:
             pass
         self.ensure_second_account()
-        self.launch_extra(boot2, "ashita2.log")
+        try:
+            self.launch_extra(boot2, "ashita2.log")
+        except (OSError, RuntimeError) as error:
+            self.say(f"Could not start the second game window ({error}).")
+            messagebox.showinfo("Second character", str(error), parent=self)
+            return
         self.say("Starting the second character... (the first time it shows character creation)")
 
     def ensure_second_account(self):
@@ -7088,11 +7102,13 @@ class App(tk.Tk):
     def launch_extra(self, boot, log_name):
         """Opens one more game window with the given boot file, next to the one already running."""
         cli = os.path.join(self.ashita, "Ashita-cli.exe")
+        if linux is None:
+            core.check_offline_boot(self.ashita, boot)
         self.fix_shot_dir(boot)
         log = open(os.path.join(LOGS, log_name), "wb")
         try:
             if linux is not None:
-                linux.start_game(HERE, self.cfg, self.ashita, boot, log)
+                process = linux.start_game(HERE, self.cfg, self.ashita, boot, log)
             else:
                 self.apply_game_lang(boot)
                 self.apply_revamped()
@@ -7102,14 +7118,16 @@ class App(tk.Tk):
             log.close()
             raise
         self.logfiles.append(log)
-        if linux is None and log_name == "ashita-gm.log":
-            # The main window already owns a loader. Only inspect this CLI's exit.
+        if log_name == "ashita-gm.log":
+            # The main window may already own a loader. Only inspect this launch's child.
             def check_cli(left=15):
+                if self.stop_requested or not self.running or log.closed:
+                    return
                 code = process.poll()
                 if code is None and left > 1:
                     self.after(1000, lambda: check_cli(left - 1))
-                elif code and not getattr(self, "stop_requested", False):
-                    self.say(f"Ashita exited with code {code} while starting the GM game. Check logs/ashita-gm.log.")
+                elif code:
+                    self.gm_feedback(f"The GM launcher exited with code {code}. Check logs/ashita-gm.log.")
             self.after(1000, check_cli)
 
     def apply_gamepad(self):
@@ -7151,6 +7169,11 @@ class App(tk.Tk):
         except Exception:
             pass
 
+    def gm_feedback(self, text):
+        """Start GM and its timer run on the UI thread. The GM page has its own output box."""
+        self.say(text)
+        self.updates_tab.write(text)
+
     def start_gm(self):
         """Opens the game as the GM account (set up on the Settings page). With the servers off it starts them too, like PLAY."""
         if not self.cfg.get("ashita_boot_gm"):
@@ -7165,7 +7188,7 @@ class App(tk.Tk):
                 pass
         boot = self.cfg.get("ashita_boot_gm")
         path = os.path.join(self.ashita, "config", "boot", boot) if (self.ashita and boot) else ""
-        if not path or not os.path.exists(path):
+        if not path or not os.path.isfile(path):
             messagebox.showinfo("GM game", "The GM account is not set up yet.\n\nOn SYSTEM > GM and testing press 'Set up GM account' first.")
             return
         try:                                   # (2026-11-26, Animelaine) a character card's log in is not for the GM account
@@ -7184,13 +7207,13 @@ class App(tk.Tk):
                 try:
                     self.launch_extra(boot, "ashita-gm.log")
                 except (OSError, RuntimeError) as error:
-                    self.say(f"Could not start the GM game ({error}).")
+                    self.gm_feedback(f"Could not start the GM game ({error}).")
                     messagebox.showinfo("Start GM game", "The GM game could not open. Check the Play log and "
                                         "the GM boot file in Ashita, then try again.")
                     return
-                self.say("Starting the GM game next to your other window..." if beside else "Starting the GM game in your waiting world...")
+                self.gm_feedback("Starting the GM game next to your other window..." if beside else "Starting the GM game in your waiting world...")
             else:
-                self.say("Your world is still starting. Press Start GM game again when your game is open.")
+                self.gm_feedback("Your world is still starting. Press Start GM game again when your game is open.")
             return
         self.fix_shot_dir(boot)
         self.autologin_slot = None
