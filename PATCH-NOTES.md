@@ -16,6 +16,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • A dual-wielding squadmate goes back to the saved weapon in each hand, and keeps its shield or hat on when a gear set's two-hander or cloak is missing.
 • !recruit conversion check no longer counts a squad put back from a backup twice, so it stops warning about more than 18.
 • A squadmate that shares its gil with you teleports you for free. Before, it took the fee and handed it straight back.
+• On a Randomized character, squadmates called as bots show the race and face they rolled, also after you pick another race.
 • A squadmate's spell list follows the job and level it has right now, also under level sync or before a job change.
 • A squadmate first called in a Spire no longer has that Spire as its Home Point. Ones that already do get their nation's town at their next log in.
 • A puller can start a fight with big monsters, such as Desert Dhalmels, instead of standing just outside its reach.
@@ -52,6 +53,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • XITrove: Stop stays in view during a long sale, and the count shows how many pieces are listed.
 • The Graphics page keeps a change you made when you close the launcher without pressing PLAY.
 • PLAY stops with a clear message when the Ashita profile would open PlayOnline, not the game.
+• After you stop hosting, PLAY checks that your whole world is back on this PC and finishes the change if it was cut short.
+• Visiting another world never writes over your own Ashita profile.
 • Start GM game says on its own page what it is doing or what went wrong, and Linux names a display mode that would not start.
 • World Monitor knows the newest monsters.
 • XIFO: the tool gear page no longer mixes up two characters' gear.

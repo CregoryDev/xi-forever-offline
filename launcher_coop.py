@@ -2034,7 +2034,14 @@ def write_visit_boot(ashita_dir, base_boot, host):
     if not valid_address(host.get("game_address") or host.get("address")):
         raise CoopError("The host's address is not usable.")
     boot_dir = os.path.join(ashita_dir, "config", "boot")
-    with open(os.path.join(boot_dir, base_boot), encoding="utf-8-sig", errors="replace") as handle:
+    home = os.path.join(boot_dir, base_boot)
+    visit = os.path.join(boot_dir, VISIT_BOOT)
+    # A resident Hub launch removes the visit file on exit. Never let that file be the home profile.
+    if (os.path.abspath(home).casefold() == os.path.abspath(visit).casefold() or
+            (os.path.exists(visit) and os.path.samefile(home, visit))):
+        raise CoopError("Your home profile and visit profile point to the same file. Choose a separate offline "
+                        "Ashita boot profile for home before visiting. The visit file is " + VISIT_BOOT + ".")
+    with open(home, encoding="utf-8-sig", errors="replace") as handle:
         text = handle.read()
     ticket = host.get("ticket")            # (2026-12-24) a Hub profile's own character (launcher_hubchar.py): The Hub's
     if ticket is not None:                 # one-time sign-in stands in for a visitor's key
@@ -2053,7 +2060,7 @@ def write_visit_boot(ashita_dir, base_boot, host):
     text, count = re.subn(r"(?m)^(command\s*=\s*)(.*)$", swap, text, count=1)
     if count == 0:
         raise CoopError("Your Ashita boot file has no 'command' line to point at your friend's world.")
-    with open(os.path.join(boot_dir, VISIT_BOOT), "w", encoding="utf-8", newline="\r\n") as handle:
+    with open(visit, "w", encoding="utf-8", newline="\r\n") as handle:
         handle.write(text)
     return VISIT_BOOT
 
@@ -2391,27 +2398,42 @@ def suggest_address(mode, addresses=None):
     return ""
 
 
-def zone_address(cfg, connect=None):
-    """The address the game server tells clients to use for the world (zone_settings.zoneip), or None when mixed."""
+def _zone_addresses(cfg, connect=None):
+    """Blank routes are reserved for disabled zones in zone_settings.sql."""
     conn = (connect or (lambda: pp.connect(cfg)))()
     try:
         cur = conn.cursor()
-        cur.execute("SELECT DISTINCT zoneip FROM zone_settings")
-        rows = [r[0] for r in cur.fetchall()]
+        cur.execute("SELECT DISTINCT zoneip FROM zone_settings WHERE zoneip <> ''")
+        rows = {r[0] for r in cur.fetchall()}
         cur.close()
         conn.rollback()
-        return rows[0] if len(rows) == 1 else None
+        return rows
     finally:
         conn.close()
 
 
-def set_zone_address(cfg, address, connect=None):
+def zone_address(cfg, connect=None):
+    """The address advertised by all active zones, or None when mixed or absent."""
+    rows = _zone_addresses(cfg, connect)
+    return next(iter(rows)) if len(rows) == 1 else None
+
+
+def set_zone_address(cfg, address, connect=None, expected=None):
     if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", str(address)):
         raise CoopError("The game server needs a number address like 192.168.1.20 for the world.")
     conn = (connect or (lambda: pp.connect(cfg)))()
     try:
         cur = conn.cursor()
-        cur.execute("UPDATE zone_settings SET zoneip = ?", (address,))
+        if expected is None:
+            cur.execute("UPDATE zone_settings SET zoneip = ? WHERE zoneip <> ''", (address,))
+        else:
+            # The read in prepare_world used a different connection. A manual edit can have landed since.
+            marks = ", ".join("?" for _ in expected)
+            cur.execute(f"UPDATE zone_settings SET zoneip = ? WHERE zoneip IN ({marks})", (address, *expected))
+        cur.execute("SELECT DISTINCT zoneip FROM zone_settings WHERE zoneip <> ''")
+        if [row[0] for row in cur.fetchall()] != [address]:
+            conn.rollback()
+            raise CoopError("The zone addresses changed or could not be saved. Check the server routes and retry PLAY.")
         conn.commit()
         cur.close()
     finally:
@@ -2484,7 +2506,8 @@ def prepare_world(cfg, kit, settings, log=print, connect=None, is_local=None):
             what = "Tailscale is not running" if settings.get("mode") == "tailscale" else "this PC is not on that network right now"
             log(f"Co-op: {what} ({settings['address']} is not this PC's address), so your world stays private this time.")
             hosting = False
-    current = zone_address(cfg, connect)
+    routes = _zone_addresses(cfg, connect)
+    current = next(iter(routes)) if len(routes) == 1 else None
     if hosting:
         if current != settings["address"]:
             # Persist intent before the database commit. A crash on either side of that
@@ -2502,8 +2525,12 @@ def prepare_world(cfg, kit, settings, log=print, connect=None, is_local=None):
             save_settings(kit, saved)
             settings.update(zoneip_set=saved["zoneip_set"], zoneip_pending="")
     elif settings.get("zoneip_set") or settings.get("zoneip_pending"):
-        if current and current in (settings.get("zoneip_set"), settings.get("zoneip_pending")):
-            set_zone_address(cfg, "127.0.0.1", connect)
+        # Aria can keep a partial write despite a rollback. Only finish a mixed reset when every
+        # non-local address is ours. Never touch a mixed world containing a manual route.
+        remote = routes - {"127.0.0.1"}
+        if remote and remote.issubset((settings.get("zoneip_set"), settings.get("zoneip_pending"))):
+            set_zone_address(cfg, "127.0.0.1", connect, tuple(sorted(remote)))
+            current = "127.0.0.1"
             log("Co-op: hosting is off, the world is private to this PC again.")
     # A private address alone is insufficient if Lua still advertises hosting.
     recorded = bool(settings.get("zoneip_set") or settings.get("zoneip_pending"))
@@ -2512,6 +2539,9 @@ def prepare_world(cfg, kit, settings, log=print, connect=None, is_local=None):
     if written is False and (hosting or recorded):
         raise CoopError("Could not write modules/custom/lua/coop_config.lua. Check the server folder and try again.")
     if not hosting and recorded:
+        if current is None:
+            log("Co-op: no single zone address was found. The routes were left alone and will be checked again at PLAY.")
+            return False
         save_settings(kit, dict(settings, zoneip_set="", zoneip_pending=""))
         settings.update(zoneip_set="", zoneip_pending="")
     return hosting
