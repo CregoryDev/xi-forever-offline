@@ -59,7 +59,10 @@ def preflight(kit, server, server_running=False):
     """(problems that stop a publish, warnings to read first)."""
     problems, warnings = [], []
     for label, folder in (("Kit", kit), ("Server", server)):
-        dirty = [l for l in git(folder, "status", "--porcelain", "--untracked-files=no", check=False).splitlines() if l.strip()]
+        # (2026-12-27) not files changed inside a submodule: Al Zahbi's walking map is ours, kept in modules/besieged/navmeshes
+        # and packed from there (package_server.own_navmeshes)
+        dirty = [l for l in git(folder, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty",
+                                check=False).splitlines() if l.strip()]
         if dirty:
             problems.append(f"{label}: {len(dirty)} changed file(s) are not committed ({', '.join(l[3:] for l in dirty[:4])}...). Commit them first.")
     git(kit, "fetch", "--quiet", "origin", "main", check=False)        # contributions merged on GitHub since your last pull
