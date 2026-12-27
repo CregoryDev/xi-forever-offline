@@ -493,6 +493,10 @@ class World:
             self.hosting = bool(co.prepare_world(self.cfg, self.kit, self.settings, log=self.say, is_local=self.is_local()))
         except Exception as e:
             self.hosting = False
+            if (self.settings.get("zoneip_set") or self.settings.get("zoneip_pending") or
+                    (self.settings.get("enabled") and self.settings.get("hosting") and self.settings.get("address"))):
+                raise WorldError("Cannot verify the hosting address and co-op configuration. "
+                                 "Check the server folder and co-op settings before restarting.") from e
             self.say(f"Co-op: could not set up hosting ({e}) - starting as a private world.")
         self.say("Applying the rules...")
         self.apply_rates()

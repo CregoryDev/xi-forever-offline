@@ -104,7 +104,7 @@ def load_settings(kit):
     except (OSError, ValueError):
         pass
     out = {"enabled": False, "hosting": False, "mode": "lan", "address": "", "port": PORT, "secret": "",
-           "max_guests": 3, "zoneip_set": "", "backup_done": False, "open": False, "password": "",
+           "max_guests": 3, "zoneip_set": "", "zoneip_pending": "", "backup_done": False, "open": False, "password": "",
            "about": "", "listed": True, "short": "", "short_for": "", "short_drop": "", "short_at": 0,
            "share_link": "", "share_at": 0}
     if isinstance(data, dict):
@@ -2487,18 +2487,33 @@ def prepare_world(cfg, kit, settings, log=print, connect=None, is_local=None):
     current = zone_address(cfg, connect)
     if hosting:
         if current != settings["address"]:
+            # Persist intent before the database commit. A crash on either side of that
+            # commit must leave the old and proposed route identifiable at next PLAY.
+            previous = settings.get("zoneip_set", "")
+            if current and current == settings.get("zoneip_pending"):
+                previous = current
+            pending = dict(settings, zoneip_set=previous, zoneip_pending=settings["address"])
+            save_settings(kit, pending)
+            settings.update(zoneip_set=previous, zoneip_pending=pending["zoneip_pending"])
             set_zone_address(cfg, settings["address"], connect)
             log(f"Co-op: the world now answers on {settings['address']} for you and your friends.")
-        if settings.get("zoneip_set") != settings["address"]:
-            settings["zoneip_set"] = settings["address"]
-            save_settings(kit, settings)
-    elif settings.get("zoneip_set"):
-        if current == settings["zoneip_set"]:
+        if settings.get("zoneip_set") != settings["address"] or settings.get("zoneip_pending"):
+            saved = dict(settings, zoneip_set=settings["address"], zoneip_pending="")
+            save_settings(kit, saved)
+            settings.update(zoneip_set=saved["zoneip_set"], zoneip_pending="")
+    elif settings.get("zoneip_set") or settings.get("zoneip_pending"):
+        if current and current in (settings.get("zoneip_set"), settings.get("zoneip_pending")):
             set_zone_address(cfg, "127.0.0.1", connect)
             log("Co-op: hosting is off, the world is private to this PC again.")
-        settings["zoneip_set"] = ""
-        save_settings(kit, settings)
-    write_host_config(cfg.get("server_dir"), hosting, connect or (lambda: pp.connect(cfg)), bool(hosting and settings.get("open")))
+    # A private address alone is insufficient if Lua still advertises hosting.
+    recorded = bool(settings.get("zoneip_set") or settings.get("zoneip_pending"))
+    written = write_host_config(cfg.get("server_dir"), hosting, connect or (lambda: pp.connect(cfg)),
+                                bool(hosting and settings.get("open")))
+    if written is False and (hosting or recorded):
+        raise CoopError("Could not write modules/custom/lua/coop_config.lua. Check the server folder and try again.")
+    if not hosting and recorded:
+        save_settings(kit, dict(settings, zoneip_set="", zoneip_pending=""))
+        settings.update(zoneip_set="", zoneip_pending="")
     return hosting
 
 
@@ -2523,7 +2538,8 @@ def write_host_config(server_dir, hosting, connect, is_open=False):
                          f"return {{ hosting = {'true' if hosting else 'false'}, world = '{safe}', "
                          f"open = {'true' if is_open else 'false'} }}\n")
     except OSError:
-        pass
+        return False
+    return True
 
 
 _announce_lock = threading.Lock()

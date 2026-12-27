@@ -296,6 +296,47 @@ class SetUp(Folders):
         self.assertEqual(len(self.made), 1)
         self.assertEqual(os.listdir(self.sd), [])
 
+    def test_old_files_do_not_stamp_a_new_version_after_a_silent_exit(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        write(os.path.join(self.game, "FFXiMain.dll"), b"newer game version")
+        for result in ({}, {"game": " ", "areas": 2}, {"game": "test", "areas": False},
+                       {"game": "test", "areas": 0}, {"game": "test", "areas": -1}):
+            with mock.patch.object(n3ds, "run_events", return_value=result):
+                with self.assertRaisesRegex(n3ds.N3dsError, "area count"):
+                    n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            self.assertIsNone(n3ds.made_for(self.kit))
+            self.assertFalse(n3ds.data_ready(self.kit, self.cfg))
+            self.assertEqual(os.listdir(self.sd), [])
+
+    def test_repair_without_a_done_event_cannot_reuse_the_old_receipt(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        target = os.path.join(n3ds.card_dir(self.kit), "3ds", "xinet", "gear.pak")
+        os.remove(target)
+        self.assertFalse(n3ds.data_ready(self.kit, self.cfg))
+
+        def incomplete(*args):
+            self.assertIsNone(n3ds.made_for(self.kit))
+            write(target, b"d" * SIZES["gear.pak"])
+            return {}
+
+        with mock.patch.object(n3ds, "run_events", side_effect=incomplete):
+            with self.assertRaisesRegex(n3ds.N3dsError, "area count"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertEqual(n3ds.missing_files(self.kit, n3ds.card_dir(self.kit)), {})
+        self.assertFalse(n3ds.data_ready(self.kit, self.cfg))
+        self.assertEqual(os.listdir(self.sd), [])
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        self.assertTrue(n3ds.data_ready(self.kit, self.cfg))
+
+    def test_incomplete_cached_receipt_cannot_skip_conversion(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        receipt = {"stamp": n3ds.game_stamp(self.cfg), "game": None, "areas": None}
+        write(os.path.join(n3ds.home(self.kit), "made.json"), json.dumps(receipt).encode("utf-8"))
+        self.assertFalse(n3ds.data_ready(self.kit, self.cfg))
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        self.assertEqual(len(self.made), 2)
+        self.assertTrue(n3ds.data_ready(self.kit, self.cfg))
+
     def test_the_card_can_come_later(self):
         self.assertEqual(n3ds.set_up(self.kit, self.cfg, None, self.events.append), {"app": None, "missing": []})
         self.assertEqual(os.listdir(self.sd), [])

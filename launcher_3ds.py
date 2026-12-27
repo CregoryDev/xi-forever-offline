@@ -233,10 +233,17 @@ def game_stamp(cfg):
     return [SOURCES["game"][0], SOURCES["data"][0], os.path.normcase(cfg["ffxi_client_dir"]), found.st_size, int(found.st_mtime)]
 
 
+def complete_conversion(result):
+    """The converter's final event must identify the game and contain at least one area."""
+    return (isinstance(result, dict) and isinstance(result.get("game"), str) and bool(result["game"].strip())
+            and type(result.get("areas")) is int and result["areas"] > 0)
+
+
 def made_for(kit):
     try:
         with open(os.path.join(home(kit), "made.json"), encoding="utf-8") as handle:
-            return json.load(handle).get("stamp")
+            result = json.load(handle)
+            return result.get("stamp") if complete_conversion(result) else None
     except (OSError, ValueError, AttributeError):
         return None
 
@@ -252,9 +259,22 @@ def make_data(kit, cfg, python, on_event, procs=None):
         raise N3dsError(f"The 3DS data needs about {PC_ROOM_GB} GB on this PC, and the launcher's drive has {free:.0f} GB free. "
                         "Make room there, then press Set up again.")
     tools = {name: get_source(kit, name, on_event) for name in SOURCES}
+    # A repair of a missing file can leave the stamp unchanged. Retire the old
+    # receipt before the converter can restore that file and then stop early.
+    try:
+        os.remove(os.path.join(home(kit), "made.json"))
+    except FileNotFoundError:
+        pass
+    except OSError as err:
+        raise N3dsError("Could not retire the old 3DS setup record. Check the 3ds-setup folder.") from err
     done = run_events(python + [os.path.join(kit, "3ds", "setup", "make_data.py"), "--game-tools", tools["game"],
                                 "--data-tools", tools["data"], "--game", cfg["ffxi_client_dir"], "--out", card_dir(kit)],
                       on_event, procs)
+    # Existing files can belong to an earlier game version. A clean process exit
+    # alone does not establish that this conversion finished.
+    if not complete_conversion(done):
+        raise N3dsError("The 3DS tools did not confirm the game version and area count. "
+                        "Check the setup log and press Set up again before copying to the card.")
     lost = missing_files(kit, card_dir(kit))
     if lost:
         raise N3dsError("The data is not whole: " + ", ".join(sorted(lost)) + ". Press Set up to make what is missing.")

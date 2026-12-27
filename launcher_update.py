@@ -769,30 +769,39 @@ def _old_silver_guards(server, shipped, log):
                 return
         with open(os.path.join(root, "hardcore.lua"), "rb") as f:
             current = f.read(512 * 1024)
-        names = os.listdir(root)
     except OSError:
         return
     module = b"Module:new('hardcore_modes')"
     guard = rb"(?m)^[ \t]*guard\('BotJoinParty', 2\)"
     if module not in current or b"--   guard('BotJoinParty', 2)" not in current or re.search(guard, current):
         return
-    for name in names:
-        if "hardcore" not in name.lower() or not name.endswith(".lua") or name.lower() == "hardcore.lua":
-            continue
-        path = os.path.join(root, name)
-        rel = "modules/custom/late/" + name
-        if os.path.normcase(rel) in shipped or os.path.islink(path) or not os.path.isfile(path):
-            continue
-        try:
-            with open(path, "rb") as f:
-                text = f.read(512 * 1024).replace(b"\r\n", b"\n")
-        except OSError:
-            continue
-        if module in text and re.search(guard, text):
-            if hashlib.sha256(text).hexdigest() in OLD_SILVER_GUARDS:
-                yield rel
-            else:
-                log(f"Check {rel} for a second Hardcore module. It may block Silver recruits. File left in place.")
+    # LoadLuaModules visits every nested .lua except module_utils.lua, regardless of name.
+    # Restrict the scan to this loaded tree, including on Windows with directory junctions.
+    for folder, dirs, files in os.walk(root, followlinks=False):
+        dirs[:] = [d for d in dirs if os.path.normcase(os.path.realpath(os.path.join(folder, d)))
+                   == os.path.normcase(os.path.abspath(os.path.join(folder, d)))]
+        for name in files:
+            if not name.endswith(".lua") or name == "module_utils.lua":
+                continue
+            if folder == root and name.lower() == "hardcore.lua":
+                continue
+            path = os.path.join(folder, name)
+            rel = os.path.relpath(path, server).replace(os.sep, "/")
+            if os.path.normcase(rel) in shipped or os.path.islink(path) or not os.path.isfile(path):
+                continue
+            try:
+                with open(path, "rb") as f:
+                    text = f.read(512 * 1024 + 1)
+                if len(text) > 512 * 1024:
+                    continue
+                text = text.replace(b"\r\n", b"\n")
+            except OSError:
+                continue
+            if module in text and re.search(guard, text):
+                if hashlib.sha256(text).hexdigest() in OLD_SILVER_GUARDS:
+                    yield rel
+                else:
+                    log(f"Check {rel} for a second Hardcore module. It may block Silver recruits. File left in place.")
 
 
 def remove_stale(server, log=print, release_names=None):

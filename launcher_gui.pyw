@@ -5869,6 +5869,8 @@ class App(tk.Tk):
                 pass
             self.say("Failed - see the message.")
         finally:
+            # The worker may exit before either client consumes the GM override.
+            self.launch_boot = None
             self.cleanup()
             self.running = False
             self.world_only = self.world_waiting = False   # (a world-only start never carries over to the next PLAY)
@@ -6176,6 +6178,11 @@ class App(tk.Tk):
             try:
                 hosting = self.coop_tab.before_servers(self.say)
             except Exception as e:
+                settings = getattr(self.coop_tab, "settings", {})
+                if (settings.get("zoneip_set") or settings.get("zoneip_pending") or
+                        (settings.get("enabled") and settings.get("hosting") and settings.get("address"))):
+                    raise RuntimeError("Co-op could not verify the world's saved hosting address. "
+                                       "Check the co-op settings and try PLAY again before joining.") from e
                 self.say(f"Co-op: could not set up hosting ({e}) - starting as a private world.")
 
         try:                               # (2026-11-30, Billy, Kroked) files an older server version left behind
@@ -7026,13 +7033,27 @@ class App(tk.Tk):
         cli = os.path.join(self.ashita, "Ashita-cli.exe")
         self.fix_shot_dir(boot)
         log = open(os.path.join(LOGS, log_name), "wb")
+        try:
+            if linux is not None:
+                linux.start_game(HERE, self.cfg, self.ashita, boot, log)
+            else:
+                self.apply_game_lang(boot)
+                self.apply_revamped()
+                process = subprocess.Popen([cli, boot], cwd=self.ashita, stdout=log, stderr=subprocess.STDOUT,
+                                           creationflags=core.NO_WINDOW)
+        except Exception:
+            log.close()
+            raise
         self.logfiles.append(log)
-        if linux is not None:
-            linux.start_game(HERE, self.cfg, self.ashita, boot, log)
-            return
-        self.apply_game_lang(boot)
-        self.apply_revamped()
-        subprocess.Popen([cli, boot], cwd=self.ashita, stdout=log, stderr=subprocess.STDOUT, creationflags=core.NO_WINDOW)
+        if linux is None and log_name == "ashita-gm.log":
+            # The main window already owns a loader. Only inspect this CLI's exit.
+            def check_cli(left=15):
+                code = process.poll()
+                if code is None and left > 1:
+                    self.after(1000, lambda: check_cli(left - 1))
+                elif code and not getattr(self, "stop_requested", False):
+                    self.say(f"Ashita exited with code {code} while starting the GM game. Check logs/ashita-gm.log.")
+            self.after(1000, check_cli)
 
     def apply_gamepad(self):
         """The Controller tab's setup into the main boot file (launcher_gamepad.py). Nothing changes while it is off."""
@@ -7115,9 +7136,15 @@ class App(tk.Tk):
                 self.say("Your world is still starting. Press Start GM game again when your game is open.")
             return
         self.fix_shot_dir(boot)
+        self.autologin_slot = None
         self.launch_boot = boot
-        self.select_tab(0)          # shows the Play page and highlights it in the top bar
-        self.start()
+        try:
+            self.select_tab(0)
+            self.start()
+        finally:
+            # A cancelled visit prompt, setup or update can return before creating a worker.
+            if not self.running:
+                self.launch_boot = None
 
     def run_stack_mode(self):
         # Rates tab, "Modern item stacks": stack_mode.py sets the stack size of the items on Phoenix's era list in the

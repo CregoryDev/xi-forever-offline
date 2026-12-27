@@ -352,7 +352,8 @@ S("short_quest_waits", "rules", "Comforts", SWITCH, "Short quest waits",
       "84 hours), ENM key items 1 hour (era: 5 days), the Requiem of Sin letter about 1 hour (era: the next conquest "
       "tally). The Circle of Time ring is ready after 1 hour or at Japanese midnight, whichever comes first. "
       "Changing this setting leaves a buried ring’s deadline in place. Off = the era waits.")
-S("main.NEW_CHARACTER_CUTSCENE", "rules", "Comforts", FLAG, "New-character cutscenes")
+S("main.NEW_CHARACTER_CUTSCENE", "rules", "Comforts", FLAG, "New-character cutscenes",
+  note="Era and Era+ always play opening cutscenes. This switch applies to normal PLAY.")
 # (2026-11-22, suggestions) out of era, so off by default
 S("main.CASKET_SHOW_CODE", "rules", "Comforts", FLAG, "Caskets tell you the code",
   tip="A locked treasure casket tells your party its two-digit combination when you touch it; enter it to open. "

@@ -55,6 +55,25 @@ class StaleFiles(unittest.TestCase):
             with open(path, encoding="utf-8") as handle:
                 self.assertEqual(handle.read(), data)
 
+    def test_recursive_silver_guard_search_matches_lua_loader(self):
+        folder = "modules/custom/late/"
+        live = "local m = Module:new('hardcore_modes')\n    --   guard('BotJoinParty', 2)\n"
+        old = live.replace("--   ", "")
+        make(self.server, "modules/init.txt", "custom/late\n")
+        make(self.server, folder + "hardcore.lua", live)
+        nested = folder + "saved/hardcore.lua"
+        renamed = folder + "old/copy.lua"
+        for name in (nested, renamed, folder + "module_utils.lua", folder + "other.lua.bak"):
+            make(self.server, name, old)
+        make(self.server, folder + "edited.lua", old + "-- local")
+        logs = []
+        with patch.object(up, "OLD_SILVER_GUARDS", {hashlib.sha256(old.encode()).hexdigest()}):
+            self.assertEqual(up.remove_stale(self.server, log=logs.append), [renamed, nested])
+            self.assertEqual(up.remove_stale(self.server, log=logs.append), [])
+        self.assertTrue(any("edited.lua" in line for line in logs))
+        for name in (nested, renamed):
+            self.assertTrue(os.path.isfile(os.path.join(self.server, "backups/removed-files", name)))
+
     def test_keep_old_file_without_current_module_or_when_shipped(self):
         folder = "modules/custom/late/"
         old = "local m = Module:new('hardcore_modes')\n    guard('BotJoinParty', 2)\n"

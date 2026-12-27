@@ -13,13 +13,13 @@ import unittest
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
-def start_gm_of(path):
+def start_gm_of(path, method="start_gm"):
     with open(path, encoding="utf-8") as handle:
         source = handle.read()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ClassDef) and node.name == "App":
             for item in node.body:
-                if isinstance(item, ast.FunctionDef) and item.name == "start_gm":
+                if isinstance(item, ast.FunctionDef) and item.name == method:
                     return textwrap.dedent(ast.get_source_segment(source, item))
     raise AssertionError("App.start_gm not found")
 
@@ -108,6 +108,58 @@ class StartGm(unittest.TestCase):
         self.assertEqual(app.started, ["xiforever_gm.ini"])
         self.assertEqual(app.tabs, [0])
         self.assertEqual(app.said, [])
+
+    def test_only_the_gm_process_reports_an_early_failure(self):
+        app = self.app
+        for code, wanted in ((None, False), (0, False), (5, True)):
+            callbacks = []
+            process = types.SimpleNamespace(poll=lambda: code)
+            app.after = lambda ms, fn: callbacks.append(fn)
+            app.apply_game_lang = lambda boot: None
+            app.apply_revamped = lambda: None
+            app.logfiles = []
+            app.said.clear()
+            scope = {"linux": None, "LOGS": app.ashita, "os": os, "core": types.SimpleNamespace(NO_WINDOW=0),
+                     "subprocess": types.SimpleNamespace(Popen=lambda *args, **kw: process, STDOUT=None)}
+            exec(start_gm_of(os.path.join(KIT, "launcher_gui.pyw"), "launch_extra"), scope)
+            scope["launch_extra"](app, "gm.ini", "ashita-gm.log")
+            for _ in range(15):
+                if callbacks:
+                    callbacks.pop(0)()
+            app.logfiles[0].close()
+            self.assertFalse(callbacks)
+            self.assertEqual(bool(app.said), wanted)
+            if wanted:
+                self.assertIn("ashita-gm.log", app.said[0])
+
+    def test_cancelled_or_failed_gm_preflight_leaves_next_play_on_the_main_profile(self):
+        self.app.running = False
+        self.app.autologin_slot = 4
+        self.press()
+        self.assertIsNone(self.app.launch_boot)
+        self.assertIsNone(self.app.autologin_slot)
+
+        def fail():
+            raise RuntimeError("preflight")
+
+        self.app.start = fail
+        with self.assertRaisesRegex(RuntimeError, "preflight"):
+            self.press()
+        self.assertIsNone(self.app.launch_boot)
+
+    def test_gm_boot_survives_until_worker_stops_before_client_launch(self):
+        self.app.running = False
+        self.app.start = lambda: setattr(self.app, "running", True)
+        self.press()
+        self.assertEqual(self.app.launch_boot, "xiforever_gm.ini")
+        scope = {"Cancelled": KeyboardInterrupt}
+        exec(start_gm_of(os.path.join(KIT, "launcher_gui.pyw"), "worker"), scope)
+        self.app.launch = lambda: (_ for _ in ()).throw(KeyboardInterrupt())
+        self.app.cleanup = lambda: None
+        self.app.q = types.SimpleNamespace(put=lambda _: None)
+        scope["worker"](self.app)
+        self.assertIsNone(self.app.launch_boot)
+        self.assertFalse(self.app.running)
 
     def test_not_set_up_is_still_said_in_a_box(self):
         self.app.cfg = {}
