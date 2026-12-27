@@ -144,6 +144,10 @@ S("main.MOB_RESPAWN_RATE", "rules", "Notorious monsters", RATE, "Regular monster
   tip="How long ordinary monsters take to come back, outside and in dungeons. 1x = the era (about 5 minutes outside "
       "and often 15 to 20 in dungeons), 0.5x = half, never under 30 seconds. The number of monsters in an area stays "
       "the same, and notorious monsters use the setting below. Needs a server restart. (P, Syfin)")
+S("main.BOUNTY_HUNTERS", "rules", "Notorious monsters", FLAG, "Goblin Bounty Hunters",
+  tip="Fast goblins that Square Enix added in 2007 to stop fishing bots. They patrol Valkurm Dunes, Buburimu Peninsula, "
+      "Qufim Island, Batallia Downs, Sauromugue Champaign and Korroloka Tunnel. On = era-accurate. Off removes them from "
+      "your world. Applied at the next PLAY.")
 S("main.NM_TIMED_RESPAWN", "rules", "Notorious monsters", RATE, "Timed NM wait",
   tip="How long a notorious monster with its own timer takes to come back (the Orcish Barricader and Wallbreacher, "
       "and the big ones like Fafnir and King Behemoth). 1x = retail, 0.1x = a tenth (70 minutes becomes about 7), "
