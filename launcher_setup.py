@@ -700,7 +700,14 @@ def custom_inventory_problem(cfg, log=print, run=subprocess.run):
     import launcher_trove
     if launcher_trove.restore_pending() is not None:
         return None
-    known = {8110, 8111, 8112, 23033, 23867, 23868, 23869, 23875, 25723}
+    # Keep legacy cartridges too. A saved item can occupy a slot even if
+    # it is no longer offered. Match the server's custom item_basic rows.
+    known = {
+        *range(8100, 8114),             # Crystal Boy and cartridges through Spire Recollection
+        23030, 23031, 23032, 23033,     # standalone weapons, Ferrywake and ForeverPole
+        23867, 23868, 23869, 23875,     # patch, jeans, gloves and whistle
+        25723, 25725,                   # polo and beta shirt
+    }
 
     def query(statement):
         rows = sql(cfg["mariadb_dir"], int(cfg.get("db_port", 3306)), cfg.get("db_user", DB_USER),

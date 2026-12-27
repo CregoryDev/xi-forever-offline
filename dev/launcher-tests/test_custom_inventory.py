@@ -22,7 +22,9 @@ class CustomInventory(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.execute("CREATE TABLE item_basic (itemid INTEGER PRIMARY KEY)")
         self.db.execute("CREATE TABLE char_inventory (itemId INTEGER, location INTEGER, slot INTEGER)")
-        self.ids = (8110, 8111, 8112, 23033, 23867, 23868, 23869, 23875, 25723)
+        self.ids = tuple(it["id"] for it in items.ITEMS) + (
+            23030, 23031, 23032, 23033, 23867, 23868, 23869, 23875, 25723, 25725,
+        )
         self.calls = []
 
     def run_sql(self, cmd, **kw):
@@ -59,6 +61,23 @@ class CustomInventory(unittest.TestCase):
         self.assertIsNone(self.check_inventory())
         self.assertEqual(len(self.calls), 1)
         self.assertNotIn("char_inventory", self.calls[0])
+
+    def test_storage_only_missing_spire_or_other_custom_item(self):
+        # The original nine definitions can all be present while one newer
+        # or legacy item still occupies a saved slot the map cannot see.
+        for item in self.ids:
+            with self.subTest(item=item):
+                self.db.execute("DELETE FROM item_basic")
+                self.db.execute("DELETE FROM char_inventory")
+                self.db.executemany("INSERT INTO item_basic VALUES (?)", [(n,) for n in self.ids if n != item])
+                self.assertIsNone(self.check_inventory())
+                self.db.execute("INSERT INTO char_inventory VALUES (?, 2, 26)", (item,))
+                before = self.db.total_changes
+                self.assertIn(str(item), self.check_inventory() or "")
+                self.assertEqual(before, self.db.total_changes)
+                self.db.execute("INSERT INTO item_basic VALUES (?)", (item,))
+                self.assertIsNone(self.check_inventory())
+                self.assertEqual(self.db.execute("SELECT * FROM char_inventory").fetchall(), [(item, 2, 26)])
 
     def test_restore_pending_and_unavailable_database(self):
         self.assertIsNone(self.check_inventory(pending={}))

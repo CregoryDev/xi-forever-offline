@@ -13,6 +13,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Dragoons, Summoners and Puppetmasters bring their wyverns, spirits, avatars and automatons into an arena and out again too.
 • Soulsoother automatons cure someone they can reach, instead of holding out for someone too far away.
 • Squadmates put bolts with a crossbow and bullets with a gun, so the weapon no longer comes off.
+• A dual-wielding squadmate goes back to the saved weapon in each hand, and keeps its shield or hat on when a gear set's two-hander or cloak is missing.
+• !recruit conversion check no longer counts a squad put back from a backup twice, so it stops warning about more than 18.
 • A puller can start a fight with big monsters, such as Desert Dhalmels, instead of standing just outside its reach.
 • A Summoner mate you told to release stays without an avatar when your next order can't be done.
 • Squad jobs you change in XIFO stay changed: a Venture started right after uses the new jobs, and an alliance plan no longer puts the old ones back when you log in. A job lost before this update has to be picked once more.
@@ -25,6 +27,9 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Iron, Steel and Silver characters get the second scroll for Teleport-Holla, Teleport-Vahzl and Teleport-Yhoat too, for the squad. Already finished the quest? It comes the next time you change areas.
 • Throwing away part of a stack throws away only that part.
 • Fouvia in Norg lists every wyvern in your squad, four to a page, with Next and Back.
+• Agado-Pugado in Rabao starts or repeats Trial by Wind for you during Carbuncle Debacle.
+• A Conquest guard who turns you down says why: your rank, too few points, or a requirement you don't meet. The Experience band menu is no longer cut off.
+• Bots in a city no longer look for a way to the city they are standing in.
 
 ### Chocobo Raising
 • Raise your chocobo with Biscuit in XIFO: Play > Chocobo Raising. Feed it, plan its days, walk it, breed it and buy its food. It is the same bird as in the game.
@@ -37,6 +42,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Map packs: an old, doubled list no longer gets in the way of the maps you pick.
 • 3DS setup tries an area again when its file came out incomplete, and keeps your old card if it still fails. When the first area can't start, it says why.
 • Tools: the XI Forever Character Editor installs its newest version, 2.0.12.
+• PLAY checks every custom item for missing data, not only some, and points you to Repair when one is broken.
+• XIFO Hub on Android: a fix for Windowed going back to another mode at the next start.
 • XITrove: Stop stays in view during a long sale, and the count shows how many pieces are listed.
 • The Graphics page keeps a change you made when you close the launcher without pressing PLAY.
 • World Monitor knows the newest monsters.
