@@ -53,6 +53,20 @@ class StartGm(unittest.TestCase):
         self.start_gm(self.app)
         return self.app
 
+    def test_failed_start_is_visible_without_switching_tabs(self):
+        self.running_programs = {"xiloader"}
+
+        def fail(boot, log):
+            raise OSError("unavailable")
+
+        self.app.launch_extra = fail
+        app = self.press()
+        self.assertEqual(len(self.boxes), 1)
+        self.assertIn("GM", self.boxes[0][1])
+        self.assertIn("unavailable", app.said[0])
+        self.assertNotIn("Starting the GM game", " ".join(app.said))
+        self.assertFalse(app.started)
+
     def test_beside_the_game_in_ashita_as_before(self):
         self.running_programs = {"xiloader"}
         app = self.press()

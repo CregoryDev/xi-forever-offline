@@ -181,15 +181,18 @@ class Ventures:
                              "mates": [{"slot": m["slot"], "name": m["name"], "exp": res["exp"][i],
                                         "level": res["levels"][i], "job": m.get("job")} for i, m in enumerate(plan["mates"])],
                              "gil": res["gil"], "items": [[iid, c] for iid, c, _ in res["items"]]})
-            jobs = [dict(j, key=k) for k, j in (self.state["jobs"].get(owner) or {}).items()]
+            # The launcher echoes this opaque key. Old saved requests used the slot itself.
+            jobs = [dict(j, key=j.get("key", k)) for k, j in (self.state["jobs"].get(owner) or {}).items()]
             return {"away": away, "done": done, "now": int(now), "jobs": jobs}
 
     def applied(self, owner, ids, jobs=None):
         ids = {str(i) for i in (ids or [])[:200]}
         with self.lock:
             pending = self.state["jobs"].get(owner) or {}
-            for key in (jobs or [])[:100]:
-                pending.pop(str(key), None)
+            acknowledged = {str(k) for k in (jobs or [])[:100]}
+            for slot, request in list(pending.items()):
+                if request.get("key", slot) in acknowledged:
+                    del pending[slot]
             for v in self.state["list"].get(owner, []):
                 if v["id"] in ids and not v.get("applied"):
                     v["applied"], v["appliedAt"] = True, int(self.now())
@@ -346,9 +349,11 @@ class Ventures:
                 return {"error": f"{mate['name']} is out on a venture: change jobs once they're back."}
             key = f"{ch['name'].lower()}|{slot}"
             pending = self.state["jobs"].setdefault(owner, {})
-            if job == mate["job"] and sjob == mate["sjob"]:
-                pending.pop(key, None)
-            else:
-                pending[key] = {"char": ch["name"], "slot": slot, "job": job, "sjob": sjob, "at": int(now)}
+            # An earlier choice can be in flight even if the last uploaded roster already
+            # shows the requested pair. Queue that reversal explicitly. Two choices may
+            # share a timestamp, so acknowledge only the exact request handed out.
+            if key in pending or job != mate["job"] or sjob != mate["sjob"]:
+                pending[key] = {"char": ch["name"], "slot": slot, "job": job, "sjob": sjob, "at": int(now),
+                                "key": os.urandom(16).hex()}
             self.save()
             return {"ok": True}

@@ -153,15 +153,26 @@ local function container_of(container)
     return (container == 5 or container == 6 or container == 7) and container or 0
 end
 
+-- A selection can outlive the bag list during a change of zone or character.
+-- Use the server's MAX_CONTAINER_SIZE as an upper bound, including expanded bags.
+local function bag_size(inv, c)
+    local count = inv and inv:GetContainerCountMax(c)
+    if type(count) ~= 'number' or not (count >= 1 and count <= 120) or count % 1 ~= 0 then
+        return 0
+    end
+
+    return count
+end
+
 local inventory = {
     max = function(container)
-        return memory():GetInventory():GetContainerCountMax(container_of(container)) or 0
+        return bag_size(memory():GetInventory(), container_of(container))
     end,
     -- does the game show this character an open Mog Satchel, Sack or Case? (then the server is asked which it takes)
     open_bags = function()
         local inv = memory():GetInventory()
         for _, c in ipairs({ 5, 6, 7 }) do
-            if (inv:GetContainerCountMax(c) or 0) > 0 then
+            if bag_size(inv, c) > 0 then
                 return true
             end
         end
@@ -171,7 +182,12 @@ local inventory = {
     -- one inventory slot as the game client holds it. extra: the first 24 of the item's 28 extra bytes (the part the
     -- server keeps), or nil when this Ashita does not give them.
     get = function(slot, container)
-        local item = memory():GetInventory():GetContainerItem(container_of(container), slot)
+        local inv, c = memory():GetInventory(), container_of(container)
+        if type(slot) ~= 'number' or slot % 1 ~= 0 or slot < 1 or slot > bag_size(inv, c) then
+            return nil
+        end
+
+        local item = inv:GetContainerItem(c, slot)
         if item == nil or (item.Id or 0) == 0 or item.Id == 65535 then
             return nil
         end

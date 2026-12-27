@@ -368,7 +368,8 @@ def elevate_and_exit():
     # Refused (No on Windows' prompt) or no prompt available: say so instead of closing without a word.
     text = ("XI: Forever Offline needs to run as administrator (it starts the game server and points PlayOnline at "
             "the game it uses), but Windows' permission prompt was refused or could not be shown "
-            f"(code {result}).\n\nStart it again and choose Yes, or right-click it and pick 'Run as administrator'.")
+            f"(code {result}).\n\nThe offline game did not start. If PlayOnline asks you to sign in, "
+            "close it without entering credentials. Restart XI: Forever Offline and accept the Windows prompt.")
     try:
         os.makedirs(LOGS, exist_ok=True)
         with open(os.path.join(LOGS, "launcher-error.log"), "w", encoding="utf-8") as f:
@@ -2455,7 +2456,7 @@ class GraphicsTab(tk.Frame):
         self.preset = ttk.Combobox(top, values=list(core.GRAPHICS_PRESETS), state="readonly", width=24)
         self.preset.pack(side="left", padx=6)
         tk.Button(top, text="Fill in preset", command=self.fill_preset, bg=PANEL, fg=FG, relief="flat", padx=8).pack(side="left")
-        tk.Label(self, text="Borderless: clear both Screen boxes to follow the display at PLAY. Clear Menu too to match.", bg=BG, fg=DIM,
+        tk.Label(self, text="Fullscreen or Borderless: clear both Screen boxes for display size. Clear Menu too to match.", bg=BG, fg=DIM,
                  font=(UI_FONT, 9)).pack(anchor="w", padx=10)
 
         grid = tk.Frame(self, bg=BG)
@@ -6375,6 +6376,9 @@ class App(tk.Tk):
         if IS_MAC:                                        # (the Mac's own client is made ready before the world starts)
             self.say("On a Mac, press STOP, then PLAY to go in.")
             return True
+        if getattr(self, "app_paired_at_start", False):
+            self.say("Joining the running world. To import queued app catches, crafting, market orders and cards, "
+                     "have everyone log out, press STOP, wait for shutdown, then press PLAY.")
         self.autologin_slot, self.autologin_name = slot, name
         self.vanacore_card_slot = slot
         try:
@@ -7086,7 +7090,13 @@ class App(tk.Tk):
             # nothing. It opens beside either now, and into a waiting world; while the world is still starting it says so.
             beside = core.is_running("xiloader") or core.is_running("vana-client")
             if beside or getattr(self, "world_waiting", False):
-                self.launch_extra(boot, "ashita-gm.log")
+                try:
+                    self.launch_extra(boot, "ashita-gm.log")
+                except (OSError, RuntimeError) as error:
+                    self.say(f"Could not start the GM game ({error}).")
+                    messagebox.showinfo("Start GM game", "The GM game could not open. Check the Play log and "
+                                        "the GM boot file in Ashita, then try again.")
+                    return
                 self.say("Starting the GM game next to your other window..." if beside else "Starting the GM game in your waiting world...")
             else:
                 self.say("Your world is still starting. Press Start GM game again when your game is open.")
@@ -7169,6 +7179,7 @@ class App(tk.Tk):
             self.say(f"Character pages / phone fishing skipped: {e}")
 
     def start_ventures(self):
+        self.app_paired_at_start = False
         # (2026-11-25) Ventures (launcher_ventures.py): squad mates sent off to level at a real camp, from the XIFO app
         # or (2026-11-26) from the game's own Ventures window. While the game runs, a relay keeps the game told who is
         # away, takes in what came home (exp and gil in game, items in the delivery box) and answers the window: for
@@ -7187,7 +7198,8 @@ class App(tk.Tk):
             except Exception as e:
                 self.say(f"Ventures: the held loot was not put away ({e}) - it waits for the next PLAY.")
             relay = launcher_ventures.Relay(self.cfg, HERE, log=lambda text: self.q.put(("log", text)))
-            if launcher_armory.load(HERE).get("paired"):
+            self.app_paired_at_start = bool(launcher_armory.load(HERE).get("paired"))
+            if self.app_paired_at_start:
                 try:
                     n = launcher_ventures.send_roster(self.cfg, HERE)
                     self.say(f"Ventures: {n} squad mate(s) ready in the XIFO app.")

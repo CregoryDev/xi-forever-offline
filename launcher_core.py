@@ -2299,9 +2299,9 @@ def clean_graphics(values):
 
 
 def graphics_choices(values):
-    """Two empty Screen boxes mean automatic in Borderless. Keep that choice across launches."""
+    """Two empty Screen boxes mean automatic in Fullscreen or Borderless. Keep that choice across launches."""
     out = clean_graphics(values)
-    if out["window_mode"] == 3 and all(not str(values.get(k, None)).strip() for k in ("screen_w", "screen_h")):
+    if out["window_mode"] in (0, 3) and all(not str(values.get(k, None)).strip() for k in ("screen_w", "screen_h")):
         out["screen_w"] = out["screen_h"] = ""
         if all(not str(values.get(k, None)).strip() for k in ("menu_w", "menu_h")):
             out["menu_w"] = out["menu_h"] = ""
