@@ -6,6 +6,8 @@ import sys
 import tempfile
 import unittest
 import zipfile
+import hashlib
+from unittest.mock import patch
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, KIT)
@@ -30,6 +32,46 @@ class StaleFiles(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_only_known_old_silver_guard_is_moved(self):
+        folder = "modules/custom/late/"
+        live = "local m = Module:new('hardcore_modes')\n    --   guard('BotJoinParty', 2)\n"
+        old = live.replace("--   ", "")
+        expected = hashlib.sha256(old.encode()).hexdigest()
+        make(self.server, "modules/init.txt", "custom/late\n")
+        make(self.server, folder + "hardcore.lua", live)
+        make(self.server, folder + "hardcore_wardrobe.lua", "unrelated")
+        make(self.server, folder + "hardcore custom.lua", old + "-- local edit")
+        make(self.server, folder + "hardcore copy.lua.before", old)
+        duplicate = folder + "hardcore (1).lua"
+        make(self.server, duplicate, old)
+        kept = make(self.server, "backups/removed-files/" + duplicate, "earlier backup")
+        logs = []
+        with patch.object(up, "OLD_SILVER_GUARDS", {expected}, create=True):
+            self.assertEqual(up.remove_stale(self.server, log=logs.append), [duplicate])
+            self.assertEqual(up.remove_stale(self.server, log=logs.append), [])
+        self.assertTrue(any("hardcore custom.lua" in line for line in logs))
+        for path, data in ((kept, "earlier backup"), (kept + ".1", old)):
+            with open(path, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), data)
+
+    def test_keep_old_file_without_current_module_or_when_shipped(self):
+        folder = "modules/custom/late/"
+        old = "local m = Module:new('hardcore_modes')\n    guard('BotJoinParty', 2)\n"
+        duplicate = folder + "hardcore copy.lua"
+        make(self.server, "modules/init.txt", "custom/late\n")
+        make(self.server, duplicate, old)
+        digest = hashlib.sha256(old.encode()).hexdigest()
+        with patch.object(up, "OLD_SILVER_GUARDS", {digest}, create=True):
+            self.assertEqual(up.remove_stale(self.server), [])
+            make(self.server, folder + "hardcore.lua", old)
+            self.assertEqual(up.remove_stale(self.server), [])
+            make(self.server, folder + "hardcore.lua", old.replace("guard(", "--   guard("))
+            release = {duplicate, "modules/era/lua/globals/other.lua", "scripts/commands/additem.lua",
+                       "scripts/enum/action.lua", "scripts/enum/inv.codegen.lua"}
+            self.assertEqual(up.remove_stale(self.server, release_names=release), [])
+            make(self.server, "modules/init.txt", "# custom/late\n")
+            self.assertEqual(up.remove_stale(self.server), [])
 
     def test_known_stale_files_are_moved_not_deleted(self):
         make(self.server, "scripts/enum/inventory_location.lua", "old enum")

@@ -485,6 +485,35 @@ def game_gave_up(loader_log):
             and not any(mark in row for row in said for mark in LOADER_TROUBLE))
 
 
+def ashita_start_error(ashita_dir, launched_at):
+    """Only diagnose the newest session written since we started Ashita. Never echo log contents."""
+    if not ashita_dir or launched_at is None:
+        return ""
+    try:
+        newest = None
+        with os.scandir(os.path.join(ashita_dir, "logs")) as entries:
+            for entry in entries:
+                if not re.fullmatch(r"\d{2}_\d{2}_\d{4} \d{2}\.\d{2}\.\d{2}\.txt", entry.name, re.I):
+                    continue
+                if not entry.is_file(follow_symlinks=False):
+                    continue
+                written = entry.stat().st_mtime
+                if written >= launched_at:
+                    newest = max(newest or (written, entry.path), (written, entry.path))
+        if newest is None:
+            return ""
+        with open(newest[1], "rb") as handle:
+            handle.seek(max(0, handle.seek(0, os.SEEK_END) - 65536))
+            tail = handle.read(65536).decode("utf-8", "replace")
+    except OSError:
+        return ""
+    if re.search(r"\|[ \t]*CRITICAL[ \t]*\|[ \t]*InstallAshita[ \t]*\|[ \t]*"
+                 r"Failed to install the hooks required for: DirectX[ \t\r]*$", tail, re.M):
+        return ("Ashita stopped during DirectX startup. Try a default graphics profile with optional graphics "
+                "add-ons and overlays off. If it still closes, use SYSTEM > Logs > Bundle logs after the next attempt.")
+    return ""
+
+
 def why_game_closed(seconds, loader_log, windows=True):
     """Lines for the launcher's log when the game closed soon after it started. Nothing on screen says why: the
     loader's window closes with it, and FINAL FANTASY XI itself gives up without a message. loader_log: xiloader's own
@@ -600,7 +629,9 @@ PLUGIN_NOTES = {"addons": "Runs Lua addons (keep this on).", "thirdparty": "Lets
 # chatfix (Unleashable, PikaFox, Bigbadbill, Neet): it is for servers that send chat in the old layout and shifts every
 # chat line by one letter. This server sends the new layout, so the first letter of every line is cut off, and the lines
 # our Squads menu and Gambits read from the server no longer match.
-ADDON_WARNINGS = {"chatfix": "Do not use here. It is for servers with the old chat layout: on XI: Forever Offline it cuts the "
+ADDON_WARNINGS = {"gateway": "Forces doors open. This can interfere with the lift in Upper Delkfutt's Tower. "
+                             "If the floor disappears, turn Gateway off and restart the game before trying again.",
+                  "chatfix": "Do not use here. It is for servers with the old chat layout: on XI: Forever Offline it cuts the "
                              "first letter off every chat line, and the Squads menu and Gambits stop working."}
 
 

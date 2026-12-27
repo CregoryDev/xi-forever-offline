@@ -6083,6 +6083,10 @@ class App(tk.Tk):
                     self.say("Database: the missing tables are in place.")
             except Exception as e:
                 self.say(f"Could not check the add-on tables ({e}) - starting anyway.")
+            if not dev:
+                problem = launcher_setup.custom_inventory_problem(cfg, log=self.say)
+                if problem:
+                    raise RuntimeError(problem)
         if dev:
             svc = cfg.get("mariadb_service", "MariaDB")
             if not core.ensure_service(svc):
@@ -6495,11 +6499,17 @@ class App(tk.Tk):
             vana = False
         def through_ashita():
             self.say("Starting the game through Ashita...")
+            launched_at = time.time()
             subprocess.Popen([cli, boot], cwd=self.ashita, stdout=alog,
                              stderr=subprocess.STDOUT, creationflags=core.NO_WINDOW)
             if not self.loader_started():
+                error = core.ashita_start_error(self.ashita, launched_at)
+                if error:
+                    raise RuntimeError(error)
                 raise RuntimeError("The game loader never started.\n\nAshita said:\n"
                                    + core.tail(os.path.join(LOGS, "ashita.log")))
+
+            return launched_at
 
         def play():
             self.say("Game is running in your friend's world." if getattr(self, "visit_mode", False)
@@ -6513,7 +6523,7 @@ class App(tk.Tk):
             return started
 
         if not vana:
-            through_ashita()
+            launched_at = through_ashita()
         began = play()
         if vana:                # Ashita's Sandbox is no answer to a VanaCore start that closed early
             seconds = time.time() - began
@@ -6525,13 +6535,13 @@ class App(tk.Tk):
                 self.say("The game closed %d seconds after starting through VanaCore - starting it through Ashita "
                          "instead. OPTIONS > Downloads > VanaCore switches back to Ashita for good." % int(seconds))
                 core.kill("VanaCore")
-                through_ashita()
-                self.explain_quick_close(play())
+                launched_at = through_ashita()
+                self.explain_quick_close(play(), launched_at=launched_at)
             elif seconds <= 75 and not self.stop_requested:
                 self.say("The game closed within about a minute of starting through VanaCore. logs\\vanacore.log and "
                          "VanaCore\\logs say why; OPTIONS > Downloads > VanaCore switches back to Ashita.")
         else:
-            self.explain_quick_close(began)
+            self.explain_quick_close(began, launched_at=launched_at)
 
     def loader_started(self, seconds=60):
         """Waits for the game loader (xiloader) to show up after a start; False when it never did."""
@@ -6775,7 +6785,7 @@ class App(tk.Tk):
         except Exception as e:
             self.say(f"Could not set the PlayOnline language ({e}).")
 
-    def explain_quick_close(self, began, appdata=None):
+    def explain_quick_close(self, began, appdata=None, launched_at=None):
         """(2026-11-22) A game that closes within a minute of starting says nothing about why: the loader's own log does.
         Its lines go into the launcher's log, and a copy of that log into the logs folder for a bug report."""
         seconds = time.time() - began
@@ -6783,6 +6793,13 @@ class App(tk.Tk):
             return
         try:
             import shutil
+            # A confirmed DirectX startup failure predates the loader's normal output.
+            # Ignore old loader logs here, including their automatic settings changes.
+            if launched_at is not None:
+                error = core.ashita_start_error(self.ashita, launched_at)
+                if error:
+                    self.say(error)
+                    return
             path, text = core.loader_log_since(began - 90, appdata)
             for line in core.why_game_closed(seconds, text, windows=linux is None):
                 self.say(line)

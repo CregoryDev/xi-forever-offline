@@ -319,12 +319,12 @@ def tree_size(folder):
     return total, files
 
 
-def hide_files(ashita, rels, kit=None, log=print):
+def hide_files(ashita, rels, kit=None, log=print, only_if=None):
     """(2026-11-28, Sunie, Hasuko: the Forever beta set showed the game's other models) XIPivot hands a pack's copy of a
     game file to the game instead of the one in the game folder, so a texture pack that carries one of the files our own
     items are drawn from (the Forever shirt, patch, jeans and gloves) hides them. Moves such copies out of every pack in
     polplugins/DATs into <kit>/backups/hd-hidden/<pack>/ (put back by hand if ever wanted). rels: "ROM/334/92.DAT" style
-    paths. Returns how many files were moved."""
+    paths. Optional only_if(path) confirms a conflict before a move. Returns how many files were moved."""
     want = {r.upper().replace("\\", "/") for r in rels}
     if not ashita or not want:
         return 0
@@ -342,9 +342,15 @@ def hide_files(ashita, rels, kit=None, log=print):
                 rel = os.path.relpath(full, base).replace("\\", "/")
                 if rel.upper() not in want:
                     continue
+                if only_if is not None and not only_if(full):
+                    continue
                 keep = os.path.join(kit or ashita, "backups", "hd-hidden", pack, *rel.split("/"))
                 try:
                     os.makedirs(os.path.dirname(keep), exist_ok=True)
+                    original, index = keep, 0
+                    while os.path.lexists(keep):
+                        index += 1
+                        keep = f"{original}.{index}"
                     shutil.move(full, keep)          # (the kit and Ashita can be on different drives)
                     moved += 1
                 except OSError as problem:

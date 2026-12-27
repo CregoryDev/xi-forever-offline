@@ -483,6 +483,11 @@ class World:
                          + ": make a new one, stop the world, and run 'launcher_world.py setup --tailscale-share LINK'.")
         self.database()
         self.keeper.at_start()                   # an update that is waiting goes in now (or one that failed comes out)
+        if self.cfg.get("mariadb_dir"):
+            import launcher_setup
+            problem = launcher_setup.custom_inventory_problem(self.cfg, log=self.say)
+            if problem:
+                raise WorldError(problem)
         self.chores()
         try:
             self.hosting = bool(co.prepare_world(self.cfg, self.kit, self.settings, log=self.say, is_local=self.is_local()))
