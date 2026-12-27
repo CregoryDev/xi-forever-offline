@@ -331,8 +331,8 @@ test("the page: Track assignments lists Fishing, Ventures and Mount Music themes
   renderAssignments();
   const lib = state.library;
   // (0.19.0) an album song's line names its album after the song: a title alone no longer says which album it is from
-  const label = id => lib.tracks[id].title + " — " + lib.tracks[id].artist
-    + (lib.tracks[id].group === "album" ? " | " + lib.sets.find(s => s.id === lib.tracks[id].set).name : "");
+  // (0.19.1, NØX) "Artist – Title | Album"
+  const label = id => lib.tracks[id].artist + " – " + lib.tracks[id].title + " | " + lib.tracks[id].album;
   // every track the plain list offered: all but station promos and podcast episodes
   const offered = Object.keys(lib.tracks).filter(id => !["commercial", "episode"].includes(lib.tracks[id].role)).sort();
   const expected = { fishing: ["Fishing themes", [DEFAULTS.fishing, ids[2]]], venture: ["Venture themes", [DEFAULTS.venture, ids[1]]],
@@ -348,7 +348,7 @@ test("the page: Track assignments lists Fishing, Ventures and Mount Music themes
     assert.equal(fields["slot-" + slot].value, DEFAULTS[slot], slot + ": the choice is shown as it was");
   }
   assert.deepEqual(rows(fields["slot-fishing"].children)[1][1].map(r => r[0]),
-    ["Just One More Cast (Fishing Theme) — J-NULL & NOX", "Just One More Cast — NØX | VANA AFTER HOURS"]);
+    ["J-NULL × NØX – Just One More Cast (Fishing Theme) | Melodies of Forever", "NØX – Just One More Cast | VANA AFTER HOURS"]);
   // the menus that have no themes of their own are the plain list they were; the battle menus keep their own groups
   for (const slot of ["moghouse", "ambience", "exploration", "cutscene"]) {
     const menu = fields["slot-" + slot].children;
@@ -367,8 +367,8 @@ test("the page: Mount Music shows the recommended theme, the game's own, the oth
   const menu = rows(fields["mount-pick"].children);
   assert.deepEqual(menu.slice(0, 2), [[lib.tracks[DEFAULTS.mount].title + " (recommended)", "default"],
     ["The game's own mount music", "native"]]);
-  assert.deepEqual(menu[2], ["# Mount themes", [["Plume de Chocobo (Mount Theme) — J-NULL & NOX", ORIGINAL_PLUME],
-    ["Plume de Chocobo — NØX | VANA AFTER HOURS", ids[3]]]]);
+  assert.deepEqual(menu[2], ["# Mount themes", [["J-NULL × NØX – Plume de Chocobo (Mount Theme) | Melodies of Forever", ORIGINAL_PLUME],
+    ["NØX – Plume de Chocobo | VANA AFTER HOURS", ids[3]]]]);
   assert.equal(menu[3][0], "# Other music");
   assert.equal(menu.length, 4);
   // the same choices as the plain list had: the recommended one only as "default", every other track once

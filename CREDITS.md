@@ -79,28 +79,28 @@ from the notes of the [vana-client](https://github.com/lenonk/vana-client) proje
 ## Music
 
 - **PlayOffline Viewer (Instrumental)** by JO (jnull), for the PlayOffline Viewer launcher theme.
-- **Windurst Theme** by **Kaza**, the Windurst theme's song (`assets/press/windurst_theme.mp3`). Not a J-NULL × NOX song
+- **Windurst Theme** by **Kaza**, the Windurst theme's song (`assets/press/windurst_theme.mp3`). Not a J-NULL × NØX song
   (JØ, 2026-12-03). Hurami's recollection, to be confirmed with Kaza.
 All of the launcher's music was made for XI: Forever Offline by **JØ (jnull)**, our Head of Music.
 - "A Place to Return": the launcher's opening theme (`assets/press/default.mp3`).
 - "Beyond the Veil": the 8-Bit theme's song (`assets/press/beyond_the_veil.mp3`).
-- "TOMORROW.EXE": the Aero theme's song (`assets/press/tomorrow_exe.mp3`), by JØ with **Nox** (her voice, with JØ's).
+- "TOMORROW.EXE": the Aero theme's song (`assets/press/tomorrow_exe.mp3`), by **J-NULL × NØX** (her voice, with JØ's).
 - "Roots": the Chronicle theme's song (`assets/press/chronicle_roots.mp3`).
 - "No Signal, All Vibes": the Vaporwave theme's song.
 - The Vaporwave theme's opener: a short piece that plays the first time the launcher opens, before "No Signal, All Vibes"
   takes over.
 - "From This Day, Together": the Vows of Vana'diel theme's song (`assets/press/vows_from_this_day_together.mp3`).
 - "Plume de Chocobo (Les Ailes de l'Envol)": the Plume de Chocobo theme's song (`assets/press/plume_de_chocobo.mp3`) and
-  VanaSync's mount theme, by JØ with **Nox**.
-- "Straight Outta Vana'diel" by **J-NULL × NOX**: track 01 of the VSR (VanaSync Radio) album, the song of the three VSR
+  VanaSync's mount theme, by **J-NULL × NØX**.
+- "Straight Outta Vana'diel" by **J-NULL × NØX**: track 01 of the VSR (VanaSync Radio) album, the song of the three VSR
   launcher themes offered while the vanasync add-on is on and in VanaSync (`assets/press/vsr_straight_outta_vanadiel.mp3`).
-- "Chocobo Drift" by **J-NULL × NOX**: track 02 of the VSR album, in VanaSync.
-- "Chocobo Drift (Instrumental Remix)": J-NULL × NOX's own remix, the song of the VSR Remix launcher theme, for everyone
+- "Chocobo Drift" by **J-NULL × NØX**: track 02 of the VSR album, in VanaSync.
+- "Chocobo Drift (Instrumental Remix)": J-NULL × NØX's own remix, the song of the VSR Remix launcher theme, for everyone
   (`assets/press/vsr_chocobo_drift_instrumental_remix.mp3`). The VSR banners are J-NULL's own artwork.
 
 - **VanaSync** (`vanasync/`, the add-on `vanasync`): JØ's battle music player, **VanaSync by JØ × NOX**, with his
   battle themes "Against the Odds" (Solo), "Beyond the Veil" (Party) and "The March of Many" (Alliance).
-  VanaSync 0.3.0, *Melodies of Forever* (J-NULL & NOX): "Just One More Cast" (fishing), "Beyond the Next Hill"
+  VanaSync 0.3.0, *Melodies of Forever* (J-NULL × NØX): "Just One More Cast" (fishing), "Beyond the Next Hill"
   (Ventures), and "Plume de Chocobo (Les Ailes de l'Envol)" and "Plume de Chocobo" (riding).
   VanaSync 0.6.0: the Crystal Resonance, Crayon NOX and VSR looks, sound profiles and battle timing, from J's handoffs;
   Crayon NOX after J's NOX drawings. All of VanaSync's pictures are drawn in code for it, except the VSR banners (J's).
@@ -171,13 +171,13 @@ song that plays and who made it.
 
 - [Merit’s 2019 Starlight tour](https://kasoukuukan.com/2019/12/22/ff11-seibousai-2019-tree/) on メリ爺のゲーム万歳 supplied the six game screenshots of San d’Oria, Bastok and Windurst. FINAL FANTASY XI © SQUARE ENIX CO., LTD. All Rights Reserved. [Individual images and build notes](art-src/starlight/README.md).
 - The courier, music box and nine menu icons are AI-generated pixel illustrations. `art-src/scripts/star_art.py` uses the project’s bitmap lettering, mode shields and crystal renderer, plus Galmuri11 by Lee Minseo (quiple) under the SIL Open Font License.
-- **A Starlight to Remember** by **J-NULL × NOX** is the Starlight theme song and is also in VanaSync’s Launcher Themes collection.
+- **A Starlight to Remember** by **DISSØNANCE** is the Starlight theme song and is also in VanaSync’s Launcher Themes collection.
 
-## NOX
+## NØX
 
-- **また、ヴァナ・ディールで。｜See You Again in Vana’diel** by **NOX**, created with **J-NULL** for XI Forever Offline.
+- **また、ヴァナ・ディールで。｜See You Again in Vana’diel** by **NØX**, created with **J-NULL** for XI Forever Offline.
   The first three songs are **HELLO, FOREVER!**, **おはよう、世界！ (Good Morning, World!)** and **LINK//HEART**.
-- NOX and J-NULL supplied the album and song artwork. The optional **HELLO, FOREVER! — NOX** launcher theme
+- NØX and J-NULL supplied the album and song artwork. The optional **HELLO, FOREVER! — NØX** launcher theme
   uses the opening track and its original illustration.
 
 ## Crystal Boy mini games

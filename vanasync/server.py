@@ -1069,7 +1069,7 @@ class GameBridge:
         settings = raw.get("settings") if isinstance(raw.get("settings"), dict) else {}
         hud = {"page": True, "mode": text("mode", 16), "label": text("label", 40), "paused": raw.get("paused") is True,
                "playing": raw.get("playing") is True, "started": raw.get("started") is True,
-               "title": text("title"), "artist": text("artist"), "source": text("source", 60),
+               "title": text("title"), "artist": text("artist"), "album": text("album"), "source": text("source", 60),
                "context": text("context", 12), "combat": raw.get("combat") is True,
                # (0.7.0) what really plays: Zone, Battle, Mount, Fishing, Venture, Radio or Playlist ("" when nothing)
                "play": text("play", 12),

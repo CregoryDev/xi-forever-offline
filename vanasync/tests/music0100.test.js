@@ -79,10 +79,11 @@ test("the Battle music menu offers the seven Melodies of Forever sets, the game'
   const html = readFileSync(new URL("../app/index.html", import.meta.url), "utf8");
   const menu = html.match(/<select id="mode"[^>]*>(.*?)<\/select>/)[1];
   assert.deepEqual([...menu.matchAll(/<option value="([^"]+)">([^<]+)</g)].map(m => m[1] + "=" + m[2]),
-    ["Resonance=Battle Themes Vol. I", "Resonance:alt=Battle Themes Vol. II",
+    // (0.19.1, NØX's decision 7) the game's own music leads the list; only its place changed, not the default
+    ["Vanilla=The game’s own", "Resonance=Battle Themes Vol. I", "Resonance:alt=Battle Themes Vol. II",
      "Resonance:v3=Battle Themes Vol. III", "Resonance:v4=Battle Themes Vol. IV",
      "Resonance:v5=Battle Themes Vol. V", "Resonance:v6=Battle Themes Vol. VI — The Linkshell Calls",
-     "Resonance:vxx=Battle Themes Vol. XX", "Vanilla=The game’s own", "Off=None"]);
+     "Resonance:vxx=Battle Themes Vol. XX", "Off=None"]);
   // the seven sit in one group named for the soundtrack; the game's own and None are outside it
   const group = menu.match(/<optgroup label="([^"]+)">(.*?)<\/optgroup>/);
   assert.equal(group[1], "Melodies of Forever");

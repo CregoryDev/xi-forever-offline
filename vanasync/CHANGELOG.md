@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.19.1 — NØX's editorial decisions (2026-12-27)
+
+NØX answered the eight questions of the 0.19.0 report. 0.19.0 was never published, so players go from 0.18.0 to this.
+
+- **One line for a song, everywhere one line is shown: "Artist – Title | Album".** The Library, playlists, every menu,
+  the window's title, the Now Playing text file for streaming software and the in-game note. Battle themes keep their
+  size and volume in front ("Solo — Vol. I — J-NULL × NØX – Against the Odds"). Lists are still sorted by title.
+- **The older duo spellings are gone:** J-NULL & NOX and J-NULL × NOX are J-NULL × NØX (Choose to Fight, XP FARMING, the
+  fishing, venture, Mog House and mount themes, the station promos, the footer). A Starlight to Remember is credited
+  DISSØNANCE. The older credits still find the songs. The launcher's own song list follows.
+- **The game's own music is the first choice of the Battle music menu.** Only the row moved: every
+  saved choice, and what a new player starts with, are as they were.
+- Unchanged by decision: the NØX LP's two-language name, Resonance's track list, and how the Vol. XX bonus is picked.
+
 ## 0.19.0 — The Dunes, Battle Themes Vol. VI, a bonus track for Vol. XX, J's approved titles (2026-12-26)
 
 J and NØX's four handoffs of 25 and 26 December: The Dunes; Melodies of Forever: Battle Themes Vol. VI — The Linkshell

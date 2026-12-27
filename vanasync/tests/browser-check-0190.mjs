@@ -90,11 +90,11 @@ if (await page.evaluate(() => !document.getElementById("standby").hidden)) { awa
 
 // ---------- the Battle music menu ----------
 const menu = await menuOf("mode");
-check("Battle music: seven sets under one heading, Vol. VI between Vol. V and Vol. XX, then the game's own and None",
-  J(menu) === J([["# Melodies of Forever", [["Resonance", "Battle Themes Vol. I"], ["Resonance:alt", "Battle Themes Vol. II"],
+check("Battle music: seven sets under one heading, Vol. VI between Vol. V and Vol. XX, the game's own first and None last",
+  J(menu) === J([["Vanilla", "The game’s own"], ["# Melodies of Forever", [["Resonance", "Battle Themes Vol. I"], ["Resonance:alt", "Battle Themes Vol. II"],
     ["Resonance:v3", "Battle Themes Vol. III"], ["Resonance:v4", "Battle Themes Vol. IV"], ["Resonance:v5", "Battle Themes Vol. V"],
     ["Resonance:v6", "Battle Themes Vol. VI — The Linkshell Calls"], ["Resonance:vxx", "Battle Themes Vol. XX"]]],
-    ["Vanilla", "The game’s own"], ["Off", "None"]]), J(menu));
+    ["Off", "None"]]), J(menu));
 
 // ---------- every set plays its own themes, with its own titles, credit, collection and cover ----------
 for (const [value, [name, ...themes]] of Object.entries(SETS)) {
@@ -122,7 +122,7 @@ check("Track assignments > Solo: the Solo themes run Vol. I, II, III, IV, V, VI,
   J(themes.slice(0, 7).map(([, label]) => label.split(" — ").slice(0, 2).join(" — "))) === J(["Solo — Vol. I", "Solo — Vol. II",
     "Solo — Vol. III", "Solo — Vol. IV", "Solo — Vol. V", "Solo — Vol. VI", "Solo — Vol. XX"]), J(themes.slice(0, 8)));
 check("... and the bonus track is offered with the battle themes, marked as one",
-  J(themes.find(([id]) => id === BONUS)) === J([BONUS, "Bonus Track — Vol. XX — The First Experiment (Origin Story) — J-NULL × NØX"])
+  J(themes.find(([id]) => id === BONUS)) === J([BONUS, "Bonus Track — Vol. XX — J-NULL × NØX – The First Experiment (Origin Story)"])
     && themes.filter(([id]) => id === BONUS).length === 1, J(themes.slice(-3)));
 const before = await stored();
 check("nothing was assigned by the update: the three battle slots hold their defaults",
@@ -211,20 +211,20 @@ await page.evaluate(() => { for (const d of document.querySelectorAll("details")
 const find = async text => { await set("library-search", text); await wait(400);
   return page.evaluate(() => [...document.querySelectorAll("#library li")].filter(li => !li.hidden && li.offsetParent !== null).map(li => li.textContent.trim())); };
 let rows = await find("puppetmaster");
-check("search \"puppetmaster\" finds Strings Attached", rows.length === 1 && rows[0].includes("Strings Attached — CANDESCENCE"), J(rows));
+check("search \"puppetmaster\" finds Strings Attached", rows.length === 1 && rows[0].includes("CANDESCENCE – Strings Attached | GILDED EMPIRE"), J(rows));
 rows = await find("(VANA AFTER HOURS)");
 check("search \"(VANA AFTER HOURS)\", the older ending of 14 titles, finds the 14 songs", rows.length === 14 && rows.every(r => !r.includes("(VANA AFTER HOURS)")), J(rows));
 rows = await find("J-NULL × NOX Roots");
-check("search by the older credit finds Roots", rows.some(r => r.includes("Roots — J-NULL × NØX")), J(rows));
+check("search by the older credit finds Roots", rows.some(r => r.includes("J-NULL × NØX – Roots | ")), J(rows));
 rows = await find("vol. xx");
 check("search \"vol. xx\" finds the four Vol. XX entries, the bonus with its badge",
   rows.length === 4 && rows.filter(r => r.startsWith("Bonus Track")).length === 1
-    && rows.some(r => r.includes("Vol. XX — The First Experiment (Origin Story) — J-NULL × NØX")), J(rows));
+    && rows.some(r => r.includes("Vol. XX — J-NULL × NØX – The First Experiment (Origin Story)")), J(rows));
 await snap("library-search-vol-xx");
 rows = await find("linkshell calls");
 check("search \"linkshell calls\" finds Vol. VI's three themes", rows.length === 3 && rows.every(r => r.includes("Vol. VI — The Linkshell Calls")), J(rows));
 rows = await find("call14");
-check("search \"call14\" finds {No more MP!} <call14>", rows.length === 1 && rows[0].includes("{No more MP!} <call14> — J-NULL × NØX"), J(rows));
+check("search \"call14\" finds {No more MP!} <call14>", rows.length === 1 && rows[0].includes("J-NULL × NØX – {No more MP!} <call14> | The Dunes"), J(rows));
 rows = await find("");
 const battleRows = rows.filter(r => /^(Bonus Track )?(Solo|Party|Alliance|Vol\. XX) — /.test(r)).map(r => r.replace(/^NEW\s*/, ""));
 check("the Library lists the Solo themes Vol. I to VI and then XX",

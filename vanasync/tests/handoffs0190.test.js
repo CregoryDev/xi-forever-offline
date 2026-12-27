@@ -184,8 +184,8 @@ test("Vol. VI is listed between Vol. V and Vol. XX, and plays its own Solo, Part
   });
   assert.deepEqual(altBattleGaps(lib, "v6"), []);
   assert.equal(settings({ battleSet: "v6" }).battleSet, "v6");
-  assert.equal(battleLabel(lib.tracks[vol6Ids[0]]), "Solo — Vol. VI — The Linkshell Calls — One Blade Out — J-NULL × NØX");
-  assert.equal(battleLabel(lib.tracks[vol6Ids[2]]), "Alliance — Vol. VI — The Linkshell Calls — When the Third Horn Sounds — J-NULL × NØX");
+  assert.equal(battleLabel(lib.tracks[vol6Ids[0]]), "Solo — Vol. VI — The Linkshell Calls — J-NULL × NØX – One Blade Out");
+  assert.equal(battleLabel(lib.tracks[vol6Ids[2]]), "Alliance — Vol. VI — The Linkshell Calls — J-NULL × NØX – When the Third Horn Sounds");
   // gameplay music: never in Radio, whatever is ticked
   const fresh = settings({});
   offerNewAlbums(fresh, lib);
@@ -286,8 +286,8 @@ test("the bonus track plays when the listener assigns it, and says what it is", 
   const mine = settings({ active: "pl:p1", playlists: [{ id: "p1", name: "Mine", tracks: [BONUS, vol6Ids[0]] }] });
   assert.deepEqual(queueOf(mine, lib), [BONUS, vol6Ids[0]]);
   // its line: the volume it belongs to; "Bonus Track" leads the menu line and is a badge of its own in the library
-  assert.equal(battleBonusLabel(lib.tracks[BONUS]), "Bonus Track — Vol. XX — The First Experiment (Origin Story) — J-NULL × NØX");
-  assert.equal(menuLabel(BONUS, lib, {}), "The First Experiment (Origin Story) — J-NULL × NØX");
+  assert.equal(battleBonusLabel(lib.tracks[BONUS]), "Bonus Track — Vol. XX — J-NULL × NØX – The First Experiment (Origin Story)");
+  assert.equal(menuLabel(BONUS, lib, {}), "J-NULL × NØX – The First Experiment (Origin Story) | Melodies of Forever: Battle Themes Vol. XX");
   for (const other of [lib.tracks[BEFORE.vxx[0]], lib.tracks[dunesIds[0]], { bonus: true }, { bonus: true, volume: 9 },
     { bonus: true, volume: 5, mode: "Solo" }, { volume: 5 }, null, undefined])
     assert.equal(battleBonusLabel(other), "");
@@ -430,7 +430,12 @@ test("consistency: every older track is where it was, under the id and number it
 
 test("consistency: an untouched track reads exactly as before (J's preserve list, and the tracks his list does not name)", () => {
   const byId = Object.fromEntries(catalog.sets.flatMap(s => s.tracks.map(t => [t.id, t])));
-  for (const [, , id, title, artist] of UNCHANGED) assert.deepEqual([byId[id].title, byId[id].artist], [title, artist], id);
+  for (const [, , id, title, artist] of UNCHANGED) {
+    // (0.19.1, NØX's decision 3) the duo's older spelling is settled since: the title stays, the older credit is an alias
+    const now = id === "e50fabfc73c43daa5fd49030cb49f165" ? "DISSØNANCE" : /^J-NULL [×&] NOX$/.test(artist) ? "J-NULL × NØX" : artist;
+    assert.deepEqual([byId[id].title, byId[id].artist], [title, now], id);
+    if (now !== artist) assert.ok(byId[id].aliases.includes(artist), id);
+  }
   // the preserve list's songs that are in the player are among them
   for (const title of ["Choose to Fight (Special Battle Theme XIFO Exclusive)", "Just One More Cast (Fishing Theme)",
     "A Place to Call Home (Mog House Theme)", "Plume de Chocobo (Les Ailes de l’Envol) (Mount Theme)",
@@ -498,26 +503,26 @@ test("consistency: the approved titles, credits and collection names, spot-check
   // the two recordings that share a title now are told apart by their album, never merged
   const lib = library();
   const gold = Object.entries(lib.tracks).filter(([, t]) => t.title === "Beyond the Gold").map(([id]) => menuLabel(id, lib, {}));
-  assert.deepEqual(sorted(gold), ["Beyond the Gold — CANDESCENCE | GILDED EMPIRE", "Beyond the Gold — NØX | VANA AFTER HOURS"]);
+  assert.deepEqual(sorted(gold), ["CANDESCENCE – Beyond the Gold | GILDED EMPIRE", "NØX – Beyond the Gold | VANA AFTER HOURS"]);
 });
 
-test("menuLabel: Title — Artist, and the album after it for a bundled album song only", () => {
+test("menuLabel: Artist – Title | Album, a part nobody knows left out", () => {
   const lib = library();
-  assert.equal(menuLabel(sets.A007.tracks[5].id, lib, {}), "HELLO, FOREVER! — NØX | VANA AFTER HOURS");
-  assert.equal(menuLabel(sets.A005.tracks[0].id, lib, {}), "HELLO, FOREVER! — NØX | また、ヴァナ・ディールで。｜See You Again in Vana’diel");
-  assert.equal(menuLabel(dunesIds[1], lib, {}), "Back to {Camp} — J-NULL × NØX | The Dunes");
-  assert.equal(menuLabel(DEFAULTS.fishing, lib, {}), "Just One More Cast (Fishing Theme) — J-NULL & NOX");      // gameplay: no album
-  assert.equal(menuLabel(vol6Ids[0], lib, {}), "One Blade Out — J-NULL × NØX");
+  assert.equal(menuLabel(sets.A007.tracks[5].id, lib, {}), "NØX – HELLO, FOREVER! | VANA AFTER HOURS");
+  assert.equal(menuLabel(sets.A005.tracks[0].id, lib, {}), "NØX – HELLO, FOREVER! | また、ヴァナ・ディールで。｜See You Again in Vana’diel");
+  assert.equal(menuLabel(dunesIds[1], lib, {}), "J-NULL × NØX – Back to {Camp} | The Dunes");
+  assert.equal(menuLabel(DEFAULTS.fishing, lib, {}), "J-NULL × NØX – Just One More Cast (Fishing Theme) | Melodies of Forever");
+  assert.equal(menuLabel(vol6Ids[0], lib, {}), "J-NULL × NØX – One Blade Out | Melodies of Forever: Battle Themes Vol. VI — The Linkshell Calls");
   // an import, a launcher song and a track nobody credited: as before, no album
   const own = { tracks: { a: { title: "Mine", artist: "Me", group: "album", origin: "import", set: "A001" },
     b: { title: "Theme", artist: "", group: "album", origin: "launcher", set: "A001" }, c: {} },
     sets: [{ id: "A001", name: "An album" }] };
-  assert.equal(menuLabel("a", own, {}), "Mine — Me");
+  assert.equal(menuLabel("a", own, {}), "Me – Mine");
   assert.equal(menuLabel("b", own, {}), "Theme");
   assert.equal(menuLabel("c", own, { c: "03 - A File Name.mp3" }), core.credit("c", own, { c: "03 - A File Name.mp3" }).title);
   assert.equal(menuLabel("nope", own, {}), "");
-  assert.equal(menuLabel("a", { tracks: own.tracks }, {}), "Mine — Me");                 // a library without its sets
-  assert.equal(menuLabel("x", { tracks: { x: { title: "T", artist: "A", group: "album", origin: "bundled", set: "A999" } }, sets: [] }, {}), "T — A");
+  assert.equal(menuLabel("a", { tracks: own.tracks }, {}), "Me – Mine");                 // no album known
+  assert.equal(menuLabel("x", { tracks: { x: { title: "T", artist: "A", group: "album", origin: "bundled", set: "A999" } }, sets: [] }, {}), "A – T");
 });
 
 test("nowLine: under what plays, an album song shows its album and number and a battle theme its collection", () => {
@@ -598,26 +603,49 @@ test("the page: the battle menus list each size's themes Vol. I to VI and then X
       [BEFORE.main[i], BEFORE.alt[i], BEFORE.v3[i], BEFORE.v4[i], BEFORE.v5[i], vol6Ids[i], BEFORE.vxx[i]]), slot);
     assert.deepEqual(themes.slice(0, 7).map(r => r[0].split(" — ").slice(0, 2).join(" — ")), ["Solo — Vol. I", "Solo — Vol. II",
       "Solo — Vol. III", "Solo — Vol. IV", "Solo — Vol. V", "Solo — Vol. VI", "Solo — Vol. XX"]);
-    assert.equal(themes[5][0], "Solo — Vol. VI — The Linkshell Calls — One Blade Out — J-NULL × NØX");
-    assert.equal(themes[6][0], "Solo — Vol. XX — The Second Experiment — J-NULL × NØX");
+    assert.equal(themes[5][0], "Solo — Vol. VI — The Linkshell Calls — J-NULL × NØX – One Blade Out");
+    assert.equal(themes[6][0], "Solo — Vol. XX — J-NULL × NØX – The Second Experiment");
     // after them the set's two tracks that are no mode's theme: Choose to Fight, and the bonus with its badge words
     assert.deepEqual(themes.slice(21), [
-      ["Choose to Fight (Special Battle Theme XIFO Exclusive) — J-NULL & NOX", "9c66b7937662c2ab3decdd756805756d"],
-      ["Bonus Track — Vol. XX — The First Experiment (Origin Story) — J-NULL × NØX", BONUS]]);
+      ["J-NULL × NØX – Choose to Fight (Special Battle Theme XIFO Exclusive) | Melodies of Forever", "9c66b7937662c2ab3decdd756805756d"],
+      ["Bonus Track — Vol. XX — J-NULL × NØX – The First Experiment (Origin Story)", BONUS]]);
     // every track once, and the menu shows the slot's own default as chosen: nothing was assigned by the update
     assert.deepEqual(values(fields["slot-" + slot].children).slice(1).sort(), offered, slot);
     assert.equal(fields["slot-" + slot].value, DEFAULTS[slot], slot);
   }
   // the other menus offer the bonus under its plain title, and the six Dunes songs with their album
   const plain = Object.fromEntries(trackOptions().map(o => [o.value, o.label]));
-  assert.equal(plain[BONUS], "The First Experiment (Origin Story) — J-NULL × NØX");
-  assert.equal(plain[dunesIds[5]], "300 TNL {Just for a short time is fine.} (Camp Take) — J-NULL × NØX | The Dunes");
+  assert.equal(plain[BONUS], "J-NULL × NØX – The First Experiment (Origin Story) | Melodies of Forever: Battle Themes Vol. XX");
+  assert.equal(plain[dunesIds[5]], "J-NULL × NØX – 300 TNL {Just for a short time is fine.} (Camp Take) | The Dunes");
   assert.equal(new Set(Object.values(plain)).size, Object.values(plain).length);       // no two lines read the same
 });
 
-test("the release: version 0.19.0 everywhere it is written", () => {
+test("the release: the version is the same everywhere it is written", () => {
   const pkg = JSON.parse(readFileSync(here("package.json"), "utf8"));
-  assert.equal(pkg.version, "0.19.0");
-  assert.match(readFileSync(here("app/index.html"), "utf8"), /<footer>VanaSync · 0\.19\.0 <span>/);
-  assert.match(readFileSync(here("CHANGELOG.md"), "utf8"), /^## 0\.19\.0\b/m);
+  assert.equal(pkg.version, "0.19.1");
+  assert.match(readFileSync(here("app/index.html"), "utf8"), /<footer>VanaSync · 0\.19\.1 <span>/);
+  assert.match(readFileSync(here("CHANGELOG.md"), "utf8"), /^## 0\.19\.1\b/m);
+});
+
+// ---------- (0.19.1) NØX's editorial decisions of 27 Dec ----------
+test("NØX's decisions: settled credits, the LP's name, no Resonance import, one label form, the native choice first", () => {
+  const all = catalog.sets.flatMap(s => s.tracks);
+  assert.deepEqual(all.filter(t => /NOX|Nox/.test(t.artist)).map(t => t.title), []);
+  assert.deepEqual(catalog.sets.filter(s => /NOX/.test(s.artist || "")), []);
+  assert.equal(sets.G006.tracks.every(t => t.artist === "J-NULL × NØX"), true);
+  assert.deepEqual([sets.A006.artist, sets.A006.tracks[0].artist], ["DISSØNANCE", "DISSØNANCE"]);
+  assert.equal(sets.A005.name, "また、ヴァナ・ディールで。｜See You Again in Vana’diel");
+  assert.equal(matchesSearch(sets.A005.name, "See You Again in Vana’diel"), true);
+  assert.equal(sets.A001.tracks.length === 12 && !sets.A001.tracks.some(t => /Dolph-In|Plume/.test(t.title)), true);
+  // the label: every part, then with a part missing
+  assert.equal(core.musicLabel({ title: "T", artist: "A" }, "B"), "A – T | B");
+  assert.equal(core.musicLabel({ title: "T", artist: "" }, "B"), "T | B");
+  assert.equal(core.musicLabel({ title: "T", artist: "A" }), "A – T");
+  assert.equal(core.musicLabel({ title: "", artist: "A" }, "B"), "");
+  const named = { title: "ROOTS", artist: "J-NULL × NØX", album: "VANA AFTER HOURS" };
+  assert.equal(core.windowTitle(named, true), "Paused — VanaSync — J-NULL × NØX – ROOTS | VANA AFTER HOURS");
+  assert.equal(core.nowPlayingText(named), "J-NULL × NØX – ROOTS | VANA AFTER HOURS");
+  // the first row of the Battle music menu is not a new default: a fresh player starts where 0.18.0 did, a saved choice stays
+  assert.deepEqual([settings({}).mode, settings({}).battleSet], ["Vanilla", "main"]);
+  assert.deepEqual([settings({ mode: "Vanilla" }).mode, settings({ mode: "Resonance", battleSet: "vxx" }).battleSet], ["Vanilla", "vxx"]);
 });

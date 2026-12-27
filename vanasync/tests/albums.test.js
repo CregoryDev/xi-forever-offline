@@ -125,7 +125,7 @@ test("an album with no playable song is not offered yet", () => {
 
 test("release notice text: one song, several songs, nothing", () => {
   assert.equal(releaseNoticeText([id(1)], library),
-    "New on VanaSync: Faded Memories — J-NULL × NOX (Chains of Creation · Available in Albums and Radio)");
+    "New on VanaSync: J-NULL × NOX – Faded Memories | Chains of Creation (Available in Albums and Radio)");
   assert.equal(releaseNoticeText([id(1), id(2)], library), "2 new songs are available in VanaSync.");
   assert.equal(releaseNoticeText([id(3)], library), "", "a hidden song is not announced");
   assert.equal(releaseNoticeText(["f".repeat(32)], library), "");

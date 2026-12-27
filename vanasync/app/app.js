@@ -2,7 +2,7 @@ import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlb
   newPlaylistId, radioPool, radioEligible, matchesSearch, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD, MOUNT_HOLD,
   playbackReason, isRemoved, activeQueue, hudSettings, SKINS, SKIN_NAMES, hudSkin, MODE_COLOURS, VSR_COLOURS,
   PROFILE_NAMES, profileTrack, Promos, promoPool, promoText, isCommercial, offerNewAlbums, albumView,
-  remapReplaced, battleLabel, BATTLE_MODES, battleTheme, altBattleGaps, battleRank, battleBonusLabel, menuLabel, nowLine, albumOf,
+  remapReplaced, battleLabel, BATTLE_MODES, battleTheme, altBattleGaps, battleRank, battleBonusLabel, menuLabel, musicLabel, nowLine, albumOf,
   releaseNoticeText, handsOver, isEpisode, podcastSets, podcastQueue, podcastAdvance,
   slotThemes } from "/core.js";
 import { MEDIA_MODES, MEDIA_COMMANDS, mediaPlan, planKey, MediaGate, RadioHistory, radioBack, markEpisode, resumeAt,
@@ -40,13 +40,13 @@ const HELP = {
   mog: "Play the Mog House theme inside every Mog House. Choose a different track, or the game's own music, for each house in Music library > Zone Music.",
   playlist: "Play an album or a playlist you saved on this PC.",
   interrupt: "On: battle music plays during combat, then your playlist resumes where it stopped. Off: your playlist keeps playing through battles. Requires a live game connection.",
-  promos: "Short VanaSync Radio station promos by J-NULL & NOX, only on Radio, never in Game Sync or a playlist. One plays between two songs once both limits are reached: the songs that played to the end and the minutes of Radio music you listened to (pauses and promos do not count). Never two in a row, never one right when Radio starts, and missed ones are not saved up. Next skips a promo.",
+  promos: "Short VanaSync Radio station promos by J-NULL × NØX, only on Radio, never in Game Sync or a playlist. One plays between two songs once both limits are reached: the songs that played to the end and the minutes of Radio music you listened to (pauses and promos do not count). Never two in a row, never one right when Radio starts, and missed ones are not saved up. Next skips a promo.",
   radioInterrupt: "Off (the usual): Radio keeps playing through battles. On: battle music plays during combat, then Radio resumes where it stopped.",
   radio: "Shuffle music from the artist albums you choose. Battle, fishing, venture and zone soundtracks stay in Game Sync.",
   import: "Add music from your PC for your own listening. MP3 only. It is copied into VanaSync on this PC and does not go to the shared catalog.",
   saved: "Keeps this playlist on this PC. It will not appear on other devices by itself.",
   restore: "Stops VanaSync's own music at once and gives the music back to the game. Start music returns to your choice.",
-  nowPlaying: "Writes \"Title — Artist\" to a text file whenever the music changes, for OBS or other streaming software (Text source > Read from file).",
+  nowPlaying: "Writes \"Artist – Title | Album\" to a text file whenever the music changes, for OBS or other streaming software (Text source > Read from file).",
   mine: "Songs you imported and marked as listening music. They stay on this PC.",
   removeTrack: "Takes the song out of VanaSync's lists, menus, Radio and playlists. Your own MP3 file is not deleted or changed. Restore brings it back with its credits and playlist places.",
   removed: "Songs you took out of the library. Restore brings one back where it was. Importing the same file again restores it too.",
@@ -626,9 +626,11 @@ function renderStatus() {
   $("enable").textContent = emergency ? "Return to my music" : "Start music";
   $("back-to-game").hidden = prefs.listen === "game";
   // the one window title everything follows: what really plays now
-  const shown = playing ? windowTitle(playing) : paused ? windowTitle(paused, true) : "VanaSync";
+  const named = playing ? { ...playing, album: library.tracks[selected.id]?.album }
+    : paused ? { ...paused, album: library.tracks[lastPlayed.id]?.album } : null;
+  const shown = named ? windowTitle(named, !playing) : "VanaSync";
   if (document.title !== shown) document.title = shown;
-  writeNowPlaying(playing ? nowPlayingText(playing) : paused ? nowPlayingText(paused, true) : "");
+  writeNowPlaying(named ? nowPlayingText(named, !playing) : "");
   renderLook(phase, !!playing);
   renderProgress();
   renderConnection();
@@ -1052,7 +1054,7 @@ function renderPlaylist() {
     const name = document.createElement("span");
     const removed = isRemoved(library, id);
     const info = catalog[id] ? credit(id, library, catalog) : removed ? credit(id, library, {}) : null;
-    name.textContent = info ? info.title + (info.artist ? " — " + info.artist : "") : "Missing file";
+    name.textContent = info ? musicLabel(info, library.tracks[id]?.album) : "Missing file";
     if (removed) {
       name.className = "inactive";
       name.textContent += library.tracks[id]?.unavailable ? " (no longer in the launcher)" : " (removed from library)";
@@ -1330,7 +1332,7 @@ function renderLibrary() {
       const li = document.createElement("li");
       const track = library.tracks[id];
       const info = credit(id, library, catalog[id] ? catalog : {});
-      li.textContent = info.title + (info.artist ? " — " + info.artist : "");
+      li.textContent = musicLabel(info, track?.album);
       // (0.9.0, J's Resonance Album Release handoff) an artist album shows its own track numbers; the bonus says so
       if (track?.origin === "bundled" && track.group === "album" && track.no > 0) {
         li.value = track.no;
@@ -1505,7 +1507,7 @@ function renderLibrary() {
       const li = document.createElement("li");
       const name = document.createElement("span");
       const info = credit(id, library, {});
-      name.textContent = (info.title || track.file || "Untitled") + (info.artist ? " — " + info.artist : "");
+      name.textContent = musicLabel({ title: info.title || track.file || "Untitled", artist: info.artist }, track.album);
       const back = document.createElement("button");
       back.type = "button";
       back.textContent = "Restore";
@@ -2137,6 +2139,7 @@ async function reportHud() {
     : selected?.channel === "battle" ? "battle" : "exploration";
   const report = { mode: hudMode(), label: listenNames[prefs.listen], paused: !!paused || isPaused(),
     playing: !!playing, started: enabled && !emergency, title: shown?.title ?? "", artist: shown?.artist ?? "",
+    album: (shown && library.tracks[playing ? selected.id : lastPlayed.id]?.album) || "",
     source: playing ? hudSource(selected.id) : paused ? hudSource(lastPlayed.id) : "",
     context: hudContext(), combat: !!game.game.engaged, track: hudTrack,
     volume: Math.round((prefs.volume[channel] ?? 0) * 100), settings: prefs.hud,

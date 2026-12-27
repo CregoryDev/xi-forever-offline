@@ -513,7 +513,9 @@ export function battleLabel(track) {
   // (0.13.0) the volume the theme belongs to; (0.19.0) as J's titles have it: "Vol. I" for the defaults, "Vol. II"
   // ... "Vol. VI — The Linkshell Calls", "Vol. XX"
   const role = battleSetShort(battleSetOfVariant(track.variant)) || "Alternative " + String(track.variant).padStart(2, "0");
-  return [track.mode, role, track.song || track.title].join(" — ") + (track.artist ? " — " + track.artist : "");
+  // (0.19.1) "Solo — Vol. I — J-NULL × NØX – Against the Odds": the size and the volume lead the line and stand for the
+  // collection, so its name is not repeated after the title
+  return [track.mode, role, musicLabel({ title: track.song || track.title, artist: track.artist })].join(" — ");
 }
 
 // (0.13.0, J's Melodies of Forever Six Battle Profiles handoff) the battle sets in menu order.
@@ -551,7 +553,7 @@ export function battleBonusLabel(track) {
   if (!track || track.mode || track.bonus !== true || !Number.isInteger(track.volume)) return "";
   const volume = battleSetShort(battleSetOfVariant(track.volume));
   if (!volume) return "";
-  return ["Bonus Track", volume, track.title].filter(Boolean).join(" — ") + (track.artist ? " — " + track.artist : "");
+  return ["Bonus Track", volume, musicLabel(track)].filter(Boolean).join(" — ");
 }
 // (0.19.0, J's Title and Artist Consistency handoff) The quiet line under what plays: an album song's album and
 // number ("VANA AFTER HOURS  ·  07 / 14"), and for a battle theme or a battle profile's bonus track its collection
@@ -681,8 +683,8 @@ export function releaseNoticeText(ids, library) {
   if (songs.length > 1 && albums.size === 1 && [...albums][0]) return songs.length + " new songs available — " + [...albums][0];
   if (songs.length > 1) return songs.length + " new songs are available in VanaSync.";
   const [, t] = songs[0];
-  return "New on VanaSync: " + (t.title || "a new song") + (t.artist ? " — " + t.artist : "")
-    + (t.album ? " (" + t.album + " · Available in Albums and Radio)" : "");
+  return "New on VanaSync: " + musicLabel({ title: t.title || "a new song", artist: t.artist }, t.album)
+    + (t.album ? " (Available in Albums and Radio)" : "");
 }
 
 export function radioPool(prefs, library) {
@@ -874,15 +876,16 @@ export function credit(id, library, catalog) {
   return { title: track?.title || (file ? trackTitle(file) : ""), artist: track?.artist || "" };
 }
 
-// (0.19.0, J's Title and Artist Consistency handoff, 25 Dec) a track's line in a menu that mixes albums: "Title —
-// Artist", and for a bundled album song " | Album" after it. A title no longer says which album a song is from
-// ("HELLO, FOREVER! — NØX" is on two albums), so these menus name the album: "HELLO, FOREVER! — NØX | VANA AFTER HOURS".
+// (0.19.1, NØX's decision 1, 27 Dec) One line for a piece of music, everywhere one line is shown: "Artist – Title |
+// Album" (a true en dash). A part nobody wrote down is left out. Only the line: title, artist and album stay fields of
+// their own, and lists are sorted by the title, never by this text.
+export function musicLabel(info, album = "") {
+  if (!info?.title) return "";
+  return (info.artist ? info.artist + " – " : "") + info.title + (album ? " | " + album : "");
+}
+// a library track's line, with its own album or collection
 export function menuLabel(id, library, catalog) {
-  const info = credit(id, library, catalog);
-  const track = library?.tracks?.[id];
-  const set = track?.origin === "bundled" && track.group === "album"
-    ? (library.sets ?? []).find(s => s.id === track.set) : null;
-  return info.title + (info.artist ? " — " + info.artist : "") + (set?.name ? " | " + set.name : "");
+  return musicLabel(credit(id, library, catalog), library?.tracks?.[id]?.album);
 }
 
 // (0.12.0, J's display standard) the quiet second line for an album song: "Straight Outta Vana'diel · 07 / 10"
@@ -899,15 +902,15 @@ export function albumLine(id, library) {
   return set.name + "  ·  " + two(track.no) + " / " + two(size);
 }
 
-// The window title and the Now Playing text: "VanaSync — Title — Artist", the artist left out when unknown.
+// The window title and the Now Playing text: "VanaSync — Artist – Title | Album"; a part nobody knows is left out.
 export function windowTitle(playing, paused = false) {
   if (!playing?.title) return "VanaSync";
-  return (paused ? "Paused — " : "") + "VanaSync — " + playing.title + (playing.artist ? " — " + playing.artist : "");
+  return (paused ? "Paused — " : "") + "VanaSync — " + musicLabel(playing, playing.album);
 }
 
 export function nowPlayingText(playing, paused = false) {
   if (!playing?.title) return "";
-  return (paused ? "(Paused) " : "") + playing.title + (playing.artist ? " — " + playing.artist : "");
+  return (paused ? "(Paused) " : "") + musicLabel(playing, playing.album);
 }
 
 // (2026-11-29, J's Playback Clarity handoff) why this music plays, in a few words: what is playing and how it was
