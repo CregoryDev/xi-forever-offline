@@ -15,6 +15,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Squadmates put bolts with a crossbow and bullets with a gun, so the weapon no longer comes off.
 • A puller can start a fight with big monsters, such as Desert Dhalmels, instead of standing just outside its reach.
 • A Summoner mate you told to release stays without an avatar when your next order can't be done.
+• Squad jobs you change in XIFO stay changed: a Venture started right after uses the new jobs, and an alliance plan no longer puts the old ones back when you log in. A job lost before this update has to be picked once more.
 • Bots check their gear and scrolls a few at a time, so many of them together hold the world up less. Thanks Dexee.
 
 ### Battles
@@ -23,6 +24,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 ### Quests and items
 • Iron, Steel and Silver characters get the second scroll for Teleport-Holla, Teleport-Vahzl and Teleport-Yhoat too, for the squad. Already finished the quest? It comes the next time you change areas.
 • Throwing away part of a stack throws away only that part.
+• Fouvia in Norg lists every wyvern in your squad, four to a page, with Next and Back.
 
 ### Chocobo Raising
 • Raise your chocobo with Biscuit in XIFO: Play > Chocobo Raising. Feed it, plan its days, walk it, breed it and buy its food. It is the same bird as in the game.
@@ -33,7 +35,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Craftzilla in XIFO shows what still has to be sent and what waits for your world to start, and never sends the same crafts twice.
 • Installing vana-client shows how far it is, and says when it is done or what went wrong.
 • Map packs: an old, doubled list no longer gets in the way of the maps you pick.
-• 3DS setup tries an area again when its file came out incomplete, and keeps your old card if it still fails.
+• 3DS setup tries an area again when its file came out incomplete, and keeps your old card if it still fails. When the first area can't start, it says why.
+• Tools: the XI Forever Character Editor installs its newest version, 2.0.12.
 • XITrove: Stop stays in view during a long sale, and the count shows how many pieces are listed.
 • The Graphics page keeps a change you made when you close the launcher without pressing PLAY.
 • World Monitor knows the newest monsters.

@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import runpy
 import shutil
 import stat
 import subprocess
@@ -14,6 +15,7 @@ import tempfile
 import textwrap
 import unittest
 import zipfile
+from pathlib import Path
 from unittest import mock
 
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -68,6 +70,40 @@ def fake_tools(folder, kind, fail_first=False, control=None):
                 zones, out = cmd[cmd.index("--zones") + 1], Path(cmd[cmd.index("--out") + 1])
                 print("  [###...]  50%  zone 100")
                 control = {control!r}
+                # The pinned dumper ignores *any* existing pack unless asked to redo it.
+                if zones == "missing":
+                    assert "--redo" not in cmd
+                elif "--redo" not in cmd and all((out / f"z{{z}}.xz3").exists() for z in zones.split(",")):
+                    print("every zone asked for has a pack already")
+                    return
+                if control == "disabled":
+                    assert os.getenv("FFXI_ADDONS") == "0"
+                    if (env or os.environ).get("FFXI_ADDONS") == "0":
+                        print("window 1: the game did not start: no control port on 54310")
+                        return
+                    control = None
+                if zones == "235" and control in ("login", "empty", "stale", "bind", "taken", "unknown", "memory", "dll"):
+                    assert cmd[cmd.index("--windows") + 1] == "1"
+                    if control == "taken":
+                        print("window 1: the game did not start: the control port 54310 is taken: is another game still running?")
+                        return
+                    if control != "stale":
+                        dest = OUT / "dumps/client.log"
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        dest.write_bytes({{
+                            "login": b"sign-in failed: PRIVATE_USERNAME",
+                            "bind": b"[addons] control: cannot listen on 127.0.0.1:54310: PRIVATE_USERNAME",
+                            "empty": b"",
+                            "memory": b"cannot reserve the guest window",
+                            "dll": b"FFXiMain's DllMain failed",
+                            "unknown": b"\\xffPRIVATE_USERNAME",
+                        }}[control])
+                    for _ in range(4):
+                        print("window 1: the game did not start: no control port on 54310: is FFXI_CONTROL set and the game running?")
+                    print("window 1: the game stopped too often")
+                    print("0 packs made")
+                    print("no pack for zone 235")
+                    return
                 if control in ("silent", "truncated") and zones == "235":
                     marker = ROOT / "tested"
                     if marker.exists():
@@ -100,7 +136,7 @@ def fake_tools(folder, kind, fail_first=False, control=None):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"c" * 2048)
             return path
-        def dump_windows_default(): return 2
+        def dump_windows_default(): return 4
         def convert_data(game, label, a):
             assert KIND == "data" and label == "2026-12-03" and not a.redo_data and not a.wayfinder
             log("convert")
@@ -197,6 +233,57 @@ class MakeData(Folders):
         self.assertEqual(ran(n3ds.source_dir(self.kit, "game")),
                          ["prepare.py", "client", "zonedump3ds.py", "zonedump3ds.py", "zonedump3ds.py"])
         self.assertTrue(any("one window" in e.get("text", "") for e in self.events))
+
+    def test_private_dump_can_load_control_with_player_addons_off(self):
+        self.tools(control="disabled")
+        with mock.patch.dict(os.environ, {"FFXI_ADDONS": "0"}):
+            self.assertEqual(self.make()["areas"], 2)
+            self.assertEqual(os.getenv("FFXI_ADDONS"), "0")
+
+    def test_first_area_control_failure_uses_only_this_attempts_diagnostics(self):
+        game = n3ds.source_dir(self.kit, "game")
+        log = os.path.join(game, "build", "3ds", "dumps", "client.log")
+        old = os.path.join(n3ds.card_dir(self.kit), "3ds", "xizone", "zone.xz3")
+        write(old, b"previous card")
+        for i, (mode, detail) in enumerate((("login", "local sign-in"), ("stale", "no new client log"),
+                                            ("empty", "Windows Application"), ("bind", "could not listen"),
+                                            ("memory", "reserve its game memory"), ("dll", "DLL initialization"),
+                                            ("unknown", "last startup messages"), ("taken", "unavailable before")), 1):
+            with self.subTest(mode=mode):
+                self.tools(control=mode)
+                with self.assertRaises(n3ds.N3dsError) as failure:
+                    self.make()
+                reason = str(failure.exception)
+                self.assertIn("54310", reason)
+                self.assertIn("235", reason)
+                self.assertIn(detail, reason)
+                self.assertNotIn("PRIVATE_USERNAME", reason)
+                if mode != "taken":
+                    self.assertIn(log, reason)
+                if mode != "login":
+                    self.assertNotIn("local sign-in", reason)
+                self.assertEqual(ran(game).count("zonedump3ds.py"), i)
+                self.assertEqual(ran(n3ds.source_dir(self.kit, "data")), [])
+                with open(old, "rb") as handle:
+                    self.assertEqual(handle.read(), b"previous card")
+
+    def test_redo_targets_only_short_unshared_packs(self):
+        maker = runpy.run_path(MAKE)
+        shared = mock.Mock()
+        shared.lstat.return_value = mock.Mock(st_mode=stat.S_IFREG, st_size=4, st_nlink=2)
+        problem, retryable = maker["area_problem"](shared)
+        self.assertIn("cannot safely", problem)
+        self.assertFalse(retryable)
+        tool = mock.Mock()
+        tool.HERE = Path(self.tmp)
+        tool.dump_windows_default.return_value = 4
+        args = mock.Mock(zones_out=self.tmp, zones="235,99", client="host64-dump.exe", game=self.game, jobs=0)
+        write(os.path.join(self.tmp, "z235.xz3"), b"x" * 200)
+        write(os.path.join(self.tmp, "z99.xz3"), b"x")
+        maker["areas"](tool, args)
+        command = tool.run.call_args.args[0]
+        self.assertEqual(command[command.index("--zones") + 1], "99")
+        self.assertIn("--redo", command)
 
     def test_short_first_area_reports_actual_size_and_preserves_card(self):
         self.tools(control="truncated")
