@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.20.0 — Boss Encounter Melodies, the pilot (2026-12-27)
+
+J-NULL and NØX's Boss Chronicles pilot v1.3, the two pilot bosses. **Off until you switch it on**; off, everything plays
+exactly as in 0.19.1. No recordings are in it yet: they come after J's approval.
+
+- **Game Sync > Boss Encounter Melodies.** For the Shadow Lord (nation mission 5-2) and Guivre you choose what plays: the
+  game's own music, the VanaSync version (once it is out), or a track from your own library, for the whole fight or for
+  each of the Shadow Lord's two forms. Listen plays a track from the menu before you choose it.
+- **The music starts with the fight, not with your target.** The Shadow Lord's starts as you enter the battlefield, before
+  anyone draws. His second form changes it once, after the cutscene. Guivre's starts when your party really fights him.
+- **A skull on the in-game icon** during such a fight; its hover card names the boss, the part and its HP.
+- Your battle music, slots, playlists and Radio are never changed by it. A missing track gives the game's own music.
+- The add-on is 0.8.0 (boss.lua, read only). `/vanasync boss` says what it sees; `/vanasync debug` writes each change.
+
 ## 0.19.1 — NØX's editorial decisions (2026-12-27)
 
 NØX answered the eight questions of the 0.19.0 report. 0.19.0 was never published, so players go from 0.18.0 to this.

@@ -40,6 +40,10 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • XIFO: the tool gear page no longer mixes up two characters' gear.
 • Linux: an update is offered once both the launcher and the server are ready, not one before the other.
 
+### VanaSync 0.20.0
+• Boss Encounter Melodies: pick the music for the Shadow Lord (nation mission 5-2) and Guivre from any track in your library, one for the whole fight or one for each of the Shadow Lord's two forms. It starts as you enter the battlefield, and the in-game icon shows a skull.
+• It is off until you turn it on: VanaSync > Game Sync > Boss Encounter Melodies. J-NULL and NØX's own boss themes come later.
+
 ## v0.5.9 · 27 December 2026
 
 ### Weather

@@ -127,6 +127,8 @@ export function settings(raw = {}) {
     }
   }
   return {
+    // (0.20.0) Boss Encounter Melodies: a part of its own, off unless switched on
+    bosses: bossSettings(raw.bosses),
     mode: ["Vanilla", "Resonance", "Off"].includes(raw.mode) ? raw.mode : "Vanilla",
     // (0.10.0, J's Alternate Battle Theme Selection handoff) which VanaSync battle set plays: "main" (VanaSync Battle
     // Themes, everyone's setting so far) or "alt" (VanaSync Battle Themes (Alt)). Kept across restarts.
@@ -280,12 +282,74 @@ export function arrangement(prefs, game) {
   return game.members > 1 ? "party" : "solo";
 }
 
+// ---------- (0.20.0, J-NULL and NØX's Boss Chronicles pilot v1.3) Boss Encounter Melodies ----------
+// Music for registered boss fights, off unless switched on. Off, or on and outside such a fight, nothing here changes
+// what plays. It only ever lays a choice over the ordinary one while the fight lasts: battle sets, slots, playlists and
+// Radio are never written to. The add-on (0.8.0, boss.lua) says which fight and which part it is; the player never
+// guesses it from a name, a target, an HP figure or the length of a song.
+// tracks: the approved VanaSync recording of each part, by its track id. Empty until J has approved the recordings:
+// "VanaSync version" then leaves the game's own music on. (To release one: add it to the catalog, put its id here.)
+export const BOSSES = [
+  { key: "shadow_lord", name: "Shadow Lord", place: "Throne Room · nation mission 5-2", zone: 165,
+    parts: ["Part I", "Part II"], tracks: ["", ""] },
+  { key: "guivre", name: "Guivre", place: "Kuftal Tunnel", zone: 174, parts: ["The fight"], tracks: [""] }
+];
+export const BOSS_MODES = ["native", "vanasync", "custom"];
+export function bossByKey(key) {
+  return BOSSES.find(boss => boss.key === key) ?? null;
+}
+// { v, on, mode, set: { key: { mode, all, parts: [] } } }. mode "" follows the choice for every boss; all: the track for
+// the whole fight; a part: "" follows it, "native" the game's own music, else a track. Kept by boss key and track id.
+export function bossSettings(raw = {}) {
+  raw = raw && typeof raw === "object" ? raw : {};
+  const saved = raw.set && typeof raw.set === "object" ? raw.set : {};
+  const set = {};
+  for (const boss of BOSSES) {
+    const own = saved[boss.key] && typeof saved[boss.key] === "object" ? saved[boss.key] : {};
+    set[boss.key] = { mode: BOSS_MODES.includes(own.mode) ? own.mode : "", all: validId(own.all) ? own.all : "",
+      parts: boss.parts.map((_, i) => zoneChoice(Array.isArray(own.parts) ? own.parts[i] : "")) };
+  }
+  return { v: 1, on: raw.on === true, mode: raw.mode === "vanasync" ? "vanasync" : "native", set };
+}
+// What a part of a boss fight plays: { id } or { id: "", why } for the game's own music.
+export function bossTrack(prefs, key, part) {
+  const boss = bossByKey(key);
+  const own = prefs.bosses?.set?.[key];
+  if (!boss || !own || !boss.parts[part - 1]) return { id: "", why: "" };
+  const mode = own.mode || prefs.bosses.mode;
+  if (mode === "vanasync") {
+    const id = boss.tracks[part - 1];
+    return id ? { id, why: "" } : { id: "", why: "soon" };
+  }
+  if (mode === "custom") {
+    const choice = own.parts[part - 1] || own.all;
+    return choice === "native" ? { id: "", why: "" } : choice ? { id: choice, why: "" } : { id: "", why: "unset" };
+  }
+  return { id: "", why: "" };
+}
+// The boss fight that counts now: null while the feature is off, outside a registered fight, or for a boss (or a part)
+// this player does not know. held: between two forms, after the cutscene began, the game keeps its music until the next
+// form really stands there.
+export function bossNow(prefs, state) {
+  const fight = state.game.boss;
+  if (prefs.bosses?.on !== true || !fight || !bossByKey(fight.key)?.parts[fight.phase - 1]) return null;
+  const track = state.held ? { id: "", why: "" } : bossTrack(prefs, fight.key, fight.phase);
+  return { key: fight.key, part: fight.phase, state: fight.state, ep: fight.ep, held: state.held === true, ...track };
+}
+export function bossLabel(key, part = 0) {
+  const boss = bossByKey(key);
+  if (!boss) return "";
+  return boss.name + (part && boss.parts.length > 1 ? " · " + boss.parts[part - 1] : "");
+}
+
 export class CombatState {
   game = { engaged: false, members: 1, alliance: false, zone: 1, cutscene: false,
     fishing: false, venture: false, mog: false, mount: false };
   endedAt = null;
   fishedAt = null;     // when the character was last seen fishing (casts have short gaps between them)
   rodeAt = null;       // (2026-11-29) when the character was last seen riding
+  held = false;        // (0.20.0) a boss fight between two forms, once its cutscene has begun
+  afterBoss = false;   // (0.20.0) the last fight was a registered boss's (its end is no reason for battle music)
   visit = 0;           // (0.6.0) counts zone changes: a zone visit (Hybrid's choices, the zone track's place)
 
   update(snapshot, now) {
@@ -295,6 +359,20 @@ export class CombatState {
     if (typeof snapshot.battle === "boolean") {
       const { battle, ...rest } = snapshot;
       snapshot = { ...rest, drawn: snapshot.engaged === true, engaged: battle };
+    }
+    // (0.20.0) the boss fight: a repeated or late report never takes a fight back to an earlier part
+    const before = this.game.boss ?? null;
+    let boss = snapshot.boss ?? null;
+    if (boss && before && boss.key === before.key && boss.ep === before.ep
+        && (boss.phase < before.phase || (boss.phase === before.phase && before.state === "won"))) boss = before;
+    if (!boss || boss.state !== "gap") this.held = false;
+    else if (snapshot.cutscene) this.held = true;
+    if (snapshot.engaged) this.afterBoss = false;
+    else if (before && !boss) this.afterBoss = true;
+    if (boss) snapshot = { ...snapshot, boss };
+    else if ("boss" in snapshot) {
+      const { boss: none, ...rest } = snapshot;
+      snapshot = rest;
     }
     if ((snapshot.zone ?? this.game.zone) !== this.game.zone) this.visit++;
     // (0.10.1, J's Game Sync Verification handoff) the player only passes a snapshot on when it changes, so "the last
@@ -357,7 +435,10 @@ export function handsOver(prefs, game) {
 export function select(prefs, state, now, emergency = false, ctx = {}) {
   const listen = prefs.listen || (prefs.albumOn ? "playlist" : "game");
   const queue = ctx.queue ?? prefs.album;
-  const phase = state.phase(now, prefs.grace);
+  const boss = bossNow(prefs, state);      // (0.20.0) null unless Boss Encounter Melodies is on and this is such a fight
+  let phase = state.phase(now, prefs.grace);
+  // (0.20.0) after a boss's own music there is no ordinary battle theme for the seconds that follow the fight
+  if (phase === "grace" && prefs.bosses?.on === true && state.afterBoss) phase = "exploration";
   const battle = phase !== "exploration";
   const kind = arrangement(prefs, state.game);
   const nativeBattle = "native" + kind[0].toUpperCase() + kind.slice(1);
@@ -411,6 +492,12 @@ export function select(prefs, state, now, emergency = false, ctx = {}) {
       add("radio/empty", "", "radio", "custom", null, false);
       add(native, prefs.slots[native], battle ? "battle" : "exploration", "native");
     }
+  } else if (boss && (battle || listen === "game")) {
+    // (0.20.0) a registered boss fight, wherever battle music could play: Game Sync, from the moment the fight is known
+    // (nobody has to draw), or a list set to switch to battle music. One key for the whole fight: the same track for
+    // both parts plays on, another one changes once.
+    if (boss.id) add("boss/" + boss.key + "/" + boss.ep, boss.id, "battle", "custom");
+    if (prefs.mode !== "Off" || boss.id) add(native, prefs.slots[native], battle ? "battle" : "exploration", "native");
   } else if (battle || listen !== "game") {
     // a fight (Game Sync, or a playlist / Radio set to switch to battle music)
     if (prefs.mode !== "Off") {
@@ -432,7 +519,7 @@ export function select(prefs, state, now, emergency = false, ctx = {}) {
   const ambience = !emergency && !handsOver(prefs, state.game) && prefs.slots.ambience
     ? { key: "ambience", id: prefs.slots.ambience, channel: "ambience", loop: true, position: 0 }
     : null;
-  return { phase, kind, stack, ambience, listen };
+  return { phase, kind, stack, ambience, listen, ...(boss ? { boss } : {}) };
 }
 
 export function nextAlbum(prefs, step, automatic = false, queue = prefs.album) {
@@ -926,7 +1013,7 @@ export function playbackReason(args) {
 }
 
 function reasonText({ listen, key = "", channel = "", live = false, paused = false, listName = "",
-  zoneName = "", enabled = true, emergency = false }) {
+  zoneName = "", bossText = "", enabled = true, emergency = false }) {
   if (!enabled) return "";
   if (emergency) return "The game's own music • You chose Game music only";
   if (paused && listen === "podcast") return "Podcasts • " + (listName || "Podcast") + " • Paused";
@@ -940,7 +1027,9 @@ function reasonText({ listen, key = "", channel = "", live = false, paused = fal
   if (channel === "album") return "Playlist • " + (listName || "Playlist") + " • Manual selection";
   if (channel === "radio") return "Radio • Manual selection";
   if (channel === "podcast") return "Podcasts • " + (listName || "Podcast") + " • Manual selection";
+  if (key.startsWith("boss/")) return "Boss Encounter Melodies • " + (bossText || "Boss fight") + " • " + auto;
   if (channel === "battle") return "Battle Music • " + (listen === "game" ? auto : "Your playlist resumes after the fight");
+  if (bossText && listen === "game" && live) return "The game's own music • " + bossText + " • Boss Encounter Melodies";
   if (listen === "game") return live ? "The game's own music • Game Sync" : "Game Sync • Waiting for the game";
   return "";
 }

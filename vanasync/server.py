@@ -897,6 +897,7 @@ class GameBridge:
         self.lock = threading.Lock()
         self.state = None
         self.received = 0.0
+        self.boss_seen = None     # (0.20.0) the registered boss's HP, as last read
         self.owner = False
         self.owner_at = 0.0
         self.battle = False       # (0.6.0) a fight starting now would get VanaSync's battle music
@@ -948,6 +949,7 @@ class GameBridge:
             raise ValueError("bad snapshot")
         # (2026-11-27) fishing: the character is fishing now; venture: the Ventures window is open; mog: inside a Mog
         # House (the zone-in's Mog House state). Older add-ons do not send them: false.
+        boss = GameBridge.boss_of(raw.get("boss"))
         return {"engaged": raw.get("engaged") is True, "alliance": raw.get("alliance") is True,
                 "cutscene": raw.get("cutscene") is True,
                 "members": max(1, min(18, members)), "zone": max(0, min(9999, zone)),
@@ -958,7 +960,37 @@ class GameBridge:
                 # monster fighting the character or the party, or party combat going on), "threat" (such a monster
                 # is there). An older add-on sends neither, and the player goes by "engaged" as before.
                 **({"battle": raw["battle"], "threat": raw.get("threat") is True}
-                   if isinstance(raw.get("battle"), bool) else {})}
+                   if isinstance(raw.get("battle"), bool) else {}),
+                # (0.20.0, Boss Chronicles) only during a registered boss fight (add-on 0.8.0): otherwise the snapshot
+                # is exactly the older one
+                **({"boss": boss} if boss else {})}
+
+    @staticmethod
+    def boss_of(raw):
+        """(0.20.0, J-NULL and NØX's Boss Chronicles pilot) The registered boss fight a snapshot names, checked; None
+        when there is none or anything about it is wrong (the player then goes by the ordinary rules)."""
+        whole = lambda value, low, high: isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+        if (not isinstance(raw, dict) or not isinstance(raw.get("key"), str)
+                or not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", raw["key"]) or not whole(raw.get("phase"), 1, 9)
+                or raw.get("state") not in ("active", "gap", "won") or not whole(raw.get("ep"), 0, 999999)):
+            return None
+        return {"key": raw["key"], "phase": raw["phase"], "state": raw["state"], "ep": raw["ep"]}
+
+    @staticmethod
+    def boss_hp(data):
+        """(0.20.0) The boss's HP as read: {"id": server id, "phase": part, "hp": 0 to 100, or None when not known}.
+        Kept apart from the state, so an HP that moves is never a change of what plays."""
+        if b'"boss"' not in data:
+            return None
+        try:
+            raw = json.loads(data.decode("utf-8")).get("boss")
+        except (ValueError, UnicodeDecodeError, AttributeError):
+            return None
+        if GameBridge.boss_of(raw) is None or not isinstance(raw.get("id"), int) or isinstance(raw.get("id"), bool):
+            return None
+        hp = raw.get("hp")
+        return {"id": raw["id"], "phase": raw["phase"],
+                "hp": hp if isinstance(hp, int) and not isinstance(hp, bool) and 0 <= hp <= 100 else None}
 
     @staticmethod
     def asks_open(data):
@@ -993,10 +1025,11 @@ class GameBridge:
             except (ValueError, UnicodeDecodeError):
                 continue
             asks = self.asks_open(data)
+            boss_hp = self.boss_hp(data)
             request = self.request_of(data)
             now = time.monotonic()
             with self.lock:
-                self.state, self.received = state, now
+                self.state, self.received, self.boss_seen = state, now, boss_hp
                 own = self.owner and now - self.owner_at < self.OWNER_FRESH
                 battle = self.battle and now - self.owner_at < self.OWNER_FRESH
                 if asks and now - self.open_taken > self.OPEN_QUIET:
@@ -1095,8 +1128,9 @@ class GameBridge:
     def snapshot(self):
         with self.lock:
             age = time.monotonic() - self.received if self.state else None
-            return {"live": age is not None and age < self.FRESH, "state": self.state,
-                    "age": None if age is None else round(age, 3)}
+            live = age is not None and age < self.FRESH
+            return {"live": live, "state": self.state, "age": None if age is None else round(age, 3),
+                    **({"bossHp": self.boss_seen} if live and self.boss_seen else {})}
 
     def set_owner(self, own, battle=False):
         with self.lock:

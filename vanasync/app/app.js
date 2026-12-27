@@ -4,7 +4,7 @@ import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlb
   PROFILE_NAMES, profileTrack, Promos, promoPool, promoText, isCommercial, offerNewAlbums, albumView,
   remapReplaced, battleLabel, BATTLE_MODES, battleTheme, altBattleGaps, battleRank, battleBonusLabel, menuLabel, musicLabel, nowLine, albumOf,
   releaseNoticeText, handsOver, isEpisode, podcastSets, podcastQueue, podcastAdvance,
-  slotThemes } from "/core.js";
+  slotThemes, BOSSES, BOSS_MODES, bossSettings, bossTrack, bossNow, bossLabel } from "/core.js";
 import { MEDIA_MODES, MEDIA_COMMANDS, mediaPlan, planKey, MediaGate, RadioHistory, radioBack, markEpisode, resumeAt,
   volumeKey } from "/media.js";
 import { Mixer } from "/audio.js";
@@ -33,6 +33,7 @@ const HELP = {
   game: "Changes music to match supported activities in your game: battles, fishing, riding a mount, the Ventures window and Mog Houses.",
   mount: "Choose what plays while you ride a chocobo or another mount. The game's own mount music is a choice too. Your choice is kept on this PC.",
   battleResume: "Off (the usual): every fight starts its battle theme from the beginning. On: each battle theme continues from where it last stopped, so short fights move through the song. Each theme keeps its own place (Solo, Party, Alliance, the Alt set, your own picks) until you close the player.",
+  bosses: "Boss fights with music of their own: the Shadow Lord (nation mission 5-2) and Guivre. The game's own music leaves the fight as it is. VanaSync version plays J-NULL × NØX's boss themes once they are out. Custom selection plays any track in your library, one for the whole fight or one for each part. It works in Game Sync, and needs the vanasync add-on 0.8.0.",
   podcast: "Podcast episodes play in order and stop after the last one. Nothing from the game takes over while Podcasts is chosen (fights, mounts, fishing and zoning leave it playing), and station promos never play here. Choose Game Sync again for music that follows the game.",
   reason: "Why this music is playing now. Select it to open the setting that chose it.",
   fishing: "Play Just One More Cast while fishing. Choose Fishing above if automatic detection is unavailable.",
@@ -96,6 +97,7 @@ const radio = new Radio();
 // (0.12.0, J's Resume Battle Music handoff) where each battle theme last stopped: track id -> seconds. The id is the
 // file's own hash, so a replaced file never takes over an old place. This session only: a restart begins fresh.
 const battleMemo = new Map();
+let bossMemo = null;        // (0.20.0) where the boss track was when the game's cutscene took over: this fight only
 let zoneMemo = null;        // (0.6.0) where a zone / activity track was when something (a fight) took over
 const hybridSeed = Math.floor(Math.random() * 1e9);   // (0.6.0) Hybrid's choices: new each session, fixed per visit
 const leveller = new Leveller(() => applyTrim());
@@ -404,15 +406,28 @@ function plan(now = performance.now()) {
     if (target.key === zoneMemo.key && target.id === zoneMemo.id) target.position = zoneMemo.position;
   // (0.12.0) "Resume battle music": the theme the usual rules chose starts where it last stopped (no place: the start)
   if (prefs.battleResume) for (const target of chosen.stack)
-    if (target.channel === "battle" && target.ownership === "custom" && battleMemo.has(target.id))
+    if (target.channel === "battle" && target.ownership === "custom" && !target.key.startsWith("boss/")
+        && battleMemo.has(target.id))
       target.position = battleMemo.get(target.id);
+  // (0.20.0) a boss track kept through a cutscene (the same one for both parts) carries on instead of starting again
+  if (bossMemo) for (const target of chosen.stack)
+    if (target.key === bossMemo.key && target.id === bossMemo.id) target.position = bossMemo.position;
   return chosen;
+}
+
+// (0.20.0) in a registered boss fight, or in its zone: the parts' tracks, loading quietly so they start at once
+function bossTracks() {
+  if (prefs.bosses.on !== true || prefs.listen !== "game") return [];
+  const boss = BOSSES.find(b => b.zone === game.game.zone);
+  if (!boss) return [];
+  return boss.parts.map((_, i) => bossTrack(prefs, boss.key, i + 1).id)
+    .slice((game.game.boss?.phase ?? 1) - 1).filter(id => id && catalog[id] && selected?.id !== id);
 }
 
 // (0.6.0) what will probably play next, loading quietly: the battle theme in Game Sync (or with a list's battle
 // switch on), and the next song of a playlist or Radio
 function primeNext() {
-  const ids = [];
+  const ids = bossTracks();
   const battleOn = prefs.listen === "game" || (prefs.listen === "playlist" && prefs.interrupt)
     || (prefs.listen === "radio" && prefs.radioInterrupt);
   if (battleOn && prefs.mode === "Resonance") {
@@ -450,6 +465,11 @@ function rememberZone() {
 // wait after a fight runs out, which is the moment its fade-out begins. The next fight starts it there, so nothing
 // is skipped (the second or so that was fading out is heard again).
 function rememberBattle() {
+  if (selected?.key.startsWith("boss/")) {          // (0.20.0) a boss track keeps a place of its own, for this fight
+    const position = music.position(selected.key);
+    if (Number.isFinite(position) && position > 0) bossMemo = { key: selected.key, id: selected.id, position };
+    return;
+  }
   if (!prefs.battleResume || !selected || selected.channel !== "battle" || selected.ownership !== "custom") return;
   const position = music.position(selected.key);
   if (Number.isFinite(position) && position > 0) battleMemo.set(selected.id, position);
@@ -602,7 +622,7 @@ function renderStatus() {
     channel: playing ? selected.channel : "", live, paused: !!paused,
     listName: prefs.listen === "podcast" ? podcastSet()?.name ?? "" : activePlaylist()?.name
       || library.sets.find(set => "set:" + set.id === prefs.active)?.name || "", zoneName: mogHouse?.name ?? "",
-    enabled, emergency, profile: prefs.profile });
+    enabled, emergency, profile: prefs.profile, bossText: chosen.boss ? bossLabel(chosen.boss.key, chosen.boss.part) : "" });
   if ($("reason-text").textContent !== reasonText) $("reason-text").textContent = reasonText;
   $("reason").hidden = !reasonText;
   // (0.12.0) an album song's quiet second line: the album and "07 / 10"; (0.19.0) a battle theme's: its collection
@@ -826,9 +846,12 @@ function setMine(mine) {
 // game's own battle music the moment a fight starts, before the first reply that says VanaSync plays; it gives the
 // music back by itself when no such reply comes.
 function replacesBattle() {
-  if (lease.mine !== true || !live || !enabled || emergency || prefs.mode !== "Resonance") return false;
+  if (lease.mine !== true || !live || !enabled || emergency) return false;
+  if (prefs.mode !== "Resonance" && !bossNow(prefs, game)) return false;
   if (!(prefs.listen === "game" || (prefs.listen === "playlist" && prefs.interrupt && !prefs.paused)
       || (prefs.listen === "radio" && prefs.radioInterrupt && !radioState.paused))) return false;
+  const boss = plan().boss;          // (0.20.0) a boss fight: whether its own choice is a track of VanaSync's
+  if (boss) return !!(boss.id && catalog[boss.id] && !failed.has("boss/" + boss.key + "/" + boss.ep + ":" + boss.id));
   const id = battleTheme(prefs, plan().kind, { defaults, library, zone: game.game.zone, visit: game.visit, seed: hybridSeed });
   return !!(id && catalog[id] && !failed.has(plan().kind + ":" + id));
 }
@@ -864,7 +887,7 @@ async function pollGame() {
       for (const id of gameFields) $(id).disabled = live;
       if (!live) {
         // Hand music back to the game: no battle, no cutscene, nothing the game was doing.
-        game.update({ ...game.game, engaged: false, cutscene: false, fishing: false, venture: false, mog: false, mount: false },
+        game.update({ ...game.game, boss: null, engaged: false, cutscene: false, fishing: false, venture: false, mog: false, mount: false },
           performance.now());
         game.forgetFishing();
         lastLive = "";
@@ -991,6 +1014,145 @@ function renderAssignments() {
     field.value = current;
   }
 }
+
+// ---------- (0.20.0, J-NULL and NØX's Boss Chronicles pilot) Boss Encounter Melodies ----------
+// One row for each registered boss: what plays, and for Custom selection a track for the whole fight and (a boss with
+// two forms) one for each part. The rows are built once; the menus are filled when the library changes.
+const bossFields = {};
+let bossMenusFor = "";
+let preview = null;          // the track being listened to from a boss menu (its own element, never the player's)
+function stopPreview() {
+  if (!preview) return;
+  preview.audio.pause();
+  preview.audio.removeAttribute("src");
+  preview.button.textContent = "Listen";
+  preview = null;
+}
+function listenTo(button, id) {
+  const same = preview?.button === button;
+  stopPreview();
+  if (same) return;
+  if (!id || !catalog[id]) return notice("Pick a track first.");
+  if (owning() || game.game.engaged || game.game.boss) return notice("Stop the music first: a preview never plays over your music or a fight.");
+  const audio = new Audio("/media/" + id);
+  audio.volume = prefs.volume.battle;
+  audio.onended = audio.onerror = stopPreview;
+  preview = { audio, button };
+  button.textContent = "Stop";
+  audio.play().catch(stopPreview);
+}
+function setBoss(key, change) {
+  prefs.bosses = bossSettings({ ...prefs.bosses, set: { ...prefs.bosses.set, [key]: { ...prefs.bosses.set[key], ...change } } });
+  log("Boss Encounter Melodies", { boss: key, ...prefs.bosses.set[key] });
+  apply();
+}
+function buildBosses() {
+  const every = document.createElement("select");
+  every.id = "boss-mode";
+  every.append(option("The game’s own music", "native"), option("VanaSync version", "vanasync"));
+  every.onchange = () => {
+    prefs.bosses = bossSettings({ ...prefs.bosses, mode: every.value });
+    apply();
+  };
+  const everyLabel = document.createElement("label");
+  everyLabel.append("Every boss", every);
+  $("boss-rows").replaceChildren(everyLabel);
+  const menu = (id, text, change) => {
+    const field = document.createElement("select");
+    field.id = id;
+    field.onchange = () => change(field.value);
+    const label = document.createElement("label");
+    label.className = "grow";
+    label.append(text, field);
+    const listen = document.createElement("button");
+    listen.type = "button";
+    listen.textContent = "Listen";
+    listen.setAttribute("aria-label", "Listen to " + text);
+    listen.onclick = () => listenTo(listen, field.value);
+    const row = document.createElement("div");
+    row.className = "row";
+    row.append(label, listen);
+    return { field, row };
+  };
+  for (const boss of BOSSES) {
+    const box = document.createElement("fieldset");
+    box.className = "boss";
+    const legend = document.createElement("legend");
+    legend.textContent = boss.name;
+    const place = document.createElement("small");
+    place.className = "hint";
+    place.textContent = boss.place;
+    const mode = document.createElement("select");
+    mode.id = "boss-" + boss.key + "-mode";
+    mode.append(option("Same as Every boss", ""), option("The game’s own music", "native"), option("VanaSync version", "vanasync"),
+      option("Custom selection", "custom"));
+    mode.onchange = () => setBoss(boss.key, { mode: mode.value });
+    const modeLabel = document.createElement("label");
+    modeLabel.append("Music", mode);
+    const all = menu("boss-" + boss.key + "-all", "Whole fight", value => setBoss(boss.key, { all: value }));
+    const parts = boss.parts.length < 2 ? [] : boss.parts.map((name, i) => menu("boss-" + boss.key + "-" + (i + 1), name,
+      value => setBoss(boss.key, { parts: prefs.bosses.set[boss.key].parts.map((v, at) => at === i ? value : v) })));
+    const note = document.createElement("p");
+    note.className = "hint boss-note";
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.textContent = "Reset " + boss.name;
+    reset.onclick = () => setBoss(boss.key, { mode: "", all: "", parts: [] });
+    box.append(legend, place, modeLabel, all.row, ...parts.map(p => p.row), note, reset);
+    $("boss-rows").append(box);
+    bossFields[boss.key] = { mode, all, parts, note, reset };
+  }
+}
+function renderBosses() {
+  const { on, mode, set } = prefs.bosses;
+  $("boss-on").checked = on;
+  $("boss-state").textContent = on ? "On" : "Off";
+  $("boss-rows").hidden = $("boss-reset").hidden = !on;
+  if (!on) return stopPreview();
+  $("boss-mode").value = mode;
+  // the menus are long: filled again only when the library itself changed
+  const names = JSON.stringify([Object.keys(catalog), library.tracks]);
+  const fresh = names !== bossMenusFor;
+  bossMenusFor = names;
+  for (const boss of BOSSES) {
+    const own = set[boss.key], fields = bossFields[boss.key];
+    fields.mode.value = own.mode;
+    const custom = own.mode === "custom";
+    fields.all.row.hidden = !custom;
+    for (const part of fields.parts) part.row.hidden = !custom;
+    const fill = (field, first, value) => {
+      if (fresh) field.replaceChildren(...first, ...battleOptions());
+      for (const old of [...field.children]) if (old.dataset?.kept) old.remove();
+      if (value && value !== "native" && !catalog[value]) {        // the choice stays: it plays again when the file is back
+        const kept = option(keptChoice(value), value);
+        kept.dataset.kept = "1";
+        field.append(kept);
+      }
+      field.value = value;
+    };
+    fill(fields.all.field, [option("Pick a track", "")], own.all);
+    fields.parts.forEach((part, i) => fill(part.field, [option("Same as Whole fight", ""), option("The game’s own music", "native")],
+      own.parts[i]));
+    const plays = boss.parts.map((_, i) => bossTrack(prefs, boss.key, i + 1));
+    fields.note.textContent = plays.some(p => p.why === "soon") ? "J-NULL × NØX’s theme for this boss is not out yet: the game’s own music plays."
+      : plays.some(p => p.id && !catalog[p.id]) ? "A track chosen here is missing: the game’s own music plays instead."
+      : plays.some(p => p.why === "unset") ? "Pick a track, or the game’s own music plays." : "";
+    fields.note.hidden = !fields.note.textContent;
+  }
+}
+buildBosses();
+$("boss-on").onchange = () => {
+  checkpoint();
+  prefs.bosses = bossSettings({ ...prefs.bosses, on: $("boss-on").checked });
+  log("Boss Encounter Melodies", { on: prefs.bosses.on });
+  apply(false);
+  reportHud();
+};
+$("boss-reset").onclick = () => {
+  prefs.bosses = bossSettings({ on: prefs.bosses.on });
+  apply();
+  notice("Boss settings are back to how they started. Nothing else was changed.");
+};
 
 // ---------- Playlist Mode ----------
 
@@ -1729,6 +1891,7 @@ function renderSettings() {
   // (0.10.0) the Battle music menu: VanaSync Battle Themes, VanaSync Battle Themes (Alt), the game's own, none
   $("mode").value = prefs.mode === "Resonance" && prefs.battleSet && prefs.battleSet !== "main" ? "Resonance:" + prefs.battleSet : prefs.mode;
   renderBattleSetNote();
+  renderBosses();
   for (const id of ["locked", "sync", "interrupt", "repeat"]) $(id).checked = prefs[id];
   $("now-playing").checked = prefs.nowPlaying;
   for (const [id, key] of mediaBoxes) $(id).checked = prefs.media[key];
@@ -2096,6 +2259,7 @@ function hudMode() {
 function hudContext() {
   if (!live || prefs.listen !== "game") return "";
   const g = game.game;
+  if (bossNow(prefs, game) && g.boss.state !== "won") return "boss";     // (0.20.0) a skull, whatever plays
   if (g.engaged || plan().phase === "grace") return "battle";
   if (g.fishing) return "fishing";
   if (g.mount) return "mount";
