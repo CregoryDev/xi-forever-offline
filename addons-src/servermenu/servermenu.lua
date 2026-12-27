@@ -1539,6 +1539,11 @@ local function onSheetLine(text)
         end
     elseif key == 'lockedlater' then
         data.lockedLater = tonumber(rest:match('^(%d+)')) or 0;
+        -- V2 adds the row count and up to three examples from the mate's own spell list.
+        local expected, own, names = rest:match('^%d+|(%d+)|(%d+)|([%w_,]*)$');
+        if expected then
+            data.lockedExpected, data.personalCount, data.personalNames = tonumber(expected), tonumber(own), names;
+        end
     end
 end
 
@@ -9475,16 +9480,26 @@ local function renderActions()
             if has('Separator') then imgui.Separator(); end
             colorText(C.gold, 'Needs a scroll');
             gap(2);
-            if not d.locked or #d.locked == 0 then
-                tint(C.faint, 'Nothing: every spell it can cast now is learned.');
+            local received = d.locked and #d.locked or 0;
+            if d.lockedExpected and d.lockedExpected ~= received then
+                wrappedColored(C.faint, 'The scroll list is incomplete. Reopen this profile or use !squad spells locked.');
+            elseif received == 0 then
+                wrappedColored(C.faint, 'No scrolls listed for this mate at its current levels.');
+            end
+            for _, sp in ipairs(d.locked or {}) do
+                tint(C.text, prettyName(sp[1]));
+                imgui.SameLine(valueX, 0);
+                tint(C.dim, (sp[3] ~= '' and (sp[3] .. ' ') or '') .. 'Lv ' .. tostring(sp[2]));
                 newLine();
-            else
-                for _, sp in ipairs(d.locked) do
-                    tint(C.text, prettyName(sp[1]));
-                    imgui.SameLine(valueX, 0);
-                    tint(C.dim, (sp[3] ~= '' and (sp[3] .. ' ') or '') .. 'Lv ' .. tostring(sp[2]));
-                    newLine();
+            end
+            if (d.personalCount or 0) > 0 then
+                local names = {};
+                for name in d.personalNames:gmatch('[^,]+') do
+                    names[#names + 1] = prettyName(name);
                 end
+                local examples = #names > 0 and (' (' .. table.concat(names, ', ') .. (#names < d.personalCount and ', ...' or '') .. ')') or '';
+                local noun = d.personalCount == 1 and 'spell' or 'spells';
+                wrappedColored(C.faint, string.format('This mate knows %d %s%s without a shared scroll unlock. Check !squad spells for the shared list.', d.personalCount, noun, examples));
             end
             if (d.lockedLater or 0) > 0 then
                 tint(C.faint, string.format('%d more at higher levels.', d.lockedLater));

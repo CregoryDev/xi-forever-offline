@@ -63,6 +63,9 @@ def outcome_text(result):
     elif kind == "unconfirmed":
         text = (f"{name} is in this PC's world. The Hub could not be told yet ({result.get('why') or 'no answer'}), so it keeps "
                 "its copy set aside. The launcher tells it at its next start.")
+    elif kind == "inactive":
+        return (f"The Hub no longer lists this move of {name}. This PC kept the backup file and skipped the import. "
+                "Check My Hub characters and any other PC involved before starting a new move.")
     elif kind == "both":
         text = (f"{name} is in this PC's world. The Hub had already put its own copy back, because the move was not "
                 f"finished within a week, so {name} is in both places now.")
@@ -438,7 +441,7 @@ class HubWindow(tk.Toplevel):
         self.lift()
         text = outcome_text(result)
         self.say(text)
-        if result.get("outcome") != "cancelled":
+        if result.get("outcome") not in ("cancelled", "inactive"):
             self.home_changed()
             if result.get("file"):
                 text += f"\n\nThe character's file: {result['file']}"

@@ -141,6 +141,23 @@ def update_receiver(s):
 
 
 def main_activity(s):
+    # A Config override can win even when Rules already shows the wanted value. The save handler
+    # normally omits unchanged rows. Let the player reapply just this row without touching its neighbours.
+    s = replace(s, '        String key, type, label, desc;\n',
+                '        String key, type, label, desc;\n        Switch clearOverride;\n')
+    s = replace(s, '                        + ", and that wins. Saving it here takes it out of the Config tab.", 12, AMBER, false);\n'
+                   '                d.setPadding(0, 0, 0, dp(8));\n'
+                   '                c.addView(d);\n',
+                '                        + ". Change the rule or turn on the switch below, then save to remove this override.", 12, AMBER, false);\n'
+                '                d.setPadding(0, 0, 0, dp(8));\n'
+                '                c.addView(d);\n'
+                '                w.clearOverride = switchView();\n'
+                '                w.clearOverride.setChecked(false);\n'
+                '                w.clearOverride.setText("Use the displayed rule for " + w.label);\n'
+                '                w.clearOverride.setTextColor(TEXT);\n'
+                '                c.addView(w.clearOverride);\n')
+    s = replace(s, '            if (!v.equals(String.valueOf(w.value))) {\n',
+                '            if (!v.equals(String.valueOf(w.value)) || (w.clearOverride != null && w.clearOverride.isChecked())) {\n')
     # the app this runs in is built for Android 15 and later, where a page is drawn under the status bar and the
     # gesture bar unless it makes room (XIFO Server alone is built for Android 14 and never met that)
     s = replace(s, '        LinearLayout root = new LinearLayout(this);\n        root.setOrientation(LinearLayout.VERTICAL);\n'

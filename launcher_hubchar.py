@@ -343,9 +343,12 @@ def _journal_ok(move):
     return move.get("state") in ("offered", "loading", "loaded", "cancel")
 
 
-def move_status(site, token, post=None):
-    """The move that is under way for this profile (a dict), or None."""
-    found = ask(site, "resident/move/status", token, post=post).get("pending")
+def move_status(site, token, post=None, *, require_pending=False):
+    """The move under way, or None. Recovery needs an explicit answer before retiring a local journal."""
+    reply = ask(site, "resident/move/status", token, post=post)
+    if require_pending and "pending" not in reply:
+        raise HubError("reply")
+    found = reply.get("pending")
     return None if found is None else _move(found)
 
 
@@ -562,12 +565,22 @@ def _load(kit, journal, data, connect, stopped):
 def _finish(cfg, kit, site, token, journal, connect, post, say, stopped, progress=None):
     """Steps 3 to 5 for a move The Hub has packed. Returns {"name", "outcome", ...} for the message:
     outcome "moved" (all done), "unconfirmed" (the character is here; The Hub hears of it at the next start),
-    "both" (it is here, and The Hub had already put its own copy back)."""
+    "both" (it is here, and The Hub had already put its own copy back), or "inactive" (the old offer ended before
+    a cached file could be loaded)."""
     state = {"token": token, "move": journal}
     result = {}
     if journal["state"] != "loaded" and not _went_through(connect, journal):
+        data = _kept(journal) if journal["state"] == "loading" else None
+        if data is not None:
+            # A file can outlive its offer. Fetching a part normally checks that the offer still exists.
+            # Stay outside the cancellation handler so a lost or unclear answer leaves the move retryable.
+            pending = move_status(site, token, post=post, require_pending=True)
+            if pending is None or pending["moveId"] != journal["moveId"]:
+                save_state(kit, {"token": token, "move": None})
+                return {"name": journal["name"], "outcome": "inactive"}
+            if pending != _move(journal):
+                raise HubError("reply")
         try:
-            data = _kept(journal) if journal["state"] == "loading" else None
             if data is None:
                 say(f"Fetching {journal['name']} from The Hub...")
                 data = move_fetch(site, token, journal, post=post, progress=progress)
