@@ -68,7 +68,18 @@ def fake_tools(folder, kind, fail_first=False, control=None):
                 zones, out = cmd[cmd.index("--zones") + 1], Path(cmd[cmd.index("--out") + 1])
                 print("  [###...]  50%  zone 100")
                 control = {control!r}
-                if control and zones == "235":
+                if control in ("silent", "truncated") and zones == "235":
+                    marker = ROOT / "tested"
+                    if marker.exists():
+                        assert cmd[cmd.index("--windows") + 1] == "1"
+                    else:
+                        marker.write_text("once")
+                        if control == "silent":
+                            return
+                    if control == "truncated":
+                        (out / "z235.xz3").write_bytes(b"z" * 67)
+                        return
+                elif control and zones == "235":
                     assert Path(cmd[cmd.index("--game") + 1], "FFXiMain.dll").is_file()
                     print("window 1: the game did not start: no control port on 54310: is FFXI_CONTROL set?")
                     if control == "error":
@@ -175,8 +186,37 @@ class MakeData(Folders):
 
     def test_a_game_that_gives_no_area_stops_before_the_long_part(self):
         self.tools(fail_first=True)
-        with self.assertRaisesRegex(n3ds.N3dsError, "first area could not be made"):
+        with self.assertRaisesRegex(n3ds.N3dsError, r"first area could not be made.*z235\.xz3.*missing.*Python"):
             self.make()
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "data")), [])
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "game")).count("zonedump3ds.py"), 2)
+
+    def test_silent_first_area_gets_one_single_window_retry(self):
+        self.tools(control="silent")
+        self.assertEqual(self.make()["areas"], 2)
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "game")),
+                         ["prepare.py", "client", "zonedump3ds.py", "zonedump3ds.py", "zonedump3ds.py"])
+        self.assertTrue(any("one window" in e.get("text", "") for e in self.events))
+
+    def test_short_first_area_reports_actual_size_and_preserves_card(self):
+        self.tools(control="truncated")
+        old = os.path.join(n3ds.card_dir(self.kit), "3ds", "xinet", "zones", "z235.xz3")
+        write(old, b"previous")
+        with self.assertRaisesRegex(n3ds.N3dsError, r"z235\.xz3.*67 bytes.*68.*Conversion did not start"):
+            self.make()
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "data")), [])
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "game")).count("zonedump3ds.py"), 2)
+        with open(old, "rb") as handle:
+            self.assertEqual(handle.read(), b"previous")
+
+    def test_wrong_kind_of_first_area_is_not_a_retry_target(self):
+        self.tools()
+        path = os.path.join(n3ds.source_dir(self.kit, "data"), "build", "3ds", "xinet", "zones", "z235.xz3")
+        os.makedirs(path)
+        with self.assertRaisesRegex(n3ds.N3dsError, r"z235\.xz3 is not a regular file"):
+            self.make()
+        self.assertTrue(os.path.isdir(path))
+        self.assertNotIn("zonedump3ds.py", ran(n3ds.source_dir(self.kit, "game")))
         self.assertEqual(ran(n3ds.source_dir(self.kit, "data")), [])
 
     def test_control_port_failure_stops_before_conversion_on_error_or_short_output(self):

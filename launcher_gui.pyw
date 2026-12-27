@@ -5807,6 +5807,12 @@ class App(tk.Tk):
             core.save_rates(HERE, self.rates_tab.collect())
         except Exception:
             pass
+        # Keep a change made after PLAY or before closing without PLAY. Preserve empty automatic size fields.
+        try:
+            if getattr(self, "graphics_tab", None) is not None:
+                core.save_graphics(HERE, self.graphics_tab.choices())
+        except Exception:
+            pass
         # (2026-11-24, Dugahst: the draw distances were back at 0 after a restart) kept on quit too, not only at PLAY
         try:
             if getattr(self, "graphics_tab", None) is not None:

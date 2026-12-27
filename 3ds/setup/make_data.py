@@ -22,6 +22,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -103,12 +104,24 @@ def build_client(tool, _a):
     emit(t="client", path=str(client))
 
 
-def usable_area(path):
-    # Minimum zone header read by the Hub app, as in 3ds/release/check_sd.py.
+def area_problem(path):
+    """Return the output problem, if any, and whether another worker could repair it."""
+    minimum = 8 + 9 * 4 + 6 * 4  # Minimum zone header, as in 3ds/release/check_sd.py.
     try:
-        return path.is_file() and not path.is_symlink() and path.stat().st_size >= 8 + 9 * 4 + 6 * 4
-    except OSError:
-        return False
+        info = path.lstat()
+    except FileNotFoundError:
+        return "is missing", True
+    except OSError as exc:
+        return f"could not be checked ({type(exc).__name__}, code {exc.errno})", False
+    if not stat.S_ISREG(info.st_mode):
+        return "is not a regular file", False
+    if info.st_size < minimum:
+        return f"has {info.st_size} bytes and needs at least {minimum}", True
+    return "", False
+
+
+def usable_area(path):
+    return not area_problem(path)[0]
 
 
 def areas(tool, a):
@@ -210,10 +223,20 @@ def whole(a):
     client = part("build_client", game_tools)["client"]["path"]
     step(2)
     dump = {"game": a.game, "client": client, "zones_out": zones, "jobs": jobs}
-    part("areas", game_tools, zones=str(FIRST_AREA), **dump)
-    if not usable_area(zones / f"z{FIRST_AREA}.xz3"):
-        raise Failure(f"The first area could not be made or is incomplete (zone {FIRST_AREA}). Conversion did not start. "
-                      f"Check {game_tools / 'build/3ds/setup.log'} and retry Set up my 3DS.")
+    probe = zones / f"z{FIRST_AREA}.xz3"
+    problem, retryable = area_problem(probe)
+    if not problem or retryable:
+        part("areas", game_tools, zones=str(FIRST_AREA), **dump)
+        problem, retryable = area_problem(probe)
+        # A worker can exit normally without a complete output. Explicit errors still stop in part().
+        if retryable:
+            note(f"The area maker finished but {probe.name} {problem}. Retrying zone {FIRST_AREA} once with one window.")
+            part("areas", game_tools, zones=str(FIRST_AREA), **dict(dump, jobs=1))
+            problem, _ = area_problem(probe)
+    if problem:
+        raise Failure(f"The first area could not be made (zone {FIRST_AREA}). {probe.name} {problem}. "
+                      f"Conversion did not start. Python {sys.version.split()[0]}. Check the messages under Testing one area "
+                      f"and {game_tools / 'build/3ds/setup.log'}, then retry Set up my 3DS.")
     step(3)
     part("convert", data_tools, game=a.game, label=label, jobs=jobs)
     step(4)

@@ -103,6 +103,37 @@ class Display(unittest.TestCase):
         self.assertEqual(obj.graphics, self.current)
         self.assertEqual(core.load_graphics(self.root), auto)
 
+    def test_close_keeps_graphics_without_play(self):
+        close = self.method("on_close")
+        close.__globals__["ERASING"] = SimpleNamespace(is_set=lambda: False)
+        close.__globals__["messagebox"] = SimpleNamespace(askyesno=lambda *_: False)
+        closed = []
+        page = SimpleNamespace(collect_draw=lambda: {"world": 1, "entity": 2})
+        obj = SimpleNamespace(running=False, cfg={}, graphics_tab=page, stop_companions=lambda: None,
+                              cleanup=lambda: None, destroy=lambda: closed.append(True))
+        windowed = dict(self.current, window_mode=1)
+        auto = dict(self.current, screen_w="", screen_h="", menu_w="", menu_h="")
+        before = Path(self.ini).read_bytes()
+        with patch.dict(sys.modules, {"launcher_vanasync": SimpleNamespace(stop=lambda _: None)}), \
+             patch.object(core, "device_id", return_value="test-pc"), patch.object(core, "save_draw") as draw:
+            core.save_graphics(self.root, self.current)
+            for choice in (windowed, auto):
+                page.choices = lambda: choice
+                close(obj)
+                self.assertEqual(core.load_graphics(self.root, self.ini), choice)
+            self.assertEqual(Path(self.ini).read_bytes(), before)
+            self.assertEqual(draw.call_count, 2)
+            obj.running = True
+            page.choices = lambda: windowed
+            close(obj)  # quit declined
+            self.assertEqual(core.load_graphics(self.root, self.ini), auto)
+            self.assertEqual(len(closed), 2)
+            obj.running = False
+            with patch.object(core, "save_graphics", side_effect=OSError("read only")):
+                close(obj)
+            self.assertEqual(draw.call_count, 3)
+            self.assertEqual(len(closed), 3)
+
     def test_vana_client_receives_main_graphics_without_overwriting_gm_or_visit(self):
         play = self.method("play_vana")
         for alt in ("gm.ini", "visit.ini", None):
