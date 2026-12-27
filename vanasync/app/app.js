@@ -2,8 +2,8 @@ import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlb
   newPlaylistId, radioPool, radioEligible, matchesSearch, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD, MOUNT_HOLD,
   playbackReason, isRemoved, activeQueue, hudSettings, SKINS, SKIN_NAMES, hudSkin, MODE_COLOURS, VSR_COLOURS,
   PROFILE_NAMES, profileTrack, Promos, promoPool, promoText, isCommercial, offerNewAlbums, albumView,
-  remapReplaced, battleLabel, BATTLE_MODES, battleTheme, altBattleGaps,
-  releaseNoticeText, albumLine, handsOver, isEpisode, podcastSets, podcastQueue, podcastAdvance,
+  remapReplaced, battleLabel, BATTLE_MODES, battleTheme, altBattleGaps, battleRank, battleBonusLabel, menuLabel, nowLine, albumOf,
+  releaseNoticeText, handsOver, isEpisode, podcastSets, podcastQueue, podcastAdvance,
   slotThemes } from "/core.js";
 import { MEDIA_MODES, MEDIA_COMMANDS, mediaPlan, planKey, MediaGate, RadioHistory, radioBack, markEpisode, resumeAt,
   volumeKey } from "/media.js";
@@ -605,8 +605,8 @@ function renderStatus() {
     enabled, emergency, profile: prefs.profile });
   if ($("reason-text").textContent !== reasonText) $("reason-text").textContent = reasonText;
   $("reason").hidden = !reasonText;
-  // (0.12.0) an album song's quiet second line: the album and "07 / 10"
-  const albumText = playing ? albumLine(selected.id, library) : "";
+  // (0.12.0) an album song's quiet second line: the album and "07 / 10"; (0.19.0) a battle theme's: its collection
+  const albumText = playing ? nowLine(selected.id, library) : "";
   if ($("now-album").textContent !== albumText) $("now-album").textContent = albumText;
   $("now-album").hidden = !albumText;
   const art = library.tracks[playing ? selected.id : paused ? lastPlayed.id : ""]?.art;
@@ -673,8 +673,8 @@ function mediaState() {
   let track = null;
   if (shown) {
     const info = credit(shown, library, catalog);
-    const set = library.sets.find(s => s.id === library.tracks[shown]?.set);
-    track = { title: info.title, artist: info.artist, album: set?.name || (listen === "radio" ? "VanaSync Radio" : ""),
+    // (0.19.0) a battle theme's album is its own collection (Battle Themes Vol. XX), not the set it is filed in
+    track = { title: info.title, artist: info.artist, album: albumOf(shown, library) || (listen === "radio" ? "VanaSync Radio" : ""),
       art: library.tracks[shown]?.art || "" };
   }
   return { enabled, emergency, listen, paused: isPaused() || !track, canNext, canPrevious,
@@ -922,8 +922,10 @@ function titleOf(id) {
 
 function trackOptions() {
   // (2026-12-02) station promos belong to Radio's promo breaks only: never in an assignment menu
-  return Object.keys(catalog).filter(id => !isCommercial(library.tracks[id]) && !isEpisode(library.tracks[id])).sort((a, b) => titleOf(a).localeCompare(titleOf(b)))
-    .map(id => option(titleOf(id) + (library.tracks[id]?.artist ? " — " + library.tracks[id].artist : ""), id));
+  // (0.19.0) an album song says which album it is from: two albums may hold a song of the same name
+  return Object.keys(catalog).filter(id => !isCommercial(library.tracks[id]) && !isEpisode(library.tracks[id])).sort((a, b) => titleOf(a).localeCompare(titleOf(b))
+    || menuLabel(a, library, catalog).localeCompare(menuLabel(b, library, catalog)))
+    .map(id => option(menuLabel(id, library, catalog), id));
 }
 
 // (0.9.0, J's Battle Theme Organization handoff) the three battle menus: Solo, Party, Alliance in that order, each mode's
@@ -934,7 +936,8 @@ function battleOptions() {
   const ids = Object.keys(catalog).filter(id => !isCommercial(library.tracks[id]) && !isEpisode(library.tracks[id]));
   const themes = ids.filter(id => battleLabel(library.tracks[id])).sort((a, b) => {
     const x = library.tracks[a], y = library.tracks[b];
-    return BATTLE_MODES.indexOf(x.mode) - BATTLE_MODES.indexOf(y.mode) || (x.variant || 0) - (y.variant || 0)
+    // (0.19.0) by the sets' place in the menus (Vol. VI before Vol. XX), not by their variant number
+    return BATTLE_MODES.indexOf(x.mode) - BATTLE_MODES.indexOf(y.mode) || battleRank(x.variant) - battleRank(y.variant)
       || titleOf(a).localeCompare(titleOf(b));
   });
   const group = (label, list) => {
@@ -943,9 +946,11 @@ function battleOptions() {
     g.append(...list);
     return g;
   };
+  // (0.19.0) a profile's bonus track is offered here, marked as one: picking it for a slot is the listener's own
+  // choice. No battle set, default or reset ever picks it.
   const otherBattle = ids.filter(id => !themes.includes(id) && library.tracks[id]?.set === "G001")
     .sort((a, b) => titleOf(a).localeCompare(titleOf(b)))
-    .map(id => option(titleOf(id) + (library.tracks[id]?.artist ? " — " + library.tracks[id].artist : ""), id));
+    .map(id => option(battleBonusLabel(library.tracks[id]) || menuLabel(id, library, catalog), id));
   const rest = new Set([...themes, ...ids.filter(id => library.tracks[id]?.set === "G001")]);
   return [group("Battle themes (Melodies of Forever)", [...themes.map(id => option(battleLabel(library.tracks[id]), id)),
     ...otherBattle]), group("Other music", trackOptions().filter(o => !rest.has(o.value)))];
@@ -967,8 +972,7 @@ function themeGroups(slot, skip = "") {
     g.append(...list);
     return g;
   };
-  return [group(THEME_GROUPS[slot], themes.map(id => option(titleOf(id)
-    + (library.tracks[id]?.artist ? " — " + library.tracks[id].artist : ""), id))),
+  return [group(THEME_GROUPS[slot], themes.map(id => option(menuLabel(id, library, catalog), id))),
     group("Other music", trackOptions().filter(o => !listed.has(o.value) && o.value !== skip))];
 }
 
@@ -1334,6 +1338,15 @@ function renderLibrary() {
         if (track.bonus) li.textContent = "Bonus · " + li.textContent;
       }
       if (track?.mode && battleLabel(track)) li.textContent = battleLabel(track);
+      if (battleBonusLabel(track)) {
+        // (0.19.0) a battle profile's bonus track: its volume in the line, "Bonus Track" as a badge of its own
+        li.textContent = battleBonusLabel(track).replace(/^Bonus Track — /, "");
+        const badge = document.createElement("span");
+        badge.className = "tag";
+        badge.textContent = "Bonus Track";
+        badge.title = "Plays when you pick it: no battle set chooses it by itself";
+        li.prepend(badge, " ");
+      }
       if (track?.isNew) {
         // (0.8.0) new to this PC within the last week: a badge of its own, never part of the title or the file's tags
         const badge = document.createElement("span");
@@ -1356,7 +1369,9 @@ function renderLibrary() {
         }
       }
       // (0.12.0) an older title of the same recording is found too ("Straight Outta Jeuno")
-      li.dataset.search = li.textContent + (track?.aliases?.length ? " " + track.aliases.join(" ") : "");
+      // (0.19.0) and by its album or collection, which is its own field now and no longer part of a title
+      li.dataset.search = li.textContent + (track?.album ? " " + track.album : "")
+        + (track?.aliases?.length ? " " + track.aliases.join(" ") : "");
       return li;
     }));
     parts.push(ol);
@@ -1369,7 +1384,7 @@ function renderLibrary() {
     section(set.id + " · " + set.name, null, set.art);     // (0.17.0) every set shows its one cover
     // (0.9.0) battle themes in the same order as the battle menus: Solo, Party, Alliance, default before alternatives
     const rank = id => { const t = library.tracks[id]; const m = BATTLE_MODES.indexOf(t?.mode);
-      return m < 0 ? 1000 + (t?.no ?? 0) : m * 100 + (t.variant || 0); };
+      return m < 0 ? 1000 + (t?.no ?? 0) : m * 100 + battleRank(t.variant); };
     list(set.section === "battle" ? inSet(set).sort((a, b) => rank(a) - rank(b)) : inSet(set));
   }
   section("Zone Music", "mog");

@@ -2,6 +2,9 @@
 // One album, in Playlist Mode and Radio like every album. Three of its songs are also optional Game Sync alternatives
 // (Ventures 02, Fishing 03, Mount Music 04): never defaults. ROOTS (14) shows its own picture while it plays; every
 // list and the other 13 songs show the album's cover.
+// (0.19.0, J's Title and Artist Consistency handoff, 25 Dec) The album is VANA AFTER HOURS and its titles no longer end
+// in "(VANA AFTER HOURS)": the album is its own field. 13 is EVERLIGHT, ROOTS is credited J-NULL × NØX. Ids, files,
+// order, pictures and every behaviour below are as they were; the handoff's titles (OLDER) stay search aliases.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -18,16 +21,23 @@ const album = catalog.sets.find(s => s.id === "A007");
 const ids = album.tracks.map(t => t.id);
 const sorted = list => [...list].sort();
 
-// J's table (README, section 5): number, display title, artist; and the manifest's sha256 of each MP3
+// J's approved titles (approved-title-map.csv, 25 Dec): number, song title, artist; and the manifest's sha256 of each MP3
 const TABLE = [
-  [1, "Across the Distance (VANA AFTER HOURS)", "NØX"], [2, "Beyond the Next Hill (VANA AFTER HOURS)", "NØX"],
-  [3, "Just One More Cast (VANA AFTER HOURS)", "NØX"], [4, "Plume de Chocobo (VANA AFTER HOURS)", "NØX"],
-  [5, "Dolph-In (VANA AFTER HOURS)", "NØX"], [6, "HELLO, FOREVER! (VANA AFTER HOURS)", "NØX"],
-  [7, "LINK//HEART (VANA AFTER HOURS)", "NØX"],
-  [8, "君と歩いた道 (The Road We Walked Together) (VANA AFTER HOURS)", "NØX"],
-  [9, "Loaded Dice (VANA AFTER HOURS)", "NØX"], [10, "A Different Tomorrow (VANA AFTER HOURS)", "NØX"],
-  [11, "Beyond the Gold (VANA AFTER HOURS)", "NØX"], [12, "EMPTY MIRROR (VANA AFTER HOURS)", "NØX"],
-  [13, "灯火 (EVERLIGHT) (VANA AFTER HOURS)", "NØX"], [14, "ROOTS (VANA AFTER HOURS)", "JØ × NØX"]];
+  [1, "Across the Distance", "NØX"], [2, "Beyond the Next Hill", "NØX"],
+  [3, "Just One More Cast", "NØX"], [4, "Plume de Chocobo", "NØX"],
+  [5, "Dolph-In", "NØX"], [6, "HELLO, FOREVER!", "NØX"],
+  [7, "LINK//HEART", "NØX"],
+  [8, "君と歩いた道 (The Road We Walked Together)", "NØX"],
+  [9, "Loaded Dice", "NØX"], [10, "A Different Tomorrow", "NØX"],
+  [11, "Beyond the Gold", "NØX"], [12, "EMPTY MIRROR", "NØX"],
+  [13, "EVERLIGHT", "NØX"], [14, "ROOTS", "J-NULL × NØX"]];
+// the titles of the album's own handoff (README, section 5): search aliases since 0.19.0
+const OLDER = [
+  "Across the Distance (VANA AFTER HOURS)", "Beyond the Next Hill (VANA AFTER HOURS)", "Just One More Cast (VANA AFTER HOURS)",
+  "Plume de Chocobo (VANA AFTER HOURS)", "Dolph-In (VANA AFTER HOURS)", "HELLO, FOREVER! (VANA AFTER HOURS)",
+  "LINK//HEART (VANA AFTER HOURS)", "君と歩いた道 (The Road We Walked Together) (VANA AFTER HOURS)",
+  "Loaded Dice (VANA AFTER HOURS)", "A Different Tomorrow (VANA AFTER HOURS)", "Beyond the Gold (VANA AFTER HOURS)",
+  "EMPTY MIRROR (VANA AFTER HOURS)", "灯火 (EVERLIGHT) (VANA AFTER HOURS)", "ROOTS (VANA AFTER HOURS)"];
 const SHA = [
   "4a21965dcf1ca239ad77fda25ee0e964df40fbca2c4f91e92edc67e6de18d109",
   "94a5cbc975a77dfde2a15f8d9230583b2a7908f411230d44613950ef3e56bf2a",
@@ -68,12 +78,15 @@ function library() {
 
 test("one album, A007 Vana After Hours: 14 songs in J's order, with his titles and artists", () => {
   assert.equal(catalog.sets.filter(s => s.id === "A007" || /after hours/i.test(s.name || "")).length, 1);
-  assert.deepEqual([album.group, album.name, album.artist, album.size, album.planned], ["album", "Vana After Hours", "NØX", 14, []]);
+  assert.deepEqual([album.group, album.name, album.artist, album.size, album.planned], ["album", "VANA AFTER HOURS", "NØX", 14, []]);
   assert.deepEqual(album.tracks.map(t => [t.no, t.title, t.artist]), TABLE);
+  // (0.19.0) the older titles and ROOTS' first credit are still found by a search
+  album.tracks.forEach((t, i) => assert.ok(t.aliases.includes(OLDER[i]), OLDER[i]));
+  assert.ok(album.tracks[13].aliases.includes("JØ × NØX"));
   assert.deepEqual(ids, SHA.map(s => s.slice(0, 32)));                       // the id is the audio, as for every bundled song
-  // the next unused id: the albums before it are where they were, and nothing follows it
+  // the next unused id then: the albums before it are where they were ((0.19.0) and The Dunes, A008, follows it)
   assert.deepEqual(catalog.sets.filter(s => s.group === "album").map(s => s.id),
-    ["A001", "A002", "A003", "A004", "A005", "A006", "A007"]);
+    ["A001", "A002", "A003", "A004", "A005", "A006", "A007", "A008"]);
   // a display title is never a file name: // stays //, the Japanese titles stay, ROOTS carries no credit in its title
   assert.equal(album.tracks[6].title.includes("__"), false);
   assert.equal(album.tracks[13].title.includes("NØX"), false);
@@ -96,7 +109,7 @@ test("each song is one bundled file with the handoff's bytes, registered once, a
   // no second record of a song anywhere: every id once in the whole catalog, and these 14 only in this album
   const every = catalog.sets.flatMap(s => s.tracks.map(t => [t.id, s.id]));
   assert.equal(new Set(every.map(([id]) => id)).size, every.length);
-  assert.equal(every.length, 98);
+  assert.equal(every.length, 108);                    // (0.19.0: 98 then, plus The Dunes 6, Vol. VI 3, Vol. XX's bonus 1)
   assert.deepEqual([...new Set(every.filter(([id]) => ids.includes(id)).map(([, set]) => set))], ["A007"]);
   // the bundled defaults are the ones they were
   const slots = Object.fromEntries(pack.extras.filter(e => e.slot).map(e => [e.slot, e.sha256.slice(0, 32)]));
@@ -113,8 +126,8 @@ test("Playlist Mode and the album view: 14 of 14, in order", () => {
   // (settings of today: without the mark, "A007" is read as 0.17.0's Holiday Specials and moved to A006, see below)
   assert.deepEqual(queueOf(settings({ active: "set:A007", catalogVersion: CATALOG_VERSION }), lib), ids);
   assert.equal(settings({ active: "set:A007" }).active, "set:A006");
-  assert.equal(albumLine(ids[0], lib), "Vana After Hours  ·  01 / 14");
-  assert.equal(albumLine(ROOTS, lib), "Vana After Hours  ·  14 / 14");
+  assert.equal(albumLine(ids[0], lib), "VANA AFTER HOURS  ·  01 / 14");
+  assert.equal(albumLine(ROOTS, lib), "VANA AFTER HOURS  ·  14 / 14");
 });
 
 test("Radio: all 14 are ordinary Radio songs; the album is offered once and an untick stays", () => {
@@ -126,7 +139,7 @@ test("Radio: all 14 are ordinary Radio songs; the album is offered once and an u
   const pool = radioPool(fresh, lib);
   assert.equal(new Set(pool).size, pool.length);                              // one Radio entry per song
   assert.deepEqual(pool.filter(id => ids.includes(id)), sorted(ids));         // the three alternatives and ROOTS too
-  assert.equal(releaseNoticeText(ids, lib), "14 new songs available — Vana After Hours");
+  assert.equal(releaseNoticeText(ids, lib), "14 new songs available — VANA AFTER HOURS");
   // a hidden song stays out
   lib.tracks[ids[4]].removed = true;
   assert.equal(radioPool(fresh, lib).includes(ids[4]), false);
@@ -138,7 +151,7 @@ test("Radio: all 14 are ordinary Radio songs; the album is offered once and an u
   assert.equal(radioPool(again, lib).some(id => ids.includes(id)), false);
 });
 
-test("settings from the released player and from 0.17.0: the old choices stay, Vana After Hours is the one new album", () => {
+test("settings from the released player and from 0.17.0: the old choices stay, the albums added since are offered once", () => {
   const lib = library();
   const set = id => catalog.sets.find(s => s.id === id).tracks.map(t => t.id);
   // the released player (0.16.1): A004 Launcher Themes, A005 Gilded Empire, A006 the NØX LP; Gilded Empire unticked
@@ -147,8 +160,9 @@ test("settings from the released player and from 0.17.0: the old choices stay, V
     playlists: [{ id: "pfav", name: "Favourites", tracks: [set("A005")[7], set("A001")[2]] }] });
   assert.deepEqual([released.active, sorted(released.radio)], ["set:A005", ["A001", "A005", "mine"]]);   // moved over once
   assert.equal(offerNewAlbums(released, lib), true);
-  assert.deepEqual(sorted(released.radio), ["A001", "A005", "A007", "mine"]);        // Gilded Empire (A004) is still out
-  assert.deepEqual(sorted(released.radioKnown), ["A001", "A002", "A003", "A004", "A005", "A006", "A007"]);
+  // (0.19.0: The Dunes, A008, is offered the same way)
+  assert.deepEqual(sorted(released.radio), ["A001", "A005", "A007", "A008", "mine"]);  // Gilded Empire (A004) is still out
+  assert.deepEqual(sorted(released.radioKnown), ["A001", "A002", "A003", "A004", "A005", "A006", "A007", "A008"]);
   assert.equal(released.active, "set:A005");
   assert.deepEqual(released.playlists[0].tracks, [set("A005")[7], set("A001")[2]]);
   assert.equal(offerNewAlbums(released, lib), false);
@@ -159,7 +173,7 @@ test("settings from the released player and from 0.17.0: the old choices stay, V
   assert.deepEqual([older.radio, older.active, older.albumOrder], [["A004"], "set:A006", { A006: set("A006") }]);
   assert.equal(older.radioKnown.includes("A007"), false);
   assert.equal(offerNewAlbums(older, lib), true);
-  assert.deepEqual(sorted(older.radio), ["A004", "A007"]);
+  assert.deepEqual(sorted(older.radio), ["A004", "A007", "A008"]);
   // settings of today keep A007 as it is: nothing moves it, and its shuffled order and Playlist Mode choice stay
   const today = settings({ radio: ["A007"], radioKnown: ["A007"], active: "set:A007", albumOrder: { A007: [ids[3], ids[0]] },
     catalogVersion: CATALOG_VERSION });
@@ -243,8 +257,11 @@ test("artwork: the album's cover in every list and for 01-13; ROOTS shows its ow
     assert.equal(sha(bytes), digest, name);
   }
   // ROOTS' is the only picture of a single track in the player: every other set folder holds its cover and nothing else
+  // ((0.19.0) G001 also holds the covers of two battle profiles, Vol. XX and Vol. VI: a profile's cover, not a track's)
   for (const folder of readdirSync(here("app/art")).filter(name => name !== "A007"))
-    assert.deepEqual(readdirSync(here("app/art/" + folder)), ["cover.webp"], folder);
+    assert.deepEqual(readdirSync(here("app/art/" + folder)).sort(),
+      folder === "G001" ? ["cover.webp", "profile-5.webp", "profile-6.webp"] : ["cover.webp"], folder);
+  assert.equal(readdirSync(here("app/art")).flatMap(f => readdirSync(here("app/art/" + f))).filter(n => /^[a-f0-9]{32}\.webp$/.test(n)).length, 1);
   const lib = library();
   const cover = "/art/A007/cover.webp", roots = "/art/A007/" + ROOTS + ".webp";
   assert.equal(lib.sets.find(s => s.id === "A007").art, cover);               // album cards, the chooser, the library
@@ -261,7 +278,7 @@ test("artwork: the album's cover in every list and for 01-13; ROOTS shows its ow
   assert.notEqual(planKey(told(ROOTS)), planKey(told(ids[0])));
   // Radio plays the same records, so it shows the same pictures
   assert.equal(mediaPlan({ enabled: true, listen: "radio", keys: true, session: true,
-    track: { title: "ROOTS (VANA AFTER HOURS)", artist: "JØ × NØX", album: "Vana After Hours", art: lib.tracks[ROOTS].art } })
+    track: { title: "ROOTS", artist: "J-NULL × NØX", album: "VANA AFTER HOURS", art: lib.tracks[ROOTS].art } })
     .metadata.artwork[0].src, roots);
 });
 
@@ -313,7 +330,9 @@ test("the page: Track assignments lists Fishing, Ventures and Mount Music themes
   const { state, renderAssignments, fields } = page();
   renderAssignments();
   const lib = state.library;
-  const label = id => lib.tracks[id].title + " — " + lib.tracks[id].artist;
+  // (0.19.0) an album song's line names its album after the song: a title alone no longer says which album it is from
+  const label = id => lib.tracks[id].title + " — " + lib.tracks[id].artist
+    + (lib.tracks[id].group === "album" ? " | " + lib.sets.find(s => s.id === lib.tracks[id].set).name : "");
   // every track the plain list offered: all but station promos and podcast episodes
   const offered = Object.keys(lib.tracks).filter(id => !["commercial", "episode"].includes(lib.tracks[id].role)).sort();
   const expected = { fishing: ["Fishing themes", [DEFAULTS.fishing, ids[2]]], venture: ["Venture themes", [DEFAULTS.venture, ids[1]]],
@@ -329,7 +348,7 @@ test("the page: Track assignments lists Fishing, Ventures and Mount Music themes
     assert.equal(fields["slot-" + slot].value, DEFAULTS[slot], slot + ": the choice is shown as it was");
   }
   assert.deepEqual(rows(fields["slot-fishing"].children)[1][1].map(r => r[0]),
-    ["Just One More Cast (Fishing Theme) — J-NULL & NOX", "Just One More Cast (VANA AFTER HOURS) — NØX"]);
+    ["Just One More Cast (Fishing Theme) — J-NULL & NOX", "Just One More Cast — NØX | VANA AFTER HOURS"]);
   // the menus that have no themes of their own are the plain list they were; the battle menus keep their own groups
   for (const slot of ["moghouse", "ambience", "exploration", "cutscene"]) {
     const menu = fields["slot-" + slot].children;
@@ -349,7 +368,7 @@ test("the page: Mount Music shows the recommended theme, the game's own, the oth
   assert.deepEqual(menu.slice(0, 2), [[lib.tracks[DEFAULTS.mount].title + " (recommended)", "default"],
     ["The game's own mount music", "native"]]);
   assert.deepEqual(menu[2], ["# Mount themes", [["Plume de Chocobo (Mount Theme) — J-NULL & NOX", ORIGINAL_PLUME],
-    ["Plume de Chocobo (VANA AFTER HOURS) — NØX", ids[3]]]]);
+    ["Plume de Chocobo — NØX | VANA AFTER HOURS", ids[3]]]]);
   assert.equal(menu[3][0], "# Other music");
   assert.equal(menu.length, 4);
   // the same choices as the plain list had: the recommended one only as "default", every other track once

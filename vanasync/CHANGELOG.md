@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.19.0 — The Dunes, Battle Themes Vol. VI, a bonus track for Vol. XX, J's approved titles (2026-12-26)
+
+J and NØX's four handoffs of 25 and 26 December: The Dunes; Melodies of Forever: Battle Themes Vol. VI — The Linkshell
+Calls; Vol. XX (titles, cover and a bonus track); Title and Artist Consistency. Report: `handoff/REPORT-0.19.0.md`.
+
+- **New album: The Dunes (A008), six songs, complete,** credited J-NULL × NØX. It is in the Library, in Playlist Mode
+  and in Radio like every album; Radio is offered it once, ticked, and unticking it stays. The braces, the question
+  marks and `<call14>` are part of its titles.
+- **A seventh battle set: Vol. VI — The Linkshell Calls** (One Blade Out, Close the Chain, When the Third Horn
+  Sounds). The Battle music menu lists it between Vol. V and Vol. XX. Nothing changes until you pick it.
+- **Vol. XX has a bonus track, The First Experiment (Origin Story).** No battle set, default or reset plays it. It
+  plays when you choose it: assign it to a battle slot under More settings > Track assignments, where it is listed
+  with the battle themes as "Bonus Track — Vol. XX — ...", or add it to a playlist of your own. A slot's own
+  assignment is what plays while Battle music is on Vol. I; another volume plays its own three themes, as before.
+- **Vol. XX and Vol. VI each show a cover of their own** while one of their tracks plays, in Now Playing and in
+  Windows Now Playing. The other volumes and the Battle Themes set show the cover they had.
+- **Titles, artists and album names follow J's approved list** (his YouTube titles). 70 songs read differently: a
+  battle theme is "Against the Odds (Solo Battle)" by J-NULL × NØX; the Vana After Hours songs no longer end in
+  "(VANA AFTER HOURS)"; J-NULL × NOX is spelled J-NULL × NØX; three songs of See You Again in Vana’diel carry their
+  Japanese titles; Gilded Empire 04-06 are called by their song titles alone. Four albums are written in capitals:
+  RESONANCE OF VANA'DIEL, CHAINS OF CREATION, GILDED EMPIRE, VANA AFTER HOURS. Every older title and credit is still
+  found by the Library's search, which now searches by album too.
+- **A battle theme names its volume as its album** ("Melodies of Forever: Battle Themes Vol. III"): under the title
+  in Now Playing, and in Windows Now Playing. The Battle music menu reads "Battle Themes Vol. I" to "Vol. VI — The
+  Linkshell Calls" and "Vol. XX" under the heading Melodies of Forever.
+- **Menus that mix albums say which album a song is from** ("HELLO, FOREVER! — NØX | VANA AFTER HOURS"): two albums
+  may now hold a song of the same name.
+- No song, file, id, order, default or saved setting is changed. Every saved Battle music choice means the music it
+  meant: Vol. XX keeps its key and its three themes.
+- For whoever changes the catalog later: a battle set's place in the menus is `BATTLE_SETS` in `app/core.js`, not its
+  variant number (Vol. VI is variant 6, Vol. XX stays 5). A battle theme may carry `"profile"`, the name of its
+  collection. A gameplay track with a variant and no mode is a profile's extra track: it shows that profile's cover
+  and no set ever chooses it. A profile's cover is the file `app/art/<set id>/profile-<variant>.webp`.
+- `tests/browser-check-0190.mjs` runs the real page in headless Chrome against the real host (48 checks).
+
 ## 0.18.0 — Vana After Hours (2026-12-25)
 
 J and NØX's VANA AFTER HOURS final album handoff (25 Dec). Report: `handoff/REPORT-0.18.0.md`.
