@@ -688,8 +688,13 @@ STALE_SERVER_FILES = (
     "modules/era/lua/globals/homepoint.lua",
     "modules/custom/lua/crowds_chat_ai.lua",
     "sql/traits.sql",
+    # (2026-12-27) v0.5.8's pet and automaton data: Phoenix has it elsewhere now, and the map server stops at start on
+    # the old file ("mob_skill_lists.yaml is not valid"), as the folder is still one it reads
+    "modules/era/data/wotg/mob_skill_lists.yaml",
+    "modules/era/data/wotg/mob_skills.yaml",
 )
-# folders whose every .lua file the server loads: a .lua there that the release does not have is left from an older one
+# folders whose every .lua file the server loads (and whose data .yaml files it merges into its own): one there that the
+# release does not have is left from an older one
 LOADED_WHOLE = ("scripts/enum/", "scripts/commands/", "modules/era/", "modules/phoenix/")
 
 
@@ -806,8 +811,8 @@ def _old_silver_guards(server, shipped, log):
 
 def remove_stale(server, log=print, release_names=None):
     """Moves files an older server release left behind into server/backups/removed-files (nothing is deleted).
-    Always the known ones (STALE_SERVER_FILES); with release_names (the new release's files) also any .lua in a folder
-    the server loads whole that the release does not have. Returns the paths moved."""
+    Always the known ones (STALE_SERVER_FILES); with release_names (the new release's files) also any .lua or .yaml in a
+    folder the server loads whole that the release does not have. Returns the paths moved."""
     if not server or not os.path.isdir(os.path.join(server, "scripts")):
         return []
     stale = set(STALE_SERVER_FILES)
@@ -820,7 +825,7 @@ def remove_stale(server, log=print, release_names=None):
             for dirpath, dirs, files in os.walk(root):
                 dirs[:] = [d for d in dirs if d not in ("tests", "backups") and not d.startswith(".")]
                 for name in files:
-                    if name.endswith(".lua"):
+                    if name.endswith((".lua", ".yaml")):
                         rel = os.path.relpath(os.path.join(dirpath, name), server).replace(os.sep, "/")
                         if os.path.normcase(rel) not in release_names:
                             stale.add(rel)

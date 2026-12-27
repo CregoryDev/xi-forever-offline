@@ -104,6 +104,33 @@ class StaleFiles(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.server, "scripts", "enum", "inv.codegen.lua")))
         self.assertEqual(up.remove_stale(self.server, log=lambda *_: None), [])          # a second time: nothing
 
+    def test_old_pet_data_goes_before_the_map_server_reads_it(self):
+        """v0.5.8's file stops the newer map server at start ("mob_skill_lists.yaml is not valid")."""
+        old = ["modules/era/data/wotg/mob_skill_lists.yaml", "modules/era/data/wotg/mob_skills.yaml"]
+        for rel in old + ["modules/era/data/wotg/pets.yaml"]:
+            make(self.server, rel)
+        self.assertEqual(sorted(up.remove_stale(self.server, log=lambda *_: None)), old)       # at PLAY, no release named
+        self.assertTrue(os.path.exists(os.path.join(self.server, "modules", "era", "data", "wotg", "pets.yaml")))
+
+    def test_a_dedicated_world_clears_old_files_too(self):
+        import launcher_world
+        make(self.server, "modules/era/data/wotg/mob_skill_lists.yaml")
+        said = []
+        world = type("World", (), {"cfg": {"server_dir": self.server}, "rates": {}, "kit": KIT, "say": lambda _s, t: said.append(t),
+                                   "script": lambda *_a, **_k: ""})()
+        launcher_world.World.chores(world)
+        self.assertFalse(os.path.exists(os.path.join(self.server, "modules", "era", "data", "wotg", "mob_skill_lists.yaml")))
+        self.assertTrue(any("mob_skill_lists.yaml" in line for line in said), said)
+
+    def test_a_data_file_the_release_lacks_is_a_leftover(self):
+        make(self.server, "modules/phoenix/data/gone.yaml")
+        make(self.server, "modules/phoenix/data/zones/x/mobs.yaml")
+        make(self.server, "modules/custom/data/mine.yaml")                              # not a load-whole folder: kept
+        moved = up.remove_stale(self.server, log=lambda *_: None, release_names={
+            "modules/phoenix/data/zones/x/mobs.yaml", "scripts/enum/inv.codegen.lua", "scripts/enum/action.lua",
+            "scripts/commands/additem.lua", "modules/era/lua/globals/other.lua"})
+        self.assertEqual(moved, ["modules/phoenix/data/gone.yaml"])
+
     def test_release_names_find_new_leftovers_only_in_loaded_folders(self):
         make(self.server, "scripts/commands/gone.lua")
         make(self.server, "modules/era/lua/globals/gone_too.lua")

@@ -267,7 +267,14 @@ class World:
             for what in house_rules.apply(cfg):
                 self.say(f"House rule applied: {what}")
 
-        for what, chore in (("the login certificate", certificate), ("kit_paths.lua", kit_paths), ("the conquest simulator", conquest),
+        def old_files():
+            # (2026-12-27) as at PLAY. This start is the first with the new launcher: the update itself still ran on the
+            # old one, which does not know every file that has to go
+            import launcher_update
+            launcher_update.remove_stale(cfg["server_dir"], log=self.say)
+
+        for what, chore in (("files an older server version left behind", old_files),
+                            ("the login certificate", certificate), ("kit_paths.lua", kit_paths), ("the conquest simulator", conquest),
                             ("item stacks", stacks), ("equipment rows", equipment), ("the house rules", house)):
             try:
                 chore()

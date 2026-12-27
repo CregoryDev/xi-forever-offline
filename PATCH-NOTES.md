@@ -2,6 +2,68 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## v0.5.9 · 27 December 2026
+
+### Weather
+• The weather follows retail's calendar now, from the newest Phoenix update: the same weather at the same moment on every world.
+• /weather in the game and the Weather page in XIFO know that calendar, so their forecasts are exact. A percentage is the share of the day a weather takes, and "Right now" shows when it changes next. Update XIFO together with the launcher.
+
+### Squads and Gambits
+• Camp pulls: the puller looks for monsters that would link on the way home and leaves out those behind walls, and a New puller fetches its monster again when it gives up. The party kills the pulled monster first, then its links. Thanks wildcabbagepatch.
+• Gambits has new rules, Keep buffs up and Weaken enemy, and Regen and Curaga that fit the damage. Doom is removed first. Thanks wildcabbagepatch.
+• Healers no longer wait for each other, Cure to fit reaches as far as Cure does, and Protect and Shell wait for their highest tier. Thanks wildcabbagepatch.
+• In party chat you can ask a mate for an ability and then a spell, and for an add. Thanks wildcabbagepatch.
+• The Gambits window keeps your unsaved draft when you save another Rule Set, and Duplicate and Export take the gear along. Thanks wildcabbagepatch.
+• A mate uses a new spell or weapon skill at once, not up to half a minute later.
+• A mate finishes a long item, such as a Super Ether, before it sits down to rest. Thanks Josh.
+• A mate no longer keeps its main weapon in the off hand when its weapons change.
+• Corsair mates learn their rolls at the era's levels, so a Dragoon Die no longer holds up the dice after it. Thanks Rin and shamwow_guy.
+• A spell scroll the squad would not learn stays with you when you trade it. Thanks Jaymz.
+• A Dragoon squadmate's wyvern keeps its color and name. Thanks Yurial.
+• Deleted squad mates no longer take up places in the squad or get picked for alliances.
+• !squad gearcheck and !squad score tell you why a mate does or does not wear an item.
+• The squad profile shows which spells a mate really knows. Thanks Kupo Nut.
+• Bots tidy their bags in small steps, so a world with many bots stands still less. Thanks wildcabbagepatch.
+
+### Travel window
+• Port, a travel window with a map, is part of the game now: RULES > Comforts > Port travel window, with a button in the Squads row and /port. It is off by default. If you had the separate FFXIPort, your settings and favorites carry over. Thanks wildcabbagepatch.
+
+### Treasure and quests
+• Treasure caskets: Choose hands out the right item, a reward is given once, and temporary items you could not carry stay until the casket is gone.
+• Treasure caskets follow XITrove's Auto-store drops. Thanks wildcabbagepatch.
+• Tradeable drops: Simurgh's Trotter Boots come as Strider Boots. Thanks Syfin.
+• The avatar trials and The Moonlit Path take your whispers only once you have your reward.
+• Lottery notorious monsters are rolled only when their placeholder is killed, as Phoenix has it.
+• New from Phoenix: the Bastok quest Bait and Switch.
+
+### Co-op and visiting
+• A visitor keeps the unlocks, linkpearls and squad supplies they came with.
+• After hosting stops, the launcher puts your own world's address back, also after a crash. This is behind some black screens and FFXI-3001 errors. If you still get one, send us the log bundle.
+• A Venture job change stays with the mate it was meant for.
+
+### VanaSync 0.19.1
+• New album The Dunes, six songs by J-NULL × NØX, and a new battle set, Vol. VI, The Linkshell Calls. Vol. XX has a bonus track, The First Experiment.
+• Songs are shown as Artist – Title | Album everywhere, with titles as JØ and NØX approved them. Your saved choices stay as they are. Thanks JØ and NØX.
+
+### XIFO 2.2.13
+• A new look for Home, Play, Market, Chat and Character, with new Play art.
+• Exact weather forecasts, and The Dunes and Vol. VI in VanaSync.
+• On Android the update button is at the top of Settings.
+• XIFO says when deliveries reach your world: at its next start.
+
+### Android (test)
+• My world on this phone has UnNamedKiller's XIFO Server 1.18: the phone's world stays at level 75 and Treasures of Aht Urhgan, and a rate saved on the Config tab shows on the Rules tab too. Thanks UnNamedKiller.
+
+### Launcher
+• World Monitor: the quest guide's item sources work with the new Phoenix data.
+• Fullscreen with empty Screen boxes follows the display you play on.
+• Your saved Hub character moves are checked with The Hub before they are brought in.
+• The launcher names a DirectX start failure, says why a mod update is not offered, and stops before the start when saved custom items need Repair.
+• Set up my 3DS says what is missing when it cannot read the game, and makes a broken area again.
+• The log bundle holds VanaCore's logs too, and says which client ran the game. Thanks wildcabbagepatch.
+• Linux: a changed game setting is no longer missed when the launcher renews the game's registry.
+• An update clears out server files that the new version no longer has.
+
 ## v0.5.8 · 25 December 2026
 
 ### XI: Forever Offline on Android (test)
