@@ -4,13 +4,24 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 
 ## Next update
 
+### Besieged
+• Defend Al Zahbi alongside the five Serpent Generals, rescue prisoners and recover the Astral Candescence in Mamook, Halvung or Arrapago Reef. The Siege Officer by the Whitegate entrance lets you adjust the next battle. Thanks Ranyxia.
+• Besieged is off until you turn it on in the launcher: RULES > Content & quests. In a world of level 75 the armies stay at that era's strength, and a knock-out while you defend the city does not count for Hardcore.
+
 ### Squads and Gambits
 • Beastmaster squadmates bring their jug pets into an arena and out again, and a mate says ok to Call Beast only once its pet is out. An order given right as everyone arrives waits a moment instead of getting lost. Without a jug it uses its free supplies, when those are on. Thanks Josh.
-• Gambits: with Use in turn, one item used on an enemy (such as Terroanima) starts the wait for the whole party, or the alliance. Set the time between uses with Then wait. A use that didn't go off no longer takes the turn. (Use in turn needs Alliances, in RULES > Squad.) Thanks Josh.
+• Dragoons, Summoners and Puppetmasters bring their wyverns, spirits, avatars and automatons into an arena and out again too.
+• Soulsoother automatons cure someone they can reach, instead of holding out for someone too far away.
+
+### Battles
+• An avatar called by an enemy uses its big attack once, not a second time when it changes target.
 
 ### Launcher and app
 • PLAY after START WORLD uses the Graphics page as it is now, and VanaCore follows the launcher's window mode and size.
 • Craftzilla in XIFO shows what still has to be sent and what waits for your world to start, and never sends the same crafts twice.
+• Installing vana-client shows how far it is, and says when it is done or what went wrong.
+• Map packs: an old, doubled list no longer gets in the way of the maps you pick.
+• 3DS setup tries an area again when its file came out incomplete, and keeps your old card if it still fails.
 • Linux: an update is offered once both the launcher and the server are ready, not one before the other.
 
 ## v0.5.9 · 27 December 2026

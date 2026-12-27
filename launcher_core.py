@@ -1184,6 +1184,9 @@ RATE_FIELDS = [
     # (2026-12-14) the master switch of alliances, a test feature (server: squad.lua xi.squad.alliancesOn); off = the squad as
     # before them. An older server without the key ignores it
     ("main.SQUAD_ALLIANCES",            "main.lua", "SQUAD_ALLIANCES",             "Alliances (test): up to three parties (1 = on)", 0, 0, 1, "int"),
+    # (2026-12-27, Hurami: off by default) Ranyxia's Besieged (server: scripts/globals/siege.lua, xi.besieged.isOn); an older
+    # server without the key ignores it
+    ("main.BESIEGED",                   "main.lua", "BESIEGED",                    "Besieged: armies march on Al Zahbi (1 = on)", 0, 0, 1, "int"),
     ("main.MOUNTS",                     "main.lua", "MOUNTS",                      "Mounts: earned in classic content, ridden with /mount (1 = on)", 1, 0, 1, "int"),
     ("main.CHOCOBO_RAISING_PACE",       "main.lua", "CHOCOBO_RAISING_PACE",        "Chocobo raising pace (0 = the era: a real day, 1 = a Vana'diel week, 2 = a Vana'diel day)", 0, 0, 2, "int"),
     ("main.ZONE_AUTO_DISMOUNT",         "main.lua", "ZONE_AUTO_DISMOUNT",          "Get off a rented chocobo at town zone lines (1 = on)", 0, 0, 1, "int"),
@@ -1841,7 +1844,7 @@ def apply_preset(rates, name):
                          ("xitrove", False),      # (a preset never switches XITrove on or off: it keeps what this PC has)
                          ("xitrove_squad_bags", False),
                          ("port_window", False),  # (nor does it touch Port: also what this PC has)
-                         ("short_quest_waits", True), ("gear_scaling_sync", False), ("defense_skillups_always", False), ("dyna_currency_ah", False), ("weddings", True), ("pankration", True), ("wotg_nms", False), ("events", "date"), ("event_harvest", True), ("event_starlight", True), ("event_egg_hunt", True), ("event_horro", True), ("event_doll", True), ("event_new_year", True)):
+                         ("short_quest_waits", True), ("gear_scaling_sync", False), ("defense_skillups_always", False), ("dyna_currency_ah", False), ("weddings", True), ("pankration", True), ("main.BESIEGED", 0), ("wotg_nms", False), ("events", "date"), ("event_harvest", True), ("event_starlight", True), ("event_egg_hunt", True), ("event_horro", True), ("event_doll", True), ("event_new_year", True)):
         out[key] = rates.get(key, default)
     out["crowds_per_zone"] = rates.get("crowds_per_zone", 15)
     if out["buff_range"] not in BUFF_RANGES:

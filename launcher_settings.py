@@ -192,6 +192,12 @@ S("main.BLUE_POWER", "rules", "Damage", RATE, "You deal: blue magic",
   tip="Damage of blue magic. 1x = the era.")
 S("main.ENABLE_COP", "rules", "Expansions", FLAG, "Chains of Promathia")
 S("main.ENABLE_TOAU", "rules", "Expansions", FLAG, "Treasures of Aht Urhgan")
+S("main.BESIEGED", "rules", "Expansions", FLAG, "Besieged",
+  tip="By Ranyxia, for one player or a small group. The Mamool Ja, Troll and Undead armies march on Al Zahbi. Defend it "
+      "beside the five Serpent Generals, free prisoners from the strongholds and win back the Astral Candescence. Below a "
+      "level cap of 99 the armies stay at the strength of the 75 era. A knock-out while defending the city does not count "
+      "for Hardcore. Needs Treasures of Aht Urhgan and a mercenary's badge. Off (the default) = no armies; turning it off "
+      "also brings the prisoners and the Candescence home. Applied at server start.")
 S("pankration", "rules", "Expansions", SWITCH, "Pankration",
   tip="The Pit in The Colosseum (Aht Urhgan Whitegate, Sept 2007): its door opens and Zandjarl trades Imperial coins "
       "for jettons at the era's rates. More of Pankration comes in later updates. On by default; off closes the door "
