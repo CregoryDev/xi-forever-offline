@@ -25,6 +25,10 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • The squad profile shows which spells a mate really knows. Thanks Kupo Nut.
 • Bots tidy their bags in small steps, so a world with many bots stands still less. Thanks wildcabbagepatch.
 
+### Era+
+• Era+ characters can send their squads on Ventures, from the game and from XIFO.
+• In XIFO, Era+ characters can use the Market, and Craftzilla buys and sells on the auction house for them. Fishing and crafting there go at Era+'s 2x rate. Era characters stay as they were.
+
 ### Travel window
 • Port, a travel window with a map, is part of the game now: RULES > Comforts > Port travel window, with a button in the Squads row and /port. It is off by default. If you had the separate FFXIPort, your settings and favorites carry over. Thanks wildcabbagepatch.
 

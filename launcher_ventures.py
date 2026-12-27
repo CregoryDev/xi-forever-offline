@@ -260,16 +260,25 @@ def _weapon_skill(cur, squad_id, job):
 ERA_MODE = 6       # [HC]Mode of an Era character (launcher_hardcore.ERA)
 
 
+def _era_plus(cur, charid):
+    """(2026-12-27, Hurami: Era+ characters may use Ventures and the app) an Era character made as Era+ ([HC]Plus = 1)?"""
+    try:
+        row = A._one(cur, "SELECT value FROM char_vars WHERE charid = ? AND varname = ?", (charid, "[HC]Plus"))
+        return bool(row) and int(row[0] or 0) == 1
+    except Exception:
+        return False
+
+
 def is_era(conn, char):
-    """Is the character with this name an Era character? False when the database can't say."""
+    """Is the character with this name an Era character (Era+ is not meant)? False when the database can't say."""
     try:
         cur = conn.cursor()
         try:
-            row = A._one(cur, "SELECT v.value FROM chars c JOIN char_vars v ON v.charid = c.charid AND v.varname = ? "
+            row = A._one(cur, "SELECT v.value, c.charid FROM chars c JOIN char_vars v ON v.charid = c.charid AND v.varname = ? "
                               "WHERE c.charname = ?", ("[HC]Mode", char))
+            return bool(row) and int(row[0] or 0) == ERA_MODE and not _era_plus(cur, row[1])
         finally:
             cur.close()
-        return bool(row) and int(row[0] or 0) == ERA_MODE
     except Exception:
         return False
 
@@ -305,8 +314,9 @@ def build_roster(conn):
                 mode = None
             random_squad = bool(mode) and int(mode[0] or 0) == 4
             # (2026-12-14, Era mode step P1, the user: "Stick to Era") an Era character earns everything itself: its
-            # squad is not sent on ventures (no exp, gil or items without a fight), so it is left off the roster
-            if bool(mode) and int(mode[0] or 0) == ERA_MODE:
+            # squad is not sent on ventures (no exp, gil or items without a fight), so it is left off the roster.
+            # (2026-12-27, Hurami) Era+ characters' squads are
+            if bool(mode) and int(mode[0] or 0) == ERA_MODE and not _era_plus(cur, charid):
                 continue
             # (2026-12-03, Hasuko: "They don't know.") a permadeath character that has fallen (Silver, or Randomized made
             # with permadeath) rests on the memorial: its squad can't be sent on ventures from the app any more
