@@ -38,6 +38,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 ### Chocobo Raising
 • Raise your chocobo with Biscuit in XIFO: Play > Chocobo Raising. Feed it, plan its days, walk it, breed it and buy its food. It is the same bird as in the game.
 • In the game too: turn on the chocobo add-on in OPTIONS > Addons and type /chocobo.
+• The New 3DS companion shows your chocobo too: pair it, open Me and press B. It is there to look at only; care for your bird in XIFO or in the game.
 
 ### Launcher and app
 • PLAY after START WORLD uses the Graphics page as it is now, and VanaCore follows the launcher's window mode and size.
