@@ -1591,7 +1591,7 @@ RULES = [
                                "main.LAND_KINGS_TIMED"]),
         ("Which notorious monsters", ["wotg_nms"]),   # (2026-12-20, the owner: NM rules go together, not under Expansions)
         ("Strength", ["map.NM_HP_MULTIPLIER", "map.NM_MP_MULTIPLIER"], _BATTLE_NOTE),
-        ("Regular monsters", ["main.MOB_RESPAWN_RATE"])]),
+        ("Regular monsters", ["main.MOB_RESPAWN_RATE", "main.BOUNTY_HUNTERS"])]),
     ("Loot & treasure", "Drops, gil, seals, caskets, chests and coffers.", [
         ("Drops", ["map.DROP_RATE_MULTIPLIER", "map.CRYSTAL_DROP_RATE", "main.SEAL_DROP_MINUTES", "main.TRADEABLE_DROPS",
                    "main.HELM_REMEDY"]),
