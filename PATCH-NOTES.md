@@ -8,6 +8,10 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Defend Al Zahbi alongside the five Serpent Generals, rescue prisoners and recover the Astral Candescence in Mamook, Halvung or Arrapago Reef. The Siege Officer by the Whitegate entrance lets you adjust the next battle. Thanks Ranyxia.
 • Besieged is off until you turn it on in the launcher: RULES > Content & quests. In a world of level 75 the armies stay at that era's strength, and a knock-out while you defend the city does not count for Hardcore.
 
+### Four optional jobs
+• Two new switches in RULES > Optional jobs, both off by default: Scholar and Dancer, and Geomancer and Rune Fencer. They are fitted to the level 75 cap, and squadmates and bots can play them too. Thanks wildcabbagepatch.
+• With a switch on, Guslam in Upper Jeuno opens the jobs from level 30, and !af shows where you are with their armor. The (i) next to the switch says how to get everything. Not for Era and Era+ characters.
+
 ### Squads and Gambits
 • Beastmaster squadmates bring their jug pets into an arena and out again, and a mate says ok to Call Beast only once its pet is out. An order given right as everyone arrives waits a moment instead of getting lost. Without a jug it uses its free supplies, when those are on. Thanks Josh.
 • Dragoons, Summoners and Puppetmasters bring their wyverns, spirits, avatars and automatons into an arena and out again too.
@@ -64,6 +68,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • After you stop hosting, PLAY checks that your whole world is back on this PC and finishes the change if it was cut short.
 • Visiting another world never writes over your own Ashita profile.
 • Start GM game says on its own page what it is doing or what went wrong, and Linux names a display mode that would not start.
+• RULES has a switch for the Goblin Bounty Hunters. Thanks Meli.
+• The launcher looks for the running game in a lighter way, without starting a Windows tool every two seconds. Thanks Meli.
 • World Monitor knows the newest monsters.
 • XIFO: the tool gear page no longer mixes up two characters' gear.
 • Linux: an update is offered once both the launcher and the server are ready, not one before the other.
