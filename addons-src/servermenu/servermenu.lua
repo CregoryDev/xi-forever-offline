@@ -9621,7 +9621,15 @@ function X.panelLine(payload)
     for _, line in ipairs(lines) do onLine(line); end
     if X.feed.lost then
         X.feed.lost = false;
-        if S.panelAskedAt ~= nil then ask(0.4); end
+        X.panelReset();
+        S.incomingCamp, S.incomingChannel, S.incomingEngage = nil, nil, nil;
+        S.incomingAdv, S.incomingAuto, S.incomingFightOn = nil, nil, nil;
+        S.incomingIdle, S.incomingOpts, S.incomingReady = nil, nil, nil;
+        -- Retry our own request once promptly. Repeated losses wait for normal polling.
+        if S.panelAskedAt ~= nil and now() >= (S.panelRetryAfter or 0) then
+            S.panelRetryAfter = now() + 10;
+            ask(0.4);
+        end
     end
 end
 
@@ -9685,7 +9693,8 @@ ashita.events.register('d3d_present', 'servermenu_present', function ()
     pcall(X.portTick, t);       -- (1.93) the mark that tells Port this row draws its button
     pcall(X.restTick, t);       -- (1.43) resting squad mates sit down in the client
     -- (1.51) only when the last answer is in (X.answerIn)
-    if S.open[1] and #S.queue == 0 and t - S.lastAsk > X.panelEvery() and S.tab == 'Squad' and X.answerIn(S.panelAskedAt, t) then ask(); end   -- keeps the squad current while it is shown
+    if S.open[1] and #S.queue == 0 and t - S.lastAsk > X.panelEvery() and S.tab == 'Squad' and X.answerIn(S.panelAskedAt, t)
+        and X.inWorld() then ask(); end   -- let the arrival refresh cover polls due during a zone change
     if S.sheetOpen[1] and #S.queue == 0 and t - S.lastSheetAsk > 5 and X.answerIn(S.sheetAskedAt, t) and X.sheetPolls() then askSheet(); end          -- hit points and TP move
     if t - S.duoRead >= 1 then readDuo(); end
     flushDuo(t);
