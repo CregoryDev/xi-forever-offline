@@ -485,10 +485,35 @@ def game_gave_up(loader_log):
             and not any(mark in row for row in said for mark in LOADER_TROUBLE))
 
 
-def ashita_start_error(ashita_dir, launched_at):
-    """Only diagnose the newest session written since we started Ashita. Never echo log contents."""
+def ashita_attach_error(cli_log, launched_at):
+    """(2026-12-27, Dexee) What Ashita's own starter (Ashita-cli) wrote to logs/ashita.log in this start: it could not
+    get into the game. That can happen before Ashita opens a session log of its own."""
+    if not cli_log or launched_at is None:
+        return ""
+    try:
+        if os.path.getmtime(cli_log) < launched_at:
+            return ""
+        with open(cli_log, "rb") as handle:
+            said = handle.read(65536).decode("utf-8", "replace")
+    except OSError:
+        return ""
+    if re.search(r"^[ \t]*\[E\][ \t]*(?:Failed to install Ashita into the remote process|Injection failed)\b", said, re.M | re.I):
+        return ("Ashita could not attach itself to the game. Try a default graphics profile "
+                "with optional graphics add-ons and overlays off, and check that your antivirus did not block Ashita. "
+                "If it still happens, use SYSTEM > Logs > Bundle logs after the next attempt.")
+    return ""
+
+
+def ashita_start_error(ashita_dir, launched_at, cli_log=None):
+    """Only diagnose the newest session written since we started Ashita. Never echo log contents. cli_log: what
+    Ashita-cli wrote (ashita_attach_error), asked when the session log names no cause."""
     if not ashita_dir or launched_at is None:
         return ""
+    return ashita_session_error(ashita_dir, launched_at) or ashita_attach_error(cli_log, launched_at)
+
+
+def ashita_session_error(ashita_dir, launched_at):
+    """ashita_start_error for Ashita's session log (Ashita/logs/<date> <time>.txt)."""
     try:
         newest = None
         with os.scandir(os.path.join(ashita_dir, "logs")) as entries:

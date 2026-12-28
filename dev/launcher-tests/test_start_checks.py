@@ -206,6 +206,31 @@ class StartTests(unittest.TestCase):
         os.utime(next_log, (stamp + 3, stamp + 3))
         self.assertFalse(core.ashita_start_error(self.dir, stamp))
 
+    def test_ashita_could_not_attach(self):
+        # (Dexee) Ashita-cli's own words in logs/ashita.log, with no session log from Ashita itself
+        cli = os.path.join(self.dir, "ashita.log")
+        head = "Ashita Command Line Injector [Version: 4.3.2.1]\r\n\r\n"
+        for said in ("[E] Failed to install Ashita into the remote process!", "[E] Injection failed!"):
+            with open(cli, "w", newline="") as handle:
+                handle.write(head + said + "\r\n")
+            stamp = os.path.getmtime(cli)
+            self.assertIn("could not attach", core.ashita_start_error(self.dir, stamp, cli))
+            self.assertFalse(core.ashita_start_error(self.dir, stamp + 1, cli))      # an earlier start's
+            self.assertFalse(core.ashita_start_error(self.dir, stamp))               # not asked
+            # Ashita's session log knows the cause: that one is said
+            folder = os.path.join(self.dir, "logs")
+            os.makedirs(folder, exist_ok=True)
+            name = os.path.join(folder, "12_27_2026 00.10.55.txt")
+            with open(name, "w") as handle:
+                handle.write("00:10:55.349 | CRITICAL | InstallAshita | Failed to install the hooks required for: DirectX\n")
+            os.utime(name, (stamp + 1, stamp + 1))
+            self.assertIn("DirectX startup", core.ashita_start_error(self.dir, stamp, cli))
+            os.remove(name)
+        with open(cli, "w") as handle:
+            handle.write(head + "[*] Ashita injected and installed! Enjoy!\n[x] a player says [E] Injection failed!\n")
+        self.assertFalse(core.ashita_start_error(self.dir, os.path.getmtime(cli), cli))
+        self.assertFalse(core.ashita_start_error(self.dir, 0, os.path.join(self.dir, "missing.log")))
+
     def test_why_the_game_closed(self):
         # no log at all: the loader never ran (Leyna's crash inside the runtime)
         lines = core.why_game_closed(2.4, "")

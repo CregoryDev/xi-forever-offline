@@ -6544,7 +6544,7 @@ class App(tk.Tk):
             subprocess.Popen([cli, boot], cwd=self.ashita, stdout=alog,
                              stderr=subprocess.STDOUT, creationflags=core.NO_WINDOW)
             if not self.loader_started():
-                error = core.ashita_start_error(self.ashita, launched_at)
+                error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
                 if error:
                     raise RuntimeError(error)
                 raise RuntimeError("The game loader never started. If PlayOnline opened, close it without signing in. "
@@ -6879,7 +6879,7 @@ class App(tk.Tk):
             # A confirmed DirectX startup failure predates the loader's normal output.
             # Ignore old loader logs here, including their automatic settings changes.
             if launched_at is not None:
-                error = core.ashita_start_error(self.ashita, launched_at)
+                error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
                 if error:
                     self.say(error)
                     return
@@ -6939,7 +6939,7 @@ class App(tk.Tk):
             exited = self.game_proc.poll() is not None and (not IS_MAC or time.time() - start > 15)
             timed_out = time.time() - start > limit
             if exited or timed_out:
-                error = core.ashita_start_error(self.ashita, launched_at)
+                error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
                 if error:
                     raise RuntimeError(error)
             if exited:
