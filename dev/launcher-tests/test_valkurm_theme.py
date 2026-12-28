@@ -93,13 +93,24 @@ class Valkurm(unittest.TestCase):
         self.assertFalse(self.theme.config()["theme_music"])
 
     def test_the_standard_look_and_its_song(self):
-        # (2026-12-27, Hurami: "make this the new default theme") worn when nothing is picked; a pick of another theme stays
+        # (2026-12-27, Hurami: "make this the new default theme") worn when nothing is picked
         self.assertEqual([t["key"] for t in self.theme.looks() if t.get("standard") is True], ["valkurm"])
         self.assertEqual(self.theme.standard_look()["key"], "valkurm")
         song = self.theme.standard_look()["sound"]
         self.assertTrue((PRESS / song).is_file() and (PRESS / song).with_suffix(".wav").is_file())
         self.assertIn(song, json.loads((PRESS / "music.json").read_text(encoding="utf-8"))["songs"])
         self.config.write_text(json.dumps({"theme": "8bit", "theme_event": EVENT}), encoding="utf-8")
+        self.assertEqual(self.day("2027-01-01"), "valkurm")
+
+    def test_everyone_gets_it_once_and_a_later_pick_stays(self):
+        # (2026-12-27, Hurami: yes, switch everyone over once, also those who picked another theme)
+        self.assertEqual(self.theme.standard_look()["takeover"], "valkurm-2026-12")
+        for before in ({"theme": "8bit", "theme_event": EVENT}, {"theme": "default"}, {"limited_look": False}):
+            self.config.write_text(json.dumps({"other": 123, "theme_music": False, "theme_takeover": "vows", **before}), encoding="utf-8")
+            self.assertEqual(self.day("2026-12-28"), "valkurm")
+            self.assertEqual(self.theme.config()["theme_takeover"], "valkurm-2026-12")
+        self.pick("8bit")
+        self.assertEqual(self.day("2026-12-29"), "8bit")
         self.assertEqual(self.day("2027-01-01"), "8bit")
 
     def test_discovery_and_live_palette(self):
@@ -108,7 +119,7 @@ class Valkurm(unittest.TestCase):
         self.assertEqual(len(choices), 1)
         look = choices[0]
         self.assertEqual((look["name"], look["file"], look["until"]), ("Valkurm Dunes", "valkurm.json", ""))
-        self.assertFalse(any(look.get(k) for k in ("takeover", "needs_addon")))
+        self.assertFalse(any(look.get(k) for k in ("needs_addon",)))
         self.assertEqual(set(look["colours"]), set(self.theme.PALETTE))
         self.assertEqual(look["art"]["folder"], "valkurm-ui")
         plume_bg = self.widgets.BG

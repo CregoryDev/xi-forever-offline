@@ -72,7 +72,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 
 ### Valkurm Dunes, the new default look
 • The launcher opens in Valkurm Dunes: real screenshots of the beach, the parties, the boat and the goblin train, with its own buttons and a goblin running along while your world loads. Its song is an instrumental of "{Raise} {please}", made for it by J-NULL and NØX.
-• Picked another theme? You keep it. Valkurm Dunes, Plume de Chocobo and, until 31 December, Starlight are all in OPTIONS > Theme.
+• Everyone gets it once with this update, also if you picked another theme. Want yours back? Pick it again in OPTIONS > Theme and it stays. Plume de Chocobo and, until 31 December, Starlight are there too.
 
 ### Launcher and app
 • PLAY after START WORLD uses the Graphics page as it is now, and VanaCore follows the launcher's window mode and size.
