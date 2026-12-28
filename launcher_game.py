@@ -1205,7 +1205,11 @@ def pol_trouble(cfg, reg=None):
         dll = dll.strip().strip('"') if isinstance(dll, str) else dll
         if not dll or not isinstance(dll, str):
             return f"{POLCORE_DLL[lang]}, a part of PlayOnline, is not registered ({where})"
-        if not (ntpath.splitdrive(dll)[0] or os.path.isabs(dll)):
+        # On Windows, a rooted path without a drive or a drive without a root is still relative.
+        drive, tail = ntpath.splitdrive(dll)
+        windows_path = drive and tail.startswith(("\\", "/"))
+        native_path = os.name != "nt" and os.path.isabs(dll)
+        if not (windows_path or native_path):
             return f"the entry for {POLCORE_DLL[lang]}, a part of PlayOnline, is not a full path: {dll} ({where})"
         if not os.path.isfile(dll.replace("\\", os.sep)):
             return f"{POLCORE_DLL[lang]}, a part of PlayOnline, is not where it should be: {dll} ({where})"

@@ -154,7 +154,12 @@ class GameTests(unittest.TestCase):
         self.assertEqual(lg.pol_trouble(cfg, reg(dll='"' + os.path.join(viewer, "polcore.dll") + '"')), "")
         for bad in (None, "", 5, ["x"], b"x", "x" * 260, os.path.join(viewer, "gone")):
             self.assertIn("value 1000", lg.pol_trouble(cfg, reg(viewer=bad)), bad)
-        self.assertIn("not a full path", lg.pol_trouble(cfg, reg(dll=r"\viewer\com\polcore.dll")))
+        for dll in (r"\viewer\com\polcore.dll", r"C:viewer\polcore.dll", "polcore.dll"):
+            with self.subTest(dll=dll), patch.object(lg.os.path, "isfile", return_value=True):
+                self.assertIn("not a full path", lg.pol_trouble(cfg, reg(dll=dll)))
+        for dll in (r"C:\viewer\polcore.dll", "C:/viewer/polcore.dll", r"\\server\share\viewer\polcore.dll"):
+            with self.subTest(dll=dll), patch.object(lg.os.path, "isfile", return_value=True):
+                self.assertEqual(lg.pol_trouble(cfg, reg(dll=dll)), "")
         self.assertIn("not registered", lg.pol_trouble(cfg, reg(dll=None)))
         self.assertIn("not where it should be", lg.pol_trouble(cfg, reg(dll=os.path.join(viewer, "gone.dll"))))
         # a copy has its own switch, and a whole PlayOnline of another language is left alone when the game's is not known

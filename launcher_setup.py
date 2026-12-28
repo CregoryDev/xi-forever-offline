@@ -698,6 +698,24 @@ def module_tables(server_dir):
     return tables
 
 
+PANKRATION_RINGS = frozenset(range(23876, 23891))      # Zandjarl's skill and experience rings
+
+
+def restore_pankration_rings(cfg, log=print, run=subprocess.run):
+    """(2026-12-27) A world with Pankration switched off leaves the module's SQL out of every update, so the rings a player
+    already owns lost their definitions; Repair leaves a switched off module out too. Their two files only REPLACE the
+    rings' own item rows, so they are read in again. Saved items are not touched. True when both were read in."""
+    folder = os.path.join(cfg.get("server_dir") or "", "modules", "pankration", "sql")
+    files = [os.path.join(folder, name) for name in ("pankration_rings.sql", "pankration_exp_rings.sql")]
+    if not all(os.path.isfile(path) for path in files):
+        return False
+    for path in files:
+        sql(cfg["mariadb_dir"], int(cfg.get("db_port", 3306)), cfg.get("db_user", DB_USER), cfg["db_pass"],
+            "SOURCE " + os.path.abspath(path).replace("\\", "/") + ";", database=cfg.get("db_name", DB_NAME), run=run)
+    log("Database: the Pankration rings' item data was missing and is back.")
+    return True
+
+
 def custom_inventory_problem(cfg, log=print, run=subprocess.run):
     """A missing definition makes an occupied slot look free. Only a confirmed conflict stops startup."""
     import launcher_trove
@@ -709,6 +727,7 @@ def custom_inventory_problem(cfg, log=print, run=subprocess.run):
         *range(8100, 8114),             # Crystal Boy and cartridges through Spire Recollection
         23030, 23031, 23032, 23033,     # standalone weapons, Ferrywake and ForeverPole
         23867, 23868, 23869, 23875,     # patch, jeans, gloves and whistle
+        *PANKRATION_RINGS,              # Pankration skill and experience rings
         25723, 25725,                   # polo and beta shirt
     }
 
@@ -719,8 +738,14 @@ def custom_inventory_problem(cfg, log=print, run=subprocess.run):
 
     try:
         # Check the indexed definitions first. Only scan inventory if some are unknown.
-        missing = known - query("SELECT itemid FROM item_basic WHERE itemid IN (%s)" %
-                                ",".join(map(str, sorted(known))))
+        defined = "SELECT itemid FROM item_basic WHERE itemid IN (%s)" % ",".join(map(str, sorted(known)))
+        missing = known - query(defined)
+        if missing & PANKRATION_RINGS:
+            try:
+                if restore_pankration_rings(cfg, log=log, run=run):
+                    missing = known - query(defined)
+            except (OSError, RuntimeError) as problem:
+                log(f"Database: the Pankration rings' item data could not be read in again ({problem}).")
         if not missing:
             return None
         owned = missing & query("SELECT DISTINCT i.itemId FROM char_inventory i "

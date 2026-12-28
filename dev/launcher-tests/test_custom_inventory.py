@@ -23,7 +23,7 @@ class CustomInventory(unittest.TestCase):
         self.db.execute("CREATE TABLE item_basic (itemid INTEGER PRIMARY KEY)")
         self.db.execute("CREATE TABLE char_inventory (itemId INTEGER, location INTEGER, slot INTEGER)")
         self.ids = tuple(it["id"] for it in items.ITEMS) + (
-            23030, 23031, 23032, 23033, 23867, 23868, 23869, 23875, 25723, 25725,
+            23030, 23031, 23032, 23033, 23867, 23868, 23869, 23875, *range(23876, 23891), 25723, 25725,
         )
         self.calls = []
 
@@ -78,6 +78,46 @@ class CustomInventory(unittest.TestCase):
                 self.db.execute("INSERT INTO item_basic VALUES (?)", (item,))
                 self.assertIsNone(self.check_inventory())
                 self.assertEqual(self.db.execute("SELECT * FROM char_inventory").fetchall(), [(item, 2, 26)])
+
+    def test_pankration_switched_off_gets_its_ring_definitions_back(self):
+        # updates leave a switched off module's SQL out: an owned ring blocked PLAY, and Repair could not bring it back
+        rings = list(range(23876, 23891))
+        self.db.executemany("INSERT INTO item_basic VALUES (?)", [(n,) for n in self.ids if n not in rings])
+        self.db.execute("INSERT INTO char_inventory VALUES (23880, 0, 3)")
+        with tempfile.TemporaryDirectory() as server:
+            folder = Path(server) / "modules/pankration/sql"
+            folder.mkdir(parents=True)
+            sourced = []
+
+            def run(cmd, **kw):
+                query = cmd[cmd.index("-e") + 1]
+                if not query.startswith("SOURCE "):
+                    return self.run_sql(cmd, **kw)
+                self.assertIn("test_world", cmd)
+                sourced.append(query)
+                if fails:
+                    return SimpleNamespace(returncode=1, stderr="locked")
+                first, last = (23887, 23891) if "exp_rings" in query else (23876, 23887)
+                self.db.executemany("REPLACE INTO item_basic VALUES (?)", [(n,) for n in range(first, last)])
+                return SimpleNamespace(returncode=0, stdout="")
+
+            cfg = dict(mariadb_dir="unused", db_pass="", db_name="test_world", server_dir=server)
+            check = lambda: setup.custom_inventory_problem(cfg, run=run, log=lambda *_: None)
+            with patch.dict(sys.modules, launcher_trove=SimpleNamespace(restore_pending=lambda: None)):
+                fails = False
+                self.assertIn("23880", check())                 # an older server without the module's files
+                self.assertEqual(sourced, [])
+                for name in ("pankration_rings.sql", "pankration_exp_rings.sql"):
+                    (folder / name).write_text("--")
+                fails = True
+                self.assertIn("23880", check())                 # still stops when the data cannot be put back
+                fails = False
+                sourced.clear()
+                self.assertIsNone(check())
+                self.assertEqual(len(sourced), 2)
+                self.assertIsNone(check())                      # and is not read in again
+                self.assertEqual(len(sourced), 2)
+        self.assertEqual(self.db.execute("SELECT * FROM char_inventory").fetchall(), [(23880, 0, 3)])
 
     def test_restore_pending_and_unavailable_database(self):
         self.assertIsNone(self.check_inventory(pending={}))

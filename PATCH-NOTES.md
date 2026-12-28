@@ -23,6 +23,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • A Summoner mate you told to release stays without an avatar when your next order can't be done.
 • Squad jobs you change in XIFO stay changed: a Venture started right after uses the new jobs, and an alliance plan no longer puts the old ones back when you log in. A job lost before this update has to be picked once more.
 • Bots check their gear and scrolls a few at a time, so many of them together hold the world up less. Thanks Dexee.
+• With Alliances on, a White Mage bot hunting on its own hits its monster again instead of only standing there.
 
 ### Battles
 • An avatar called by an enemy uses its big attack once, not a second time when it changes target.
@@ -50,6 +51,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • 3DS setup tries an area again when its file came out incomplete, and keeps your old card if it still fails. When the first area can't start, it says why.
 • Tools: the XI Forever Character Editor installs its newest version, 2.0.12.
 • PLAY checks every custom item for missing data, not only some, and points you to Repair when one is broken.
+• A world with Pankration switched off keeps Zandjarl's rings you already own: PLAY puts their item data back when an update left it out.
 • XIFO Hub on Android: a fix for Windowed going back to another mode at the next start.
 • XITrove: Stop stays in view during a long sale, and the count shows how many pieces are listed.
 • The Graphics page keeps a change you made when you close the launcher without pressing PLAY.
