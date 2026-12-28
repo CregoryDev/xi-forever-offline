@@ -214,6 +214,17 @@ def main_activity(s):
     s = replace(s, '    void updateButtons() {\n        boolean running = "running".equals(state) || "partial".equals(state);\n',
                 '    void updateButtons() {\n        boolean running = "running".equals(state) || "partial".equals(state);\n'
                 '        if (playHere != null) {\n            playHere.update();\n        }\n')
+    # The database may change even when the tools never report success.
+    s = replace(s, '        importing = true;\n',
+                '        if (!playHere.beforeImport()) return;\n'
+                '        importing = true;\n'
+                '        playHere.update();\n')
+    s = replace(s, '                importing = false;\n',
+                '                importing = false;\n'
+                '                playHere.update();\n')
+    imported_accounts = '                        String acc = between(l, "accounts=", " ");\n'
+    s = replace(s, imported_accounts, imported_accounts
+                + '                        playHere.imported(!"0".equals(acc));\n')
     s = replace(s, '        u.addView(autoUpdateSwitch);\n',
                 '        u.addView(autoUpdateSwitch);\n        playHere.addChannel(u);\n')
     s = replace(s, '                autoUpdateSwitch.setChecked(o.optBoolean("auto"));\n',
