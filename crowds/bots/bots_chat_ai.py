@@ -43,7 +43,7 @@ ERA_DENY = re.compile(r"\b(trusts?|abyssea|adoulin|wings of the goddess|wotg|see
 def _optional_jobs_on(server):
     """(2026-12-28) The two optional-job switches (Dancer and Scholar, Geomancer and Rune Fencer) as THIS WORLD has them
     now: the server's settings/main.lua, which the launcher writes for every session. Not the player's saved rules: an
-    Era or Era+ session has the jobs off whatever that switch says. Without a server folder or a value: off."""
+    Era session has the jobs off whatever that switch says. Without a server folder or a value: off."""
     for name in ("settings/main.lua", "settings/default/main.lua"):
         try:
             with open(os.path.join(server or "", name), encoding="utf-8", errors="replace") as f:

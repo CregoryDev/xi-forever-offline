@@ -10,7 +10,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 
 ### Four optional jobs
 • Two new switches in RULES > Optional jobs, both off by default: Scholar and Dancer, and Geomancer and Rune Fencer. They are fitted to the level 75 cap, and squadmates and bots can play them too. Thanks wildcabbagepatch.
-• With a switch on, Guslam in Upper Jeuno opens the jobs from level 30, and !af shows where you are with their armor. The (i) next to the switch says how to get everything. Not for Era and Era+ characters.
+• With a switch on, Guslam in Upper Jeuno opens the jobs from level 30, and !af shows where you are with their armor. The (i) next to the switch says how to get everything. Era+ characters can play them too; Era keeps its 18 jobs.
 
 ### Squads and Gambits
 • Beastmaster squadmates bring their jug pets into an arena and out again, and a mate says ok to Call Beast only once its pet is out. An order given right as everyone arrives waits a moment instead of getting lost. Without a jug it uses its free supplies, when those are on. Thanks Josh.

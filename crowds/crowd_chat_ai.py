@@ -58,7 +58,7 @@ NAME_LIKE = re.compile(r"\b(Hurami|Kurami)\b")
 def optional_jobs_on(server):
     """(2026-12-28) The two optional-job switches (Scholar and Dancer, Geomancer and Rune Fencer) as THIS WORLD has them
     now: the server's settings/main.lua, which the launcher writes for every session. Not the player's saved rules: an
-    Era or Era+ session has the jobs off whatever that switch says, and there nobody may talk about them. Without a
+    Era session has the jobs off whatever that switch says, and there nobody may talk about them. Without a
     server folder, or a value in it: off."""
     for name in ("settings/main.lua", "settings/default/main.lua"):
         try:

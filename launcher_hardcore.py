@@ -150,7 +150,8 @@ ERA_PLUS_RULES = [ERA_PLUS_LABEL + ": Era rules at 2x experience, page experienc
                   ERA_PARTIES, ERA_TRADES,
                   "Level cap 75, the 75 era's world",
                   "Auction house open. No bazaars or delivery box",
-                  "Ventures, and the XIFO app's Market and Craftzilla, as for a regular character", "Its own shield"]
+                  "Ventures, and the XIFO app's Market and Craftzilla, as for a regular character",
+                  "Scholar, Dancer, Geomancer and Rune Fencer, when you switch them on (RULES > Optional jobs)", "Its own shield"]
 
 # (2026-12-11, Hurami) settings added to the launcher after the mode profiles were built, so no profile names them and
 # a PLAY HARDCORE session kept the player's own value. Decided per mode; a key not listed for a mode stays the player's
@@ -177,11 +178,14 @@ SESSION_EXTRAS = {
     "perma": {"main.AF_UPGRADE_MIDNIGHT": 1, "main.PORTER_MOOGLES": 1},
     # Era keeps the Jeuno outpost warper off. Bots lot on drops like players, independent of direct trades.
     # (2026-12-27, Hurami: "include randomized and hardcore modes (if switched on in the launcher) but keep it off for
-    # era and era +") the optional jobs: off for Era and Era+ (one mode here, the era's 18 jobs); in Iron, Steel, Silver
-    # and Randomized the key is not listed, so the player's own switch holds
+    # era and era +") the optional jobs: off for Era (the era's 18 jobs); in Iron, Steel, Silver and Randomized the key is
+    # not listed, so the player's own switch holds. Later the same day, Hurami: "lets make sure era + characters can play
+    # the new sch dnc run and geo additions, as well", so Era+ follows the player's switch too (ERA_PLUS_OWN)
     ERA: {"main.AF_UPGRADE_MIDNIGHT": 0, "dyna_currency_ah": False, "main.JEUNO_OP_WARP": 0,
           "bots_pass_loot": False, "main.ENABLE_SCH_DNC": 0, "main.ENABLE_GEO_RUN": 0},
 }
+# the keys of SESSION_EXTRAS[ERA] that are the player's own choice in an Era+ session
+ERA_PLUS_OWN = ("main.ENABLE_SCH_DNC", "main.ENABLE_GEO_RUN")
 
 RULES = {
     1: ["Rates locked to the Iron profile (1x experience), in every world", "No auction house, bazaars or deliveries from other characters", HARDCORE_TRADES,
@@ -329,7 +333,8 @@ def session_rates(kit, rates, mode, perma=False):
     for key, value in SESSION_EXTRAS["all"].items():
         out[key] = value
     for key, value in SESSION_EXTRAS.get("perma" if (mode == 4 and perma) else mode, {}).items():
-        out[key] = value
+        if not (mode == ERA and perma and key in ERA_PLUS_OWN):
+            out[key] = value
     if mode in HARDCORE:
         out["ah_sim"] = False                 # nobody here may use the auction house anyway (Randomized may: it keeps it;
         #                                       2026-12-18, the user: Era and Era+ may too, so theirs is your own switch)

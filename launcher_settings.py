@@ -206,7 +206,7 @@ S("main.BESIEGED", "rules", "Expansions", FLAG, "Besieged",
 # (2026-12-26, the owner) two pairs of jobs from after the era, each its own switch; off = they do not exist
 S("main.ENABLE_SCH_DNC", "rules", "Optional jobs", FLAG, "Scholar and Dancer",
   tip="Opens Scholar and Dancer (Wings of the Goddess, November 2007) for you and your squad mates, fitted to the level "
-      "75 cap: only what they had up to level 75. Off = the era's 18 jobs. Not for Era or Era+ characters. "
+      "75 cap: only what they had up to level 75. Off = the era's 18 jobs. Era characters never have them. "
       "Applied at server start.",
   # (2026-12-26, the owner: an (i) with a longer text) where their armour comes from: no wiki knows it. The same as the
   # server's tables (modules/custom/lua/optional_jobs_artifact.lua, late/optional_jobs_relic.lua, late/optional_jobs_limbus.lua)
@@ -222,8 +222,8 @@ S("main.ENABLE_SCH_DNC", "rules", "Optional jobs", FLAG, "Scholar and Dancer",
        "Apollyon and Temenos.")
 S("main.ENABLE_GEO_RUN", "rules", "Optional jobs", FLAG, "Geomancer and Rune Fencer",
   tip="Opens Geomancer and Rune Fencer (Seekers of Adoulin, 2013) for you and your squad mates, fitted to the level 75 "
-      "cap, with their own artifact and relic armour for these levels. Far out of era. Off = the era's 18 jobs. Not for "
-      "Era or Era+ characters. Applied at server start.",
+      "cap, with their own artifact and relic armour for these levels. Far out of era. Off = the era's 18 jobs. Era "
+      "characters never have them. Applied at server start.",
   info="HOW TO GET THEM (in the game, !af shows where you are)\n"
        "The jobs: from level 30 trade Guslam in Upper Jeuno a Petrified Log (Geomancer; he adds a Matre Bell) or a Mythril "
        "Ingot (Rune Fencer). Indi and Geo spells and Foil are learned at their level. At level 40 Guslam gives the "
