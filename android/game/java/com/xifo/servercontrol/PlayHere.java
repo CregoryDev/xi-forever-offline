@@ -15,6 +15,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 import com.xiforever.game.LocalWorld;
+import com.xiforever.game.GameSession;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -100,10 +101,12 @@ final class PlayHere {
     void update() {
         boolean running = "running".equals(a.state);
         String name = prefs().getString(ACCOUNT, "");
-        play.setEnabled(running && !busy && !a.serverBusy && !a.updating);
+        play.setEnabled(running && !a.mapStarting && !busy && !a.serverBusy && !a.updating);
         play.setAlpha(play.isEnabled() ? 1f : 0.4f);
         if (busy) {
             note.setText("One moment\u2026");
+        } else if (a.mapStarting) {
+            note.setText("The map server is loading the world's areas. Play will be available when it is ready.");
         } else if (!running) {
             note.setText("Start the world, then play it on this phone. Without Wi-Fi, choose Only this phone "
                     + "under Players first.");
@@ -122,6 +125,13 @@ final class PlayHere {
 
     private void start() {
         if (busy) {
+            return;
+        }
+        if (GameSession.blockNewGame(a))
+            return;
+        if (a.mapStarting) {
+            a.toast("The map server is still loading the world's areas.");
+            a.refreshStatus();
             return;
         }
         if (!"running".equals(a.state)) {
@@ -246,6 +256,8 @@ final class PlayHere {
      * phone's tools.
      */
     private void signIn(final String login) {
+        if (GameSession.blockNewGame(a))
+            return;
         final String password = newPassword();
         final boolean ready = login.equalsIgnoreCase(prefs().getString(READY, ""));
         busy = true;
@@ -268,6 +280,11 @@ final class PlayHere {
     }
 
     private void make(final String login, final String password) {
+        if (GameSession.blockNewGame(a)) {
+            busy = false;
+            update();
+            return;
+        }
         a.ctl(new MainActivity.Done() {
             public void run(MainActivity.Result r) {
                 made(login, password, MainActivity.problem(r));
