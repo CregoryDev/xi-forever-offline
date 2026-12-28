@@ -59,7 +59,8 @@ press **Craft**: one craft every 30 seconds, as by hand. You can walk, change ar
 ends it after the craft under way. Skill-ups, breaks and lost materials follow the world's own rules.
 Materials are taken from Craft first, then the Trove, then your inventory. Equipment a recipe uses up is named, and only
 plain pieces are used: nothing worn, signed, augmented or in your bazaar. The result goes to Craft (a material) or the Trove,
-or to your inventory when you untick it. Guild support, the support of rings and gear and key items count as in the game.
+or to your inventory when you untick it. Guild support, rings, crafting gear and key items count as in the game, and (0.9.0, with a server that has it) so does food:
+success, high quality, skill-ups and the materials a break loses, also what advanced guild support saves. The odds shown follow.
 
 (0.7.0) The part below the lists grows with what it asks (Store all, Merge stacks), so its buttons are in view.
 
@@ -94,7 +95,7 @@ and category instead, so it is no longer blank or under "Other". Servers from be
 - **Room grows with your nation rank** (servers from 2026-12-16 on): the trove holds 1200 stacks at rank 1 and 200 more
   per rank, 3000 at rank 10; a squad mate's bag holds 150 at first and 500 at rank 10. The highest rank your account
   ever reached counts, in any nation: changing nation or starting a character over never takes room away. Stacks above
-  the size are never lost; only new ones wait.- In combat you can look, but not move items.
+  the size are never lost; only new ones wait.- In combat you can look and **use** items (0.9.0), but not move, sell or discard them.
 - While you visit a friend's world, your trove stays at home.
 
 ## What it does and does not do
@@ -186,6 +187,16 @@ the mate must be away.
 (0.8.5) **From one squad mate straight to another.** Move takes a stack from a mate's bag to another mate's bag in one
 step, also while they are called (it needs a server with this change; an older one says to go by the Trove). A piece the
 first one wears comes off. The details name the bag a stack lies in, and a refusal names the squad mate's bag.
+
+(0.9.0) **Use.** Select a medicine, food or another item you use on yourself in the Trove tab and press **Use**: the server takes
+one out and starts the game's own item use, with its cast time and its checks. It needs a free inventory slot; if you are
+interrupted the item stays in your inventory. What the game would refuse (a Hi-Potion at full HP) stays in the Trove. It works in
+combat too. A **Rare** item can be used once per kind and fight, whether the first came from the Trove or from your bags: the
+fight is over when nothing has been after you for ten seconds. Not in a Mog House.
+
+(0.9.0) **Discard.** **Discard 1** and **Discard all** throw away the selected item, **Discard picked** everything you picked
+(Ctrl+click, Shift+click), from the Trove tab or Craft. You are always asked first, with a list of what goes. It is gone for
+good. Not in combat, and not from a squad mate's bag.
 
 (0.8.6) **What an item is, on hover.** Point at an item in any of the lists (your inventory, the Trove, crafting materials, a
 squad mate's bag), in the details, in the sale table or in Recipes (the result, each material, and what high quality gives) to

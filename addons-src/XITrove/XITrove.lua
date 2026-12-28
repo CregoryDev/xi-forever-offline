@@ -21,7 +21,7 @@ still being checked). The theme a character picked is shared with the other XI: 
 
 addon.name    = 'XITrove'
 addon.author  = 'XI: Forever Offline'
-addon.version = '0.8.6'
+addon.version = '0.9.0'
 addon.desc    = 'XITrove: account-wide item storage.'
 addon.link    = ''
 
@@ -783,6 +783,11 @@ local function start()
         item_flags = function(id)
             local res = item_resource(id)
             return res and tonumber(res.Flags) or nil
+        end,
+        -- (0.9.0) may one use it on oneself: a usable item (type 7: medicines, food, scrolls...) whose targets include oneself
+        is_usable = function(id)
+            local res = item_resource(id)
+            return res ~= nil and tonumber(res.Type) == 7 and (tonumber(res.Targets) or 1) % 2 == 1
         end,
         -- is it a weapon (item type 4)? The game is shown a weapon's weapon skill points as zero (client.lua, same_details)
         is_weapon = function(id)

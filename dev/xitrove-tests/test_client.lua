@@ -497,6 +497,7 @@ local function harness(sv, opts)
         stack_size = (not opts.noStack) and function() return opts.stack or 12 end or nil,
         -- the item's flags, as the game's item data has them (opts.flags = { [item id] = flags })
         item_flags = function(id) return (opts.flags or {})[id] or 0 end,
+        is_usable = opts.usable and function(id) return id == 4116 or id == 4155 end or nil,
         -- (the tests written before "direct" transfers ask the server about every selection first, as the addon still
         -- does for every stack that is not plain; the direct path has its own sections and switches it on)
         config = (function()
@@ -3997,6 +3998,252 @@ do
     check(c.S.batch == nil and c.S.pending == pending and pending ~= nil, 'Stop keeps the active request for recovery')
     h.run(0.5)
     check(h.sent('list') == 1, 'no second listing after Stop')
+end
+
+-- (0.9.0) Use and Discard: a server that knows them. sv.fight: "combat" for everything but use.
+local function ud_server(o)
+    o = o or {}
+    local sv = server()
+    sv.bulk, sv.seen = true, {}
+    sv.rows = { [1] = { itemId = 4116, qty = 3 }, [2] = { itemId = 4116, qty = 5 }, [3] = { itemId = 4155, qty = 1 }, [4] = { itemId = 900, qty = 12, flags = 's' } }
+    sv.nextRow = 5
+    local plain = sv.answer
+    sv.answer = function(body)
+        local w = P.split(body, ' ')
+        local tag, op = w[2], w[3]
+        if (op ~= 'use' and op ~= 'toss') or o.old then
+            return plain(body)
+        end
+
+        sv.seen[#sv.seen + 1] = body
+        local function reply(...)
+            local lines = { ... }
+            for i, text in ipairs(lines) do
+                lines[i] = 'XT1|' .. tag .. '|' .. i .. '|' .. text
+            end
+
+            lines[#lines + 1] = 'XT1|' .. tag .. '|end|' .. #lines
+            return lines
+        end
+
+        local id, row = w[5], tonumber(w[6])
+        local qty = op == 'use' and 1 or tonumber(w[8])
+        local r = sv.rows[row]
+        if w[4] ~= sv.scope then
+            return reply('err|epoch|-')
+        elseif sv.log[id] then
+            return reply(string.format('ok|%s|%s|%d|%d|%d|%d|%d|1', op, id, row, 0, qty, sv.log[id].left, sv.log[id].rev), op == 'use' and 'used|0' or nil)
+        elseif sv.refuseNext then
+            local code = sv.refuseNext
+            sv.refuseNext = nil
+            return reply('err|' .. code .. '|-')
+        elseif op == 'toss' and sv.block == 'combat' then
+            return reply('err|combat|-')
+        elseif r == nil or r.itemId ~= tonumber(w[7]) or r.qty < qty then
+            return reply('err|gone|-')
+        end
+
+        r.qty, sv.rev = r.qty - qty, sv.rev + 1
+        if r.qty == 0 then
+            sv.rows[row] = nil
+        end
+
+        sv.log[id] = { op = op == 'use' and 'take' or 'toss', row = row, slot = op == 'use' and 7 or 0, qty = qty, left = r.qty, rev = sv.rev }
+        return reply(string.format('ok|%s|%s|%d|%d|%d|%d|%d|0', op, id, row, op == 'use' and 7 or 0, qty, r.qty, sv.rev),
+            op == 'use' and ('used|' .. (sv.wontStart and 0 or 1)) or nil)
+    end
+
+    local h = harness(sv, { usable = true, config = { direct = true }, flags = { [4155] = 0x8000 + 0x0200 } })
+    h.client.set_catalog(true)
+    h.settle()
+    return sv, h, h.client
+end
+
+local function pick(c, id)
+    for _, row in ipairs(c.S.cat.rows) do
+        if row.id == id then
+            c.select_row(row)
+            return row
+        end
+    end
+end
+
+section('(0.9.0) Use: one of it, straight from the trove')
+do
+    local sv, h, c = ud_server()
+    check(c.check_use() == 'off', 'nothing selected')
+    pick(c, 4)
+    check(c.check_use() == 'off', 'not a usable item')
+    pick(c, 1)
+    h.settle()
+    check(c.check_use() == 'ok' and c.use() == true, 'use')
+    h.settle()
+    check(#sv.seen == 1 and string.match(sv.seen[1], ' use %x+ %S+ 1 4116$'), 'the request: ' .. tostring(sv.seen[1]))
+    check(sv.rows[1].qty == 2 and c.S.pending == nil and c.S.status.text == 'Using item4116.' and h.note() == nil, 'done: ' .. c.S.status.text)
+    check(c.S.cat.rows[1].qty == 2, 'the list follows')
+
+    sv.wontStart = true
+    pick(c, 1)
+    c.use()
+    h.settle()
+    check(string.find(c.S.status.text, 'in your inventory', 1, true) and c.S.status.level == 'warn', 'taken out but not begun: ' .. c.S.status.text)
+    sv.wontStart = nil
+
+    for _, code in ipairs({ 'rareused', 'noeffect', 'nouse', 'invfull', 'rare' }) do
+        sv.refuseNext = code
+        pick(c, 3)
+        c.use()
+        h.settle()
+        check(c.S.status.text == P.message(code) and sv.rows[3] ~= nil and c.S.pending == nil, 'refused: ' .. code)
+    end
+end
+
+section('(0.9.0) Use in a fight: allowed, everything else is not')
+do
+    local sv, h, c = ud_server()
+    sv.can, sv.block = false, 'combat'
+    c.refresh()
+    h.settle()
+    pick(c, 1)
+    check(c.blocked() ~= nil and c.check_use() == 'ok', 'use only')
+    check(c.toss('one') == false and c.S.tossAsk == nil and c.withdraw() == false, 'no discard and no withdrawal')
+    check(c.use() == true, 'used in the fight')
+    h.settle()
+    check(sv.rows[1].qty == 2, 'one went')
+    sv.block = 'state'
+    c.refresh()
+    h.settle()
+    pick(c, 1)
+    check(c.check_use() == 'refused' and c.use() == false, 'any other state stops it')
+end
+
+section('(0.9.0) Use: a lost answer, a lost request, an older server')
+do
+    local sv, h, c = ud_server()
+    local lost = false
+    h.drop = function(body)
+        if string.find(body, ' use ', 1, true) and (not lost or lost == body) then
+            lost = body -- (asked twice for each line)
+            return 'answer'
+        end
+    end
+    pick(c, 1)
+    c.use()
+    h.run(1)
+    check(h.note() ~= nil and h.note().op == 'use', 'the recovery note')
+    h.settle(200)
+    check(c.S.pending == nil and sv.rows[1].qty == 2 and #sv.seen == 1, 'learned from the status answer, not used twice')
+    check(string.find(c.S.status.text, 'confirmed by the server', 1, true), c.S.status.text)
+
+    sv, h, c = ud_server({ old = true })
+    pick(c, 1)
+    c.use()
+    h.settle()
+    check(c.check_use() == 'off' and c.S.useOff == true and c.S.pending == nil and sv.rows[1].qty == 3, 'an older server: the button goes')
+    pick(c, 1)
+    check(c.toss('one') == true and c.confirm_toss() == true, 'discard is asked for separately')
+    h.settle()
+    check(c.check_toss('one') == 'off' and c.S.batch == nil and c.S.pending == nil and sv.rows[1].qty == 3, 'and goes as well')
+end
+
+section('(0.9.0) Use in a fight: a request that got lost can be sent again there, and a repeated answer promises nothing')
+do
+    local sv, h, c = ud_server()
+    sv.can, sv.block = false, 'combat'
+    c.refresh()
+    h.settle()
+    h.drop = function(body)
+        return string.find(body, ' use ', 1, true) and 'request' or nil
+    end
+    pick(c, 1)
+    c.use()
+    till12(h, function() return c.S.pending ~= nil and c.S.pending.state == 'absent' end, 60)
+    check(c.S.pending ~= nil and c.S.pending.state == 'absent' and #sv.seen == 0, 'the server never got it')
+    h.drop = nil
+    check(c.blocked() ~= nil and c.retry_pending() == true, 'sent again, still in the fight')
+    h.settle()
+    check(c.S.pending == nil and sv.rows[1].qty == 2 and c.S.status.text == 'Using item4116.', 'used: ' .. c.S.status.text)
+
+    sv, h, c = ud_server()
+    h.drop = function(body)
+        return string.find(body, ' use ', 1, true) and 'request' or nil
+    end
+    pick(c, 1)
+    c.use()
+    till12(h, function() return c.S.pending ~= nil and c.S.pending.state == 'absent' end, 60)
+    h.drop = nil
+    -- (it was carried out after all, just after the server said it had not seen it)
+    sv.rows[1].qty = 2
+    sv.log[c.S.pending.reqid] = { op = 'take', row = 1, slot = 7, qty = 1, left = 2, rev = sv.rev }
+    c.retry_pending()
+    h.settle()
+    check(c.S.pending == nil and sv.rows[1].qty == 2 and not string.find(c.S.status.text, 'could not be used', 1, true)
+        and string.find(c.S.status.text, 'If it was not used', 1, true), 'a repeated answer: ' .. c.S.status.text)
+end
+
+section('(0.9.0) Discard: always a question, then exactly what it named')
+do
+    local sv, h, c = ud_server()
+    pick(c, 1)
+    check(c.toss('one') == true and #sv.seen == 0 and c.S.tossAsk.total == 1, 'only the question')
+    c.cancel_toss()
+    h.settle()
+    check(c.S.tossAsk == nil and #sv.seen == 0, 'no')
+    c.toss('one')
+    c.confirm_toss()
+    h.settle()
+    check(#sv.seen == 1 and sv.rows[1].qty == 2 and c.S.status.text == 'Discarded 1 x item4116.', 'one: ' .. c.S.status.text)
+
+    pick(c, 1)
+    c.toss('all')
+    check(#c.S.tossAsk.slots == 2 and c.S.tossAsk.total == 7 and #c.S.tossAsk.lines == 1 and not c.S.tossAsk.lines[1].rare, 'every stack of it')
+    c.confirm_toss()
+    h.settle()
+    check(sv.rows[1] == nil and sv.rows[2] == nil and sv.rows[3] ~= nil and sv.rows[4] ~= nil and c.S.batch == nil, 'all of that item, nothing else')
+    check(c.S.status.text == 'Discarded 7 x item4116.' and #c.S.cat.rows == 2, c.S.status.text)
+
+    check(c.toss({ 3, 4 }) == true and #c.S.tossAsk.lines == 2 and c.S.tossAsk.lines[1].rare and not c.S.tossAsk.lines[1].ex and c.S.tossAsk.total == 13, 'picked, a Rare one among them')
+    pick(c, 3)
+    check(c.S.tossAsk == nil and c.confirm_toss() == false, 'another selection drops the question')
+    c.toss({ 3, 4 })
+    c.confirm_toss()
+    h.settle()
+    check(next(sv.rows) == nil and c.S.status.text == 'Discarded 13 x items.', c.S.status.text)
+end
+
+section('(0.9.0) Discard: a refusal, a fight and a lost answer in the middle')
+do
+    local sv, h, c = ud_server()
+    pick(c, 1)
+    c.toss('all')
+    sv.refuseNext = 'busy'
+    c.confirm_toss()
+    h.settle()
+    check(c.S.batch == nil and c.S.pending == nil and sv.rows[1].qty == 3 and sv.rows[2].qty == 5, 'the first refusal stops the rest: ' .. c.S.status.text)
+
+    pick(c, 1)
+    c.toss('all')
+    sv.can, sv.block = false, 'combat'
+    c.refresh()
+    h.settle()
+    check(c.confirm_toss() == false and #sv.seen == 1 and sv.rows[1].qty == 3, 'a fight began before the yes')
+    sv.can, sv.block = true, '-'
+    c.refresh()
+    h.settle()
+
+    local lost = false
+    h.drop = function(body)
+        if string.find(body, ' toss ', 1, true) and (not lost or lost == body) then
+            lost = body -- (asked twice for each line)
+            return 'answer'
+        end
+    end
+    pick(c, 1)
+    c.toss('all')
+    c.confirm_toss()
+    h.settle(200)
+    check(sv.rows[1] == nil and sv.rows[2] == nil and c.S.batch == nil and c.S.pending == nil, 'the lost answer is asked for, the run goes on: ' .. c.S.status.text)
+    check(#sv.seen == 3, 'no request twice: ' .. #sv.seen)
 end
 
 print(string.format('client: %d checks, %d failures', checks, failures))
