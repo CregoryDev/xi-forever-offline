@@ -2910,7 +2910,7 @@ for _, k in ipairs({ '20', '30', '40', '50', '60' }) do
     X.REST_FIGHT_HELP[k] = 'Below ' .. k .. '% MP, with nothing attacking it, it stays out of the fight and rests (first recovery '
         .. 'after 20 s, then every 10 s). Up again at ' .. math.min(100, tonumber(k) + X.REST_FIGHT_BAND) .. '% MP, when hit or moved, when you go '
         .. 'away, or when the fight ends. Only Gambits rules marked "Wake to act" run meanwhile (it stands up for one, then rests '
-        .. 'again); with the default job rules, or none marked, it does nothing while it rests.';
+        .. 'again); with none marked for a fight, as in the default job rules, it does nothing while it rests.';
 end
 function X.restFightRow(mate, opt)
     -- (the short label fits the Settings column, as wide as "Position"; the tooltip names it in full)
@@ -2946,8 +2946,8 @@ function X.restFightRow(mate, opt)
         local onSet = rs ~= nil and rs.state == 'set';
         imgui.SameLine(0, 8);
         colorText((opt.rf or 0) > 0 and C.warn or C.dim, onSet and 'No Wake to act rule' or 'Default job rules: no Wake');
-        tooltip((onSet and 'Its Gambits Rule Set has no rule marked "Wake to act".'
-                or 'This mate runs its default job rules, which have no "Wake to act" rules.')
+        tooltip((onSet and 'Its Gambits Rule Set has no rule marked "Wake to act" for a fight.'
+                or 'This mate runs its default job rules, which have no "Wake to act" rules for a fight.')
             .. ' While it rests in a fight it then only rests: no Cure, no buffs, nothing, until it is up again. To let it act, '
             .. 'give it a Rule Set in Gambits and mark the rules it may use while resting (e.g. its Cure rules) "Wake to act".');
     end

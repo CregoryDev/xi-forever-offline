@@ -3802,7 +3802,7 @@ M.STOCK_TEMPLATES = {
             { on = true, target = 'PARTY', cond = 'STATUS', arg = 'SLEEP_I', cond2 = 'STATUS', arg2 = 'SLEEP_II', or2 = true,
               cond3 = 'STATUS', arg3 = 'LULLABY', or3 = true, kind = 'spell', name = 'CURE' },
             { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '75', kind = 'family', name = 'CURE' },
-            { on = true, target = 'PARTY_FALLEN', cond = 'OUT_OF_COMBAT', kind = 'family', name = 'RAISE' }, -- (0.4.38, the owner)
+            { on = true, target = 'PARTY_FALLEN', cond = 'OUT_OF_COMBAT', kind = 'family', name = 'RAISE', wake = true }, -- (0.4.38, the owner)
             { on = true, target = 'PARTY', cond = 'NOT_STATUS', arg = 'PROTECT', cond2 = 'OUT_OF_COMBAT', kind = 'family', name = 'PROTECTRA' },
             { on = true, target = 'PARTY', cond = 'NOT_STATUS', arg = 'SHELL', cond2 = 'OUT_OF_COMBAT', kind = 'family', name = 'SHELLRA' },
             { on = true, target = 'PARTY', cond = 'STATUS', arg = 'POISON', kind = 'spell', name = 'POISONA' },
@@ -3836,7 +3836,7 @@ M.STOCK_TEMPLATES = {
         rules = {
             { on = true, target = 'SELF', cond = 'MPP_LT', arg = '25', kind = 'ja', name = 'CONVERT' },
             { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '50', kind = 'family', name = 'CURE' },
-            { on = true, target = 'PARTY_FALLEN', cond = 'OUT_OF_COMBAT', kind = 'family', name = 'RAISE' }, -- (0.4.38, the owner)
+            { on = true, target = 'PARTY_FALLEN', cond = 'OUT_OF_COMBAT', kind = 'family', name = 'RAISE', wake = true }, -- (0.4.38, the owner)
             { on = true, target = 'TARGET', cond = 'CASTING_MA', cond2 = 'NOT_STATUS', arg2 = 'SILENCE', cond3 = 'NOT_IMMUNE_TO', arg3 = 'SILENCE',
               of3 = 'ENEMY', kind = 'spell', name = 'SILENCE', retry = '10' },
             { on = true, target = 'TARGET', cond = 'DISPELLABLE', cond2 = 'NOT_IMMUNE_TO', arg2 = 'DISPEL', of2 = 'ENEMY', kind = 'spell',
@@ -4093,7 +4093,7 @@ M.STOCK_TEMPLATES = {
               arg2 = 'SUBLIMATION_COMPLETE', kind = 'ja', name = 'SUBLIMATION' },
             { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '25', kind = 'family', name = 'CURE' },
             { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '75', kind = 'family', name = 'CURE' },
-            { on = true, target = 'PARTY_FALLEN', cond = 'OUT_OF_COMBAT', kind = 'family', name = 'RAISE' },
+            { on = true, target = 'PARTY_FALLEN', cond = 'OUT_OF_COMBAT', kind = 'family', name = 'RAISE', wake = true },
             { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '90', cond2 = 'NOT_STATUS', arg2 = 'REGEN', kind = 'family', name = 'REGEN' },
             { on = true, target = 'PARTY', cond = 'STATUS', arg = 'POISON', kind = 'spell', name = 'POISONA' },
             { on = true, target = 'PARTY', cond = 'STATUS', arg = 'PARALYSIS', kind = 'spell', name = 'PARALYNA' },
@@ -4375,10 +4375,11 @@ end
 -- "MP at least 25 %" held back a healer with a large pool and 150-200 MP). In a fight as before.
 local function raiseRows()
     return { on = true, target = 'PARTY_FALLEN', scope = 'A', turn = true, tacticsIn = 'alliance', cond = 'IN_ROLE_HEALER', cond2 = 'OUT_OF_COMBAT',
-             kind = 'family', name = 'RAISE' },
+             kind = 'family', name = 'RAISE', wake = true },
         { on = true, target = 'PARTY_FALLEN', scope = 'A', turn = true, tacticsIn = 'alliance', cond = 'MPP_GTE', arg = '25', of1 = 'SELF',
-          kind = 'family', name = 'RAISE' },
-        { on = true, target = 'PARTY_FALLEN', scope = 'A', turn = true, tacticsIn = 'alliance', cond = 'OUT_OF_COMBAT', kind = 'family', name = 'RAISE' }
+          kind = 'family', name = 'RAISE', wake = true },
+        { on = true, target = 'PARTY_FALLEN', scope = 'A', turn = true, tacticsIn = 'alliance', cond = 'OUT_OF_COMBAT',
+          kind = 'family', name = 'RAISE', wake = true }
 end
 --   (2026-12-14, hate round) a tank's hate tool on every recast in an alliance, not only once it has lost the monster: there
 --   the nukers and the heavy melee waited for the tank's enmity (careful, removed 2026-12-14), and a Provoke that waited until the monster had gone
@@ -7069,7 +7070,7 @@ M.TARGET_HELP = {
     HEALER = 'A party member whose main job is WHM, or one given the role healer (Party roles below). '
         .. 'E.g. "Healer: MP below 30% -> Refresh".',
     PARTY_FALLEN = 'A party member who is knocked out (you, a squad mate, another player), for a Raise: "Fallen party member: Always -> '
-        .. 'Best of Raise". It works in a fight, between fights and while the mate rests. Nobody gets two: a member who has a Raise '
+        .. 'Best of Raise". It works in a fight and between fights; while the mate rests, with "Wake to act". Nobody gets two: a member who has a Raise '
         .. 'waiting, or is being raised by someone else, is left out. Squad mates and bots move within casting range '
         .. '(up to 40 yalms away). Your own character can only cast Raise within the spell\'s reach.'
         .. '\n\nRules run from the top: keep it below your cures, as a Raise takes about 15 s to cast. Add "Out of combat" to raise '
@@ -7992,7 +7993,7 @@ function M.rule_summary(r, cat)
         return prefix .. M.cond_text(p[1], p[2], cat)
     end, ' and ', ' or ')
     local text = string.format('%s: %s -> %s%s', M.roles_text(r) or M.TARGET_SUMMARY[r.target or ''] or M.target_label(r.target), when ~= '' and when or '(no condition)', M.action_text(r),
-        (r.wake and ' (wakes the mate from resting in a fight)' or '') .. (r.ooc and ' (also between fights)' or '') .. (r.early and ' (recast just before the effect runs out)' or '')
+        (r.wake and ' (wakes the mate from resting)' or '') .. (r.ooc and ' (also between fights)' or '') .. (r.early and ' (recast just before the effect runs out)' or '')
         .. (r.gss and (' (starting the cast in the gear set "' .. r.gss .. '")') or '') .. (r.gs and (' (wearing the gear set "' .. r.gs .. '")') or '')) -- (0.4.42, 0.4.46)
     if r.retry and r.retry ~= '' and tonumber(r.retry) and tonumber(r.retry) > 0 then
         text = text .. string.format(' (then waits %s s)', r.retry)
@@ -8054,7 +8055,7 @@ M.RULE_EXAMPLES = {
       tip = 'Foe Lullaby (the best the Bard has) on the nearest awake add, as "Sleep an add".',
       rules = { { on = true, target = 'ENEMY_ADD', cond = 'ALWAYS', kind = 'family', name = 'FOE_LULLABY' } } },
     { key = 'wake', label = 'Cure below 40% (wakes a resting mate)', needs = 'subj',
-      tip = 'With Rest in fights: this Cure may run while the mate rests; it stands up for the cast and then rests again.',
+      tip = 'This Cure may run while the mate rests, in a fight or between fights; it stands up for the cast and then rests again.',
       rules = { { on = true, target = 'PARTY_LOWEST_HPP', cond = 'HPP_LT', arg = '40', kind = 'family', name = 'CURE', wake = true } } },
     -- (0.4.9, second review X1) the everyday patterns, and the two Provoke rules from the Discord reports (Neet, Jaymz)
     { key = 'dispel', label = 'Dispel a buff on the enemy', needs = 'DISPELLABLE',
@@ -11475,16 +11476,17 @@ local function rf_ticks(r, cat, labelW, label)
         g.SetCursorPosX(labelW)
     end
 
-    -- (F18, server version 12) Wake to act: the rule may run while the mate rests in a fight (and stands it up)
+    -- (F18, server version 12) Wake to act: the rule may run while the mate rests (and stands it up)
     if M.f22_ready() or r.wake then
         local wake = { r.wake == true }
         if g.Checkbox('Wake to act##gsq-wake', wake) then
             r.wake = wake[1] or nil
         end
 
-        tooltip('While this mate rests in a fight (Squads menu: Rest in fights), only rules with Wake to act are used. '
+        tooltip('While this mate rests, in a fight or between fights, only rules with Wake to act are used. '
             .. 'When one of them acts (e.g. a Cure for a member below 40% HP), the mate stands up for that action and then rests again; '
-            .. 'its other rules wait until the rest is over.')
+            .. 'its other rules wait until the rest is over. Between fights, once its MP is full, its cures, Raises and buffs run without this too. '
+            .. '(Classic mates: in a fight only. Between fights their cures and buffs always run.)')
         same(s(12))
     end
 
