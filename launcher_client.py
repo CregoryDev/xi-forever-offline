@@ -345,7 +345,7 @@ def forever_weapons(kit, game, log=print):
 
 
 # ----- 4. Item stacks -----
-def item_stacks(kit, game, server, log=print):
+def item_stacks(kit, game, server, log=print, modern_stacks=None):
     """The game's item files say how far each item stacks, and they have to agree with the server's item table.
     The switch is "modern_stacks" in the launcher's rates (on = today's sizes, the default; off = the era's)."""
     sm = _kit_module(kit, "stack_mode")
@@ -353,7 +353,8 @@ def item_stacks(kit, game, server, log=print):
     rows = sm.overrides(server) if server else []
     if not rows:
         return None
-    modern = bool(core.load_rates(kit).get("modern_stacks", True))
+    # PLAY ERA can temporarily differ from the normal rules persisted in rates.json.
+    modern = bool(core.load_rates(kit).get("modern_stacks", True) if modern_stacks is None else modern_stacks)
     changed, _right, skipped = sm.apply_dats(game, rows, modern, os.path.join(kit, "backups", "stacking-dat"))
     if not changed:
         return None
@@ -1035,7 +1036,7 @@ def apply_beta_gear(kit, game, log=print):
     return run_steps(beta_gear_steps(kit, game, log), game, log)
 
 
-def apply_all(kit, game, server, log=print, ashita=None):
+def apply_all(kit, game, server, log=print, ashita=None, modern_stacks=None):
     """Runs the eight steps; returns the messages. Never raises."""
     messages = []
     if ashita:
@@ -1057,7 +1058,7 @@ def apply_all(kit, game, server, log=print, ashita=None):
              ("Forever Ring", lambda: forever_ring(kit, game, log)),
              ("Tutorial", lambda: tutorial_text(kit, game, log)),
              ("Forever weapons", lambda: forever_weapons(kit, game, log)),
-             ("Item stacks", lambda: item_stacks(kit, game, server, log)),
+             ("Item stacks", lambda: item_stacks(kit, game, server, log, modern_stacks=modern_stacks)),
              ("Dynamis currency", lambda: dyna_currency(kit, game, log)),
              ("Crossbow for every job", lambda: all_jobs_crossbow(kit, game, log)),
              ("Fisher's Torque", lambda: fishers_torque(kit, game, log)),

@@ -1621,6 +1621,13 @@ def world_of(rates):
     return "custom"
 
 
+def population_text(rates):
+    """Describe configured limits. The live roster can be smaller or switched off."""
+    town = f"{rates['crowds_per_zone']} per town" if rates.get("crowds", True) else "Town crowds off"
+    bots = f"Bot limit {rates['bots_online']}" if rates.get("bots", True) else "Bots off"
+    return f"{town}  ·  {bots}"
+
+
 def population_of(rates):
     for key, (_label, crowd, roster, online) in POPULATIONS.items():
         if (rates.get("crowds_per_zone"), rates.get("bots_roster"), rates.get("bots_online")) == (crowd, roster, online):
@@ -1894,11 +1901,29 @@ def plays_era_classic(saved):
             and saved.get("main.HOMEPOINT_TELEPORT") == 0)
 
 
+def _world_switches(data):
+    """Respect explicit off values in hand-edited rates and shared world profiles."""
+    out = dict(data)
+    for key in (*WORLD_SWITCHES["quiet"], "squad_chat_written"):
+        value = out.get(key)
+        if isinstance(value, str) and value.strip().lower() in ("0", "false", "off", "no"):
+            out[key] = False
+    return out
+
+
 def load_rates(here):
     rates = dict(RATE_DEFAULTS)
     try:
         with open(rates_path(here), "r", encoding="utf-8-sig") as f:
             saved = json.load(f)
+        if not isinstance(saved, dict):
+            return rates
+        saved = _world_switches(saved)
+        try:
+            version = int(saved.get("defaults_version", 1) or 1)
+        except (TypeError, ValueError, OverflowError):
+            # A malformed version must not discard the saved world switches and population.
+            version = RATE_DEFAULTS["defaults_version"]
         for field in RATE_FIELDS:
             if field[0] in saved:
                 rates[field[0]] = clean_rate(field, saved[field[0]])
@@ -1908,11 +1933,11 @@ def load_rates(here):
                 rates[flag] = bool(saved[flag])
         if "ah_sim" not in saved:
             rates["ah_sim"] = False     # (an older rates.json without the key had it off: the v3 default is for new installs)
-        if int(saved.get("defaults_version", 1) or 1) < 3 and "main.ANCESTRY_MOOGLES" not in saved:
+        if version < 3 and "main.ANCESTRY_MOOGLES" not in saved:
             rates["main.ANCESTRY_MOOGLES"] = 0   # (new in v0.3.5: on for a new install, off for one that was already there)
-        if int(saved.get("defaults_version", 1) or 1) < 4 and rates.get("map.BASE_SPEED") == 50:
+        if version < 4 and rates.get("map.BASE_SPEED") == 50:
             rates["map.BASE_SPEED"] = 40   # (2026-11-28, the user: run speed 40, the Aht Urhgan era, as Phoenix) the old default moves once
-        if int(saved.get("defaults_version", 1) or 1) < 5:
+        if version < 5:
             # (2026-12-04) Era+ became the default; what this install never saved keeps the default it had
             for key, value in V4_DEFAULTS.items():
                 if key not in saved:
@@ -1921,7 +1946,7 @@ def load_rates(here):
             rates["main.HELM_SKILLS"] = 0   # (2026-12-23, Hurami: on by default) Era Classic is the game as it was: off there
         if "main.PORTER_MOOGLES" not in saved and plays_era_classic(saved):
             rates["main.PORTER_MOOGLES"] = 0   # (2026-12-23) the same for the Porter Moogles: off in Era Classic, as its Ephemeral Moogles are
-        if int(saved.get("defaults_version", 1) or 1) < 2:
+        if version < 2:
             # launcher 1.3.1: era exp tables and the conquest simulator are on by default; switch them on once for older settings
             rates["era_exp"], rates["conquest_sim"] = True, True
         rates["claim_shield"] = False  # the claim shield stays off on this solo server (its switch was removed)
@@ -1973,7 +1998,7 @@ def load_rates(here):
         if saved.get("training_dummies_explicit") is True and "training_dummies" in saved:
             rates["training_dummies"] = bool(saved["training_dummies"])
             rates["training_dummies_explicit"] = True
-        elif int(saved.get("defaults_version", 1) or 1) >= 3 and "training_dummies" in saved:
+        elif version >= 3 and "training_dummies" in saved:
             rates["training_dummies"] = bool(saved["training_dummies"])     # (v3: off by default; a saved value counts)
         elif "training_dummies" in saved:
             rates["training_dummies"] = True    # (an install from before v3 keeps the dummies it had by default)
@@ -2062,7 +2087,7 @@ def parse_profile(text):
         raise ValueError("not a rate profile")
     fields = {f[0]: f for f in RATE_FIELDS}
     rates = {}
-    for key, value in raw.items():
+    for key, value in _world_switches(raw).items():
         if key not in RATE_DEFAULTS or key in PROFILE_SKIP:
             continue
         default = RATE_DEFAULTS[key]

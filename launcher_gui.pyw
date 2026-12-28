@@ -5447,6 +5447,7 @@ class App(tk.Tk):
         if not getattr(self, "age_checked", False) and self.game_too_old():
             return
         self.rates = self.rates_tab.collect()
+        self.saved_play_rates = dict(self.rates)  # before any session-only Hardcore, Era or DLSS overrides
         try:
             core.save_rates(HERE, self.rates)
         except OSError:
@@ -6084,7 +6085,7 @@ class App(tk.Tk):
                                       self.rates.get("port_window"), log=self.say) and not self.rates.get("port_window"):
                     self.rates["port_window"] = True          # (FFXIPort was in use: the switch says so from now on)
                     self.rates_tab.port_window.set(True)
-                    core.save_rates(HERE, dict(self.rates, **getattr(self, "dlss5_kept", {})))
+                    self.save_play_choices(port_window=True)
             except Exception as e:
                 self.say(f"Could not set up Port ({e}) - starting anyway.")
             try:                              # era game files an FFXI update wrote over (Yumainai, Altair 2026-11-19)
@@ -6104,7 +6105,8 @@ class App(tk.Tk):
             except Exception as e:
                 self.say(f"Could not match the era NPC numbers ({e}) - starting anyway.")
             import launcher_client            # our game-file changes, again if an update or the era pack replaced them
-            launcher_client.apply_all(HERE, cfg.get("ffxi_client_dir", ""), cfg["server_dir"], log=self.say, ashita=cfg.get("ashita_dir"))
+            launcher_client.apply_all(HERE, cfg.get("ffxi_client_dir", ""), cfg["server_dir"], log=self.say,
+                                      ashita=cfg.get("ashita_dir"), modern_stacks=self.rates.get("modern_stacks", True))
             try:
                 launcher_setup.record_era_state(HERE, cfg.get("ffxi_client_dir", ""))
             except Exception:
@@ -6263,7 +6265,7 @@ class App(tk.Tk):
             self.rates["bots_head_start"], self.rates["bots_head_start_done"] = False, True
             self.rates_tab.head_start_done = True
             try:
-                core.save_rates(HERE, dict(self.rates, **getattr(self, "dlss5_kept", {})))   # your own AI choices, not this session's
+                self.save_play_choices(bots_head_start=False, bots_head_start_done=True)
             except OSError:
                 pass
             self.say("Bot head start: on. The starting bots get a few months of history as they log in.")
@@ -7328,6 +7330,11 @@ class App(tk.Tk):
             # A cancelled visit prompt, setup or update can return before creating a worker.
             if not self.running:
                 self.launch_boot = None
+
+    def save_play_choices(self, **changes):
+        """Persist one-time launcher choices without saving temporary game rules."""
+        self.saved_play_rates.update(changes)
+        core.save_rates(HERE, self.saved_play_rates)
 
     def run_stack_mode(self):
         # Rates tab, "Modern item stacks": stack_mode.py sets the stack size of the items on Phoenix's era list in the
