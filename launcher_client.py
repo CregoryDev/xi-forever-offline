@@ -431,6 +431,12 @@ def forever_whistle(kit, game, log=print):
     return _kit_module(kit, "forever_whistle").apply(game, log=log)
 
 
+def optional_jobs_gear(kit, game, log=print):
+    """(2026-12-26) Geomancer's and Rune Fencer's armour (40 item entries in ROM\\286\\73.DAT) and their 13 weapons
+    (ROM\\118\\108.DAT), whatever the two switches say; see optional_jobs_gear.py."""
+    return _kit_module(kit, "optional_jobs_gear").apply(game, log=log)
+
+
 def forever_gloves(kit, game, log=print):
     """The Forever Gloves' look (hands model 517) and item entry (23869 in ROM\\286\\73.DAT); see forever_gloves.py."""
     fg = _kit_module(kit, "forever_gloves")
@@ -1017,7 +1023,9 @@ def beta_gear_steps(kit, game, log):
             ("Forever Patch", lambda: forever_patch(kit, game, log)),
             ("Forever Track Pants", lambda: forever_jeans(kit, game, log)),
             ("Forever Gloves", lambda: forever_gloves(kit, game, log)),
-            ("Forever Whistle", lambda: forever_whistle(kit, game, log)))
+            ("Forever Whistle", lambda: forever_whistle(kit, game, log)),
+            # (2026-12-26) not beta gear, but the same kind of step: item entries for the optional jobs' gear
+            ("Optional jobs gear", lambda: optional_jobs_gear(kit, game, log)))
 
 
 def apply_beta_gear(kit, game, log=print):

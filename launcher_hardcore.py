@@ -176,8 +176,11 @@ SESSION_EXTRAS = {
     4: {"main.AF_UPGRADE_MIDNIGHT": 1, "main.PORTER_MOOGLES": 1},
     "perma": {"main.AF_UPGRADE_MIDNIGHT": 1, "main.PORTER_MOOGLES": 1},
     # Era keeps the Jeuno outpost warper off. Bots lot on drops like players, independent of direct trades.
+    # (2026-12-27, Hurami: "include randomized and hardcore modes (if switched on in the launcher) but keep it off for
+    # era and era +") the optional jobs: off for Era and Era+ (one mode here, the era's 18 jobs); in Iron, Steel, Silver
+    # and Randomized the key is not listed, so the player's own switch holds
     ERA: {"main.AF_UPGRADE_MIDNIGHT": 0, "dyna_currency_ah": False, "main.JEUNO_OP_WARP": 0,
-          "bots_pass_loot": False},
+          "bots_pass_loot": False, "main.ENABLE_SCH_DNC": 0, "main.ENABLE_GEO_RUN": 0},
 }
 
 RULES = {
@@ -192,7 +195,7 @@ RULES = {
         "Knocked out: the character is gone for good (deleted after 7 days)", STEEL_SILVER_PARTIES,
         "3 cosmetic rewards every 10 levels", "Can step down to Iron", "Your own Mijin Gakure is not a knock-out"],
     4: ["Rates locked to the Randomized profile (2.5x experience, 3x with permadeath), in every world", "You pick only the name: race, face, size and nation are rolled",
-        "One random job to start, another at 18, 33 and 65 (of the 18 era jobs); only those can be played",
+        "One random job to start, another at 18, 33 and 65 (of the 18 era jobs, and the optional jobs you switched on); only those can be played",
         "You can trade with Era and Era+ characters too", "Job quests still unlock jobs for your squad mates",
         "Drops, chests, caskets and battlefield crates are random but fit",
         "Its own auction house (stock rotates, prices swing 20% more). Party rules still depend on the other player",

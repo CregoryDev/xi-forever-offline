@@ -1466,13 +1466,14 @@ class CharactersPage(w.ScrollPage):
             messagebox.showwarning("Import", str(e), parent=self)
             return
         max_level = ci.server_max_level(self.app.cfg.get("server_dir"))
+        optional = ci.server_optional_jobs(self.app.cfg.get("server_dir"))   # (2026-12-26) the optional jobs this world has
         coop = self.coop
 
         def look():
             conn = coop.connect()
             try:
                 charid = ci.find_character(conn, name)
-                return charid, ci.plan(conn, snap, charid, max_level)
+                return charid, ci.plan(conn, snap, charid, max_level, optional)
             finally:
                 conn.close()
 

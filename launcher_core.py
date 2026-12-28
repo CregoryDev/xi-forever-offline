@@ -1189,6 +1189,10 @@ RATE_FIELDS = [
     ("main.TRADEABLE_DROPS",            "main.lua", "TRADEABLE_DROPS",             "Drops made Rare/Ex later come tradeable (1 = on)", 0, 0, 1, "int"),
     # (2026-12-21, wildthing; Hurami: "call it helm remedy under comforts") server: custom/late/helm_remedy.lua; an older server lacks the key
     ("main.HELM_REMEDY",                "main.lua", "HELM_REMEDY",                 "Gathering items as extra monster drops (1 = on)", 0, 0, 1, "int"),
+    # (2026-12-26, the owner: optional jobs) server: modules/custom/data/optional_jobs + squad_optional_jobs.lua; an older
+    # server lacks the keys
+    ("main.ENABLE_SCH_DNC",             "main.lua", "ENABLE_SCH_DNC",              "Scholar and Dancer (1 = on)",           0,   0,   1,     "int"),
+    ("main.ENABLE_GEO_RUN",             "main.lua", "ENABLE_GEO_RUN",              "Geomancer and Rune Fencer (1 = on)",    0,   0,   1,     "int"),
     # (2026-12-23, Kiko's idea; Hurami: AscensionXI's HELM, on by default) server: custom/late/helm_skills.lua; an older server lacks the keys
     ("main.HELM_SKILLS",                "main.lua", "HELM_SKILLS",                 "Gathering skills (1 = on)",             1,   0,   1,     "int"),
     ("main.HELM_SKILL_RATE",            "main.lua", "HELM_SKILL_RATE",             "Gathering skill-up speed",              1.0, 0.0, 20.0,  "float"),

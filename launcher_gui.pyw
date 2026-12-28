@@ -27,6 +27,12 @@ except Exception:  # the desktop's own boxes, as before
 
 try:
     import launcher_squad as sq
+    # (2026-12-26) the optional jobs this install has switched on, read with the launcher's own folder (in the exe that is
+    # not the module's folder) before any page is built from sq.JOBS
+    try:
+        sq.use_rates(core.load_rates(HERE))
+    except Exception:
+        pass
 except Exception:  # the Squad tab just won't appear
     sq = None
 
