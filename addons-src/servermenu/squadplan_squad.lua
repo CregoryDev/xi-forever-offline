@@ -178,7 +178,7 @@ function M.row(T, mate)
             local chat = K.chatManager();
             if chat then pcall(function() chat:QueueCommand(1, string.format('/trove bag %d', slot)); end); end
         end
-        K.tooltip('Opens ' .. mate.name .. '\'s bag in the XITrove window (needs the XITrove addon).');
+        K.tooltip('Opens ' .. mate.name .. '\'s bag in the Trove window (needs the Trove addon).');
     end
     T.col();
     if X.caps and X.caps.food1 then

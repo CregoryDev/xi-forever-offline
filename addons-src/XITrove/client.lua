@@ -1484,7 +1484,7 @@ function C.new(deps)
         S.pending = record
         if not save_pending() then
             S.pending = nil
-            say('XITrove could not write its recovery note, so nothing was sent.', 'bad')
+            say('Trove could not write its recovery note, so nothing was sent.', 'bad')
             return false
         end
 

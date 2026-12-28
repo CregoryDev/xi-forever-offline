@@ -786,7 +786,7 @@ local function report(x, y, w, v)
             rows[#rows + 1] = { item = it[1], spans = { { tostring(it[3] or ('item ' .. tostring(it[1]))) .. ((it[2] or 1) > 1 and (' x' .. tostring(it[2])) or '') } } };
         end
         local last = v.applied and 'Already in your game (EXP and gil). Some items wait for the next PLAY, depending on your storage settings.'
-            or 'Arrives in your game through the launcher. Items may go to the Ephemeral Moogle, XITrove or the delivery box.';
+            or 'Arrives in your game through the launcher. Items may go to the Ephemeral Moogle, the Trove or the delivery box.';
         local icon = px(20);
         local ph = px(8);
         for _, r in ipairs(rows) do

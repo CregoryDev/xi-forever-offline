@@ -306,7 +306,7 @@ local WAITS = { wait = 2, combat = 3, state = 3, busy = 3, dead = 5, epoch = 3 }
 local AGAIN = { internal = true, server = true, toolong = true, db = true, sync = true }
 
 R.MESSAGES = {
-    norecipe  = 'The server does not know that recipe. Update the XITrove addon.',
+    norecipe  = 'The server does not know that recipe. Update the Trove addon.',
     content   = 'That recipe belongs to an expansion that is not open in this world.',
     key       = 'You need a key item for that recipe.',
     skill     = 'Your skill is too low: a recipe may be at most 15 levels above it.',
