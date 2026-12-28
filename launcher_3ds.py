@@ -16,8 +16,10 @@ This file has no window: launcher_3ds_gui.py is it.
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import shutil
+import stat
 import string
 import subprocess
 import sys
@@ -364,6 +366,96 @@ def install_app(kit, root):
         raise N3dsError(f"The Hub's 3DS app could not be put on the card ({e}). Press the button to try again.") from None
 
 
+_PENDING = b"30261204_0\n"
+
+
+def _plain(path, directory=False):
+    info = path.lstat()
+    kind = stat.S_ISDIR if directory else stat.S_ISREG
+    if not kind(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+        raise N3dsError("Cannot verify linked or unexpected paths. Check the card and PC setup folder.")
+    return info
+
+
+def _pending_marker(root):
+    marker = Path(root) / "3ds" / "xifo-data.pending"
+    try:
+        try:
+            _plain(marker.parent, True)
+            info = _plain(marker)
+        except FileNotFoundError:
+            return None
+        if info.st_nlink == 1 and info.st_size == len(_PENDING) and marker.read_bytes() == _PENDING:
+            return info.st_dev, info.st_ino, info.st_mtime_ns
+    except OSError as exc:
+        raise N3dsError("Could not read the Wi-Fi setup marker. Check the SD card and retry.") from exc
+    raise N3dsError("Unknown Wi-Fi setup marker. Keep the card intact and use the matching Hub build to resume.")
+
+
+def _finish_pending(kit, root, marker, on_event, procs):
+    """Only a complete PC data copy may finish an interrupted Wi-Fi install."""
+    def cancelled():
+        if getattr(procs, "stopped", False):
+            raise N3dsError(STOPPED)
+
+    on_event({"t": "part", "text": "Checking every copied file after the interrupted Wi-Fi setup"})
+    base = Path(card_dir(kit)) / "3ds"
+    card = Path(root) / "3ds"
+    incomplete = "The PC data is incomplete. Rebuild it in a fresh 3ds-setup folder before retrying."
+    try:
+        cancelled()
+        with (Path(home(kit)) / "made.json").open(encoding="utf-8") as handle:
+            receipt = json.load(handle)
+        if not complete_conversion(receipt) or missing_files(kit, card_dir(kit)):
+            raise N3dsError(incomplete)
+        _plain(base, True)
+        _plain(card, True)
+        if {p.name for p in base.iterdir()} != {"xinet", "xizone"}:
+            raise N3dsError(incomplete)
+        pending = [Path("xinet"), Path("xizone")]
+        zones = 0
+        first = False
+        while pending:
+            folder = pending.pop()
+            _plain(base / folder, True)
+            _plain(card / folder, True)
+            for source in (base / folder).iterdir():
+                cancelled()
+                rel = folder / source.name
+                if stat.S_ISDIR(source.lstat().st_mode):
+                    pending.append(rel)
+                    continue
+                size = _plain(source).st_size
+                if re.fullmatch(r"xinet/zones/z[0-9]+\.xz3", rel.as_posix()):
+                    if size < 68:
+                        raise N3dsError(incomplete)
+                    zones += 1
+                    first |= rel.as_posix() == "xinet/zones/z235.xz3"
+                target = card / rel
+                mismatch = (f"Verification failed for 3ds/{rel.as_posix()}. Setup can skip files of the same size. "
+                            "Replace this file from 3ds-setup/card on the PC, then run Set up my 3DS again.")
+                if _plain(target).st_size != size:
+                    raise N3dsError(mismatch)
+                with source.open("rb") as pc, target.open("rb") as sd:
+                    remaining = size
+                    while remaining:
+                        cancelled()
+                        block = pc.read(min(remaining, 1024 * 1024))
+                        if not block or block != sd.read(len(block)):
+                            raise N3dsError(mismatch)
+                        remaining -= len(block)
+                    if pc.read(1) or sd.read(1):
+                        raise N3dsError(mismatch)
+        if not first or zones != receipt["areas"]:
+            raise N3dsError(incomplete)
+        if _pending_marker(root) != marker:
+            raise N3dsError("The Wi-Fi setup marker changed. Check the card and retry.")
+        cancelled()
+        (card / "xifo-data.pending").unlink()
+    except (OSError, ValueError) as exc:
+        raise N3dsError("Could not verify the PC copy or finish the Wi-Fi setup. Check both drives and retry.") from exc
+
+
 class Awake:
     """Keeps Windows from going to sleep during the hours this can take (the screen may still switch off)."""
 
@@ -397,10 +489,15 @@ def set_up(kit, cfg, root, on_event, procs=None):
         return {"app": None, "missing": []}
     if not os.path.isdir(root):
         raise N3dsError("The SD card is not in this PC any more. Put it back, then press Set up again.")
+    marker = _pending_marker(root)
     part("Copying the data to the SD card")
     with Awake():
         copy_data(kit, python, root, on_event, procs)
-    return update_app(kit, root, on_event)
+    result = update_app(kit, root, on_event)
+    if marker is not None and not result["missing"]:
+        with Awake():
+            _finish_pending(kit, root, marker, on_event, procs)
+    return result
 
 
 def update_app(kit, root, on_event):

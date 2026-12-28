@@ -400,6 +400,8 @@ class SetUp(Folders):
                 for name, size in SIZES.items():
                     write(os.path.join(base, "xinet", name), b"d" * size)
                 write(os.path.join(base, "xinet", "compress.dat"), b"c" * 2048)
+                for zone in ("z235.xz3", "z100.xz3"):
+                    write(os.path.join(base, "xinet", "zones", zone), b"z" * 200)
                 write(os.path.join(base, "xizone", "zone.xz3"), b"z" * 200)
                 return {"game": "2026-12-03", "areas": 2}
             return self.real(cmd, on_event, procs)
@@ -426,6 +428,72 @@ class SetUp(Folders):
         write(os.path.join(self.game, "FFXiMain.dll"), b"december and more")
         n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
         self.assertEqual(len(self.made), 2)
+
+    def pending(self):
+        marker = Path(self.sd) / "3ds/xifo-data.pending"
+        write(marker, b"30261204_0\n")
+        return marker
+
+    def test_full_copy_finishes_wifi_and_preserves_personal_files(self):
+        marker = self.pending()
+        saved = marker.parent / "xinet/xifo-device.bin"
+        write(saved, b"stand-in")
+        write(marker.parent / "xifo-data.pending.old", b"unknown")
+        n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertFalse(marker.exists())
+        self.assertEqual(saved.read_bytes(), b"stand-in")
+        self.assertEqual((marker.parent / "xifo-data.pending.old").read_bytes(), b"unknown")
+        with mock.patch.object(n3ds, "_finish_pending", side_effect=AssertionError("unexpected scan")):
+            n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+
+    def test_app_only_failed_app_and_unknown_markers(self):
+        marker = self.pending()
+        n3ds.update_app(self.kit, self.sd, self.events.append)
+        self.assertEqual(marker.read_bytes(), b"30261204_0\n")
+        with mock.patch.object(n3ds, "install_app", side_effect=n3ds.N3dsError("failed")):
+            with self.assertRaisesRegex(n3ds.N3dsError, "failed"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertTrue(marker.exists())
+        for contents in (b"", b"30261204_1\n", b"30261204_0\r\n", b"30261204_0\nx"):
+            marker.write_bytes(contents)
+            with self.assertRaisesRegex(n3ds.N3dsError, "Unknown Wi-Fi"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            self.assertEqual(marker.read_bytes(), contents)
+
+    def test_same_size_skip_and_missing_cached_area_do_not_clear_wifi(self):
+        n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        marker = self.pending()
+        zone = "3ds/xinet/zones/z100.xz3"
+        local, card = Path(n3ds.card_dir(self.kit)) / zone, Path(self.sd) / zone
+        card.write_bytes(b"x" * local.stat().st_size)
+        with mock.patch.object(n3ds, "copy_data"):
+            with self.assertRaisesRegex(n3ds.N3dsError, "z100.xz3.*same size"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            self.assertTrue(marker.exists())
+            local.unlink()
+            with self.assertRaisesRegex(n3ds.N3dsError, "incomplete"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            self.assertTrue(marker.exists())
+
+    def test_cancel_read_error_or_changed_marker_during_verification(self):
+        n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        marker = self.pending()
+        for reason in ("Stopped", "Could not verify", "Unknown Wi-Fi"):
+            procs = n3ds.Procs()
+
+            def event(row):
+                if row.get("text", "").startswith("Checking every"):
+                    if reason == "Stopped":
+                        n3ds.stop(procs)
+                    elif reason == "Could not verify":
+                        (marker.parent / "xinet/zones/z100.xz3").unlink()
+                    else:
+                        marker.write_bytes(b"30261204_1\n")
+
+            with self.assertRaisesRegex(n3ds.N3dsError, reason):
+                n3ds.set_up(self.kit, self.cfg, self.sd, event, procs)
+            self.assertTrue(marker.exists())
+        self.assertEqual(marker.read_bytes(), b"30261204_1\n")
 
     def test_stale_reader_stops_before_conversion_and_keeps_the_cache(self):
         folder = n3ds.source_dir(self.kit, "game")

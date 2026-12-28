@@ -27,6 +27,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 ### Battles
 • An avatar called by an enemy uses its big attack once, not a second time when it changes target.
 • Dynamis-Bastok: four monsters by the bridge stand next to their statues, not far away or on another floor.
+• Dragoon's Evasion (C-) and Parrying (C) follow the 75 era. At level 75 their caps go from 250 to 220 and from 240 to 225; your trained skill is kept. Dragoon monsters dodge a little less too. Thanks Dexee.
 
 ### Quests and items
 • Iron, Steel and Silver characters get the second scroll for Teleport-Holla, Teleport-Vahzl and Teleport-Yhoat too, for the squad. Already finished the quest? It comes the next time you change areas.
@@ -53,6 +54,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • XITrove: Stop stays in view during a long sale, and the count shows how many pieces are listed.
 • The Graphics page keeps a change you made when you close the launcher without pressing PLAY.
 • PLAY stops with a clear message when the Ashita profile would open PlayOnline, not the game.
+• When Ashita can't attach itself to the game, the launcher says so and what to try. Thanks Dexee.
+• Zones of expansions that are switched off no longer load with your world, so it uses less memory and processor time. Thanks Meli.
 • After you stop hosting, PLAY checks that your whole world is back on this PC and finishes the change if it was cut short.
 • Visiting another world never writes over your own Ashita profile.
 • Start GM game says on its own page what it is doing or what went wrong, and Linux names a display mode that would not start.
