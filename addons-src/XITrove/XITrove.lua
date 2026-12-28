@@ -52,6 +52,7 @@ end
 local P      = load_local('protocol')
 local Client = load_local('client')
 local Xifo   = load_local('xifo_ui')
+local Esc    = load_local('xifo_escape') -- Escape closes the window (the choice is in the Squads menu's Options)
 local Theme  = load_local('theme')
 local View   = load_local('view')
 local Icons  = load_local('icons')
@@ -501,6 +502,7 @@ local function render()
 
         local shown = imgui.Begin('XITrove##XITrove', X.open, rawget(_G, 'ImGuiWindowFlags_NoCollapse') or 0)
         began = true
+        Esc.window(imgui, 'trove', X.open)
         if shown then
             remember_size()
             -- (how long drawing the window takes, for "/trove perf": two clock readings a frame, nothing is logged)
@@ -819,7 +821,7 @@ local function start()
     X.follow = Xifo.follow.new(okPath and install or '')
     apply_theme(now())
     Ui.init({
-        imgui = imgui, theme = Theme, client = X.client, protocol = P, view = View, xifo = Xifo, inventory = inventory,
+        imgui = imgui, esc = Esc, theme = Theme, client = X.client, protocol = P, view = View, xifo = Xifo, inventory = inventory,
         item_name = item_name, item = item_resource, icon = X.icons.get, craft = Crafts,
         craft_icon = X.icons.file, recipes = Recipes, recipes_ui = RecipeUi,
         -- (2026-12-16) the character's main job and level, for the lists' "My job" gear filter
@@ -971,7 +973,12 @@ ashita.events.register('packet_out', 'xitrove_packet_out', guarded('packet_out',
     end
 end))
 
+-- picked stacks are let go first; the next press closes the window
+Esc.step = function() return Ui.drop_picks() end
+Esc.register('xitrove')
+
 ashita.events.register('d3d_present', 'xitrove_present', guarded('present', function()
+    Esc.frame()
     if X.client == nil then
         return
     end

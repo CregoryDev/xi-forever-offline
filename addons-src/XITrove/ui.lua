@@ -339,6 +339,10 @@ local function combo(id, current, options, width)
 
     local picked
     if g().BeginCombo('##' .. id, label) then
+        if A.esc then
+            A.esc.popup(g()) -- Escape closes the list first
+        end
+
         scoped(function() g().EndCombo() end, function()
             for _, o in ipairs(options) do
                 if g().Selectable(o.label .. '##' .. id .. o.key, o.key == current) then
@@ -445,6 +449,13 @@ end
 -- Dragging any picked stack drags them all: dropped on the other list, they go over as one run (several stacks per
 -- request), through the client's store_picked / withdraw_picked - the same checks as Store all / Withdraw all.
 U.pick = { inv = nil, trove = nil } -- per list: { keys = { [stack key] = true }, n, anchor = stack key, at = the bag or place shown }
+
+-- Escape (xifo_escape): ends the picking in both lists; false when nothing was picked
+function U.drop_picks()
+    local had = U.pick.inv ~= nil or U.pick.trove ~= nil
+    U.pick.inv, U.pick.trove = nil, nil
+    return had
+end
 
 -- the modifier keys held now (Ashita's ImGui: GetIO().KeyCtrl / KeyShift); both false where ImGui does not say
 local function mods()

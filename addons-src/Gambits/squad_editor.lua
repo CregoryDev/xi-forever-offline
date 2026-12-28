@@ -8586,6 +8586,10 @@ local function combo(id, current, values, labelOf, tipOf, colorOf, previewOf)
     end
 
     if g.BeginCombo(id, previewOf and previewOf(current) or label(current)) then
+        if M.UI.esc then
+            M.UI.esc.popup(g) -- (0.4.72) Escape closes the list first
+        end
+
         for i, v in ipairs(values) do
             local color = colorOf and colorOf(v)
             local picked = false
