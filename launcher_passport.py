@@ -988,7 +988,12 @@ def _put_back_kept(cur, charid, kept_items, kept_links, tables):
     # pearl may occupy another pearl's slot, losing its equipped link on return.
     def displaced(entry):
         names, values = entry
-        return (int(values[names.index("location")]), int(values[names.index("slot")])) in used
+        position = int(values[names.index("location")]), int(values[names.index("slot")])
+        # If only one inventory slot remains, fill it with the worn pearl before
+        # an unworn one. Neither may take another item's uncontested home slot.
+        worn = any((int(row[cols.index("containerid")]), int(row[cols.index("slotid")])) == position
+                   for cols, row in kept_links)
+        return position in used, not worn
 
     homeless = []
     for cols, row in sorted(kept_items, key=displaced):
@@ -1230,9 +1235,23 @@ def come_home(conn, data, backup_dir=None, strict=False):
         if backup_dir:
             os.makedirs(backup_dir, exist_ok=True)
             backup_path = os.path.join(backup_dir, f"home-{name_row[0]}-{time.strftime('%Y%m%d-%H%M%S')}.zip")
-            with open(backup_path, "wb") as handle:
-                handle.write(pack(_make("backup", before_tables, name_row[0], world, {"world": world["id"], "charid": charid},
-                                        "", 0, layout_signature(layout, squad), squad=before_squad)))
+            contents = pack(_make("backup", before_tables, name_row[0], world, {"world": world["id"], "charid": charid},
+                                  "", 0, layout_signature(layout, squad), squad=before_squad))
+            # A failed return can be retried within the same second. Never
+            # truncate the backup from that attempt or a previous world.
+            stem = backup_path[:-4]
+            index = 0
+            while True:
+                try:
+                    handle = open(backup_path, "xb")
+                    break
+                except FileExistsError:
+                    index += 1
+                    backup_path = f"{stem}-{index}.zip"
+            with handle:
+                handle.write(contents)
+                handle.flush()
+                os.fsync(handle.fileno())
         if took_squad:
             _keep_home_unlocks(passport, before_tables, before_squad, strict)
         doubles = []
@@ -1469,9 +1488,21 @@ def export_guest(conn, guest_id, final=False, versions=None, save_dir=None):
                 raise PassportError("That visitor has already left.")
             if row[9] and os.path.exists(row[9]):
                 with open(row[9], "rb") as handle:
-                    data = handle.read()
-                conn.rollback()
-                return data, int(row[4])
+                    data = handle.read(MAX_PASSPORT_BYTES + 1)
+                try:
+                    saved = unpack(data)
+                except PassportError:
+                    saved = {}
+                # A short or misplaced archive otherwise traps the same visit
+                # in Leaving forever. Only replay the locked visit's exact return.
+                # Rebuild from the retained offline guest as for a missing file.
+                # Keep the old archive, using a new generation for the replacement.
+                if (saved.get("kind") == "return" and saved.get("nonce") == row[3]
+                        and saved.get("home") == {"world": row[5], "charid": int(row[6])}
+                        and type(saved.get("generation")) is int and saved["generation"] == int(row[4])
+                        and isinstance(saved.get("world"), dict) and saved["world"].get("id") == world["id"]):
+                    conn.rollback()
+                    return data, int(row[4])
         charid = int(row[0])
         if final and is_online(cur, charid):
             raise PassportError(f"{row[7]} is still in the game. Log out first.")
@@ -1487,8 +1518,13 @@ def export_guest(conn, guest_id, final=False, versions=None, save_dir=None):
             if not save_dir:
                 raise PassportError("No folder to keep the going-home passport in.")
             os.makedirs(save_dir, exist_ok=True)
-            path = os.path.join(save_dir, f"guest-{row[7]}-{guest_id[:8]}-{generation}.zip")
-            with open(path + ".part", "wb") as handle:
+            stem = os.path.join(save_dir, f"guest-{row[7]}-{guest_id[:8]}-{generation}")
+            path = stem + ".zip"
+            index = 0
+            while os.path.lexists(path) or os.path.lexists(path + ".part"):
+                index += 1
+                path = f"{stem}-{index}.zip"
+            with open(path + ".part", "xb") as handle:
                 handle.write(data)
                 handle.flush()
                 os.fsync(handle.fileno())

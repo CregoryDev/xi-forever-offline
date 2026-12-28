@@ -39,6 +39,24 @@ class BootLanguage(unittest.TestCase):
         self.check('command = --extra "keep --lang EU" --hide\nplayonline = 2\n',
                    'command = --extra "keep --lang EU" --hide --lang JP\nplayonline = 1\n', "JP")
 
+    def test_linux_preserves_quoted_values_and_removes_duplicate_regions(self):
+        import launcher_linux
+        original = b' Command = --extra "keep --lang EU" --LANG=JP --lang EU\r\n PlayOnline = 3\r\n'
+        self.boot.write_bytes(original)
+        self.assertEqual(launcher_linux.apply_boot_lang(self.boot, "US"), "US")
+        self.assertEqual(self.boot.read_bytes(), b' Command = --extra "keep --lang EU"\r\n PlayOnline = 2\r\n')
+        self.assertEqual(self.backup.read_bytes(), original)
+        self.assertEqual(launcher_linux.apply_boot_lang(self.boot, "EU"), "EU")
+        self.assertEqual(self.boot.read_bytes(), b' Command = --extra "keep --lang EU" --lang EU\r\n PlayOnline = 3\r\n')
+        self.assertEqual(self.backup.read_bytes(), original)
+
+    def test_linux_never_overwrites_the_next_switch_after_an_empty_language(self):
+        import launcher_linux
+        original = b'command = --hide --lang --server test\r\nplayonline = 2\r\n'
+        self.boot.write_bytes(original)
+        self.assertEqual(launcher_linux.apply_boot_lang(self.boot, "JP"), "JP")
+        self.assertEqual(self.boot.read_bytes(), b'command = --hide  --server test --lang JP\r\nplayonline = 1\r\n')
+
     def test_unknown_language_and_correct_default_are_untouched(self):
         text = "command = --hide\nplayonline = 2\n"
         self.check(text, text, None)

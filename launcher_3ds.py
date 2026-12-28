@@ -235,27 +235,69 @@ def game_stamp(cfg):
     return [SOURCES["game"][0], SOURCES["data"][0], os.path.normcase(cfg["ffxi_client_dir"]), found.st_size, int(found.st_mtime)]
 
 
+def _game_content(cfg):
+    """Game updates can preserve file size and the whole-second timestamp used by the original stamp."""
+    try:
+        with open(os.path.join(cfg["ffxi_client_dir"], "FFXiMain.dll"), "rb") as source:
+            return hashlib.file_digest(source, "sha256").hexdigest()
+    except OSError as err:
+        raise N3dsError("Could not read FFXiMain.dll. Check the game folder and close the updater.") from err
+
+
+def _check_pc_areas(kit, count):
+    """Validate the converter's area count and its two copies of Bastok Markets before any card write."""
+    base = Path(card_dir(kit)) / "3ds"
+    zones = base / "xinet/zones"
+    incomplete = "The PC area data is incomplete. Keep the card intact and rebuild the 3DS data on the PC."
+    try:
+        _plain(base, True)
+        _plain(base / "xinet", True)
+        _plain(base / "xizone", True)
+        _plain(zones, True)
+        found = {p.name: _plain(p).st_size for p in zones.iterdir() if re.fullmatch(r"z[0-9]+\.xz3", p.name)}
+        if len(found) != count or "z235.xz3" not in found or min(found.values()) < 68:
+            raise N3dsError(incomplete)
+        first = zones / "z235.xz3"
+        start = base / "xizone/zone.xz3"
+        if _plain(start).st_size != found[first.name]:
+            raise N3dsError(incomplete)
+        with first.open("rb") as a, start.open("rb") as b:
+            if hashlib.file_digest(a, "sha256").digest() != hashlib.file_digest(b, "sha256").digest():
+                raise N3dsError("The two cached copies of zone 235 disagree. Rebuild the 3DS data before copying.")
+    except OSError as err:
+        raise N3dsError(incomplete) from err
+
+
 def complete_conversion(result):
     """The converter's final event must identify the game and contain at least one area."""
     return (isinstance(result, dict) and isinstance(result.get("game"), str) and bool(result["game"].strip())
             and type(result.get("areas")) is int and result["areas"] > 0)
 
 
-def made_for(kit):
+def _receipt(kit):
     try:
         with open(os.path.join(home(kit), "made.json"), encoding="utf-8") as handle:
             result = json.load(handle)
-            return result.get("stamp") if complete_conversion(result) else None
+            return result if complete_conversion(result) else None
     except (OSError, ValueError, AttributeError):
         return None
 
 
+def made_for(kit):
+    return (_receipt(kit) or {}).get("stamp")
+
+
 def data_ready(kit, cfg):
-    return made_for(kit) == game_stamp(cfg) and not missing_files(kit, card_dir(kit))
+    receipt = _receipt(kit) or {}
+    if receipt.get("stamp") != game_stamp(cfg) or missing_files(kit, card_dir(kit)):
+        return False
+    # Existing receipts predate content stamps. Avoid invalidating hours of work on update.
+    return "game_content" not in receipt or receipt["game_content"] == _game_content(cfg)
 
 
 def make_data(kit, cfg, python, on_event, procs=None):
     stamp = game_stamp(cfg)
+    content = _game_content(cfg)
     free = gb(shutil.disk_usage(kit).free)
     if made_for(kit) is None and free < PC_ROOM_GB:
         raise N3dsError(f"The 3DS data needs about {PC_ROOM_GB} GB on this PC, and the launcher's drive has {free:.0f} GB free. "
@@ -280,8 +322,11 @@ def make_data(kit, cfg, python, on_event, procs=None):
     lost = missing_files(kit, card_dir(kit))
     if lost:
         raise N3dsError("The data is not whole: " + ", ".join(sorted(lost)) + ". Press Set up to make what is missing.")
+    if game_stamp(cfg) != stamp or _game_content(cfg) != content:
+        raise N3dsError("The game changed during conversion. Finish updating it and run Set up my 3DS again.")
+    _check_pc_areas(kit, done["areas"])
     with open(os.path.join(home(kit), "made.json"), "w", encoding="utf-8") as handle:
-        json.dump({"stamp": stamp, "game": done.get("game"), "areas": done.get("areas")}, handle)
+        json.dump({"stamp": stamp, "game_content": content, "game": done["game"], "areas": done["areas"]}, handle)
     return done
 
 
@@ -485,6 +530,8 @@ def set_up(kit, cfg, root, on_event, procs=None):
         part("Making the 3DS data")
         with Awake():
             make_data(kit, cfg, python, on_event, procs)
+    else:
+        _check_pc_areas(kit, (_receipt(kit) or {}).get("areas"))
     if not root:
         return {"app": None, "missing": []}
     if not os.path.isdir(root):

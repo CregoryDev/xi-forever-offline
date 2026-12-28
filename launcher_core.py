@@ -2484,7 +2484,7 @@ def graphics_choices(values):
     return out
 
 
-def borderless_size(fallback):
+def borderless_size(fallback, *, fullscreen=False):
     """Ask again at PLAY. A Linux launcher left open across docking can have an old Tk screen size."""
     if IS_LINUX:
         try:
@@ -2493,18 +2493,24 @@ def borderless_size(fallback):
             # Borderless windows start at (0, 0). Avoid the combined width of an extended desktop.
             # Staggered displays can leave (0, 0) empty. Prefer the primary output
             # in that case, then another active display before the combined Tk size.
-            fallback_output = None
+            fallback_output = origin = None
             for output in re.finditer(r"^[ \t]*\S+[ \t]+connected[ \t]+(primary[ \t]+)?(\d+)x(\d+)([+-]\d+)([+-]\d+)(?:\s|$)",
                                       info, re.MULTILINE):
                 size = int(output[2]), int(output[3])
                 if size[0] < 640 or size[1] < 480:
                     continue
-                if int(output[4]) == 0 and int(output[5]) == 0:
+                # In exclusive fullscreen use the primary display. The origin may
+                # still belong to a much larger external panel after re-docking.
+                if fullscreen and output[1]:
                     return size
+                if int(output[4]) == 0 and int(output[5]) == 0:
+                    if not fullscreen:
+                        return size
+                    origin = size
                 if output[1] or fallback_output is None:
                     fallback_output = size
-            if fallback_output:
-                return fallback_output
+            if origin or fallback_output:
+                return origin or fallback_output
         except (OSError, subprocess.SubprocessError):
             pass
     return fallback

@@ -162,7 +162,9 @@ def make_bundle(kit, server_dir, logs_dir=None, out_dir=None, now=None, ashita_d
     def add(archive, name, data):
         """Adds it when its packed size still fits; False when it does not."""
         packed = len(zlib.compress(data, 6)) + 128
-        if packed > room["left"] and name == "server-log/map-server.log":
+        is_map = name == "server-log/map-server.log"
+        is_session = name.startswith(("ashita/logs/", "vanacore/logs/")) or name.lower() == "logs/launcher.log"
+        if packed > room["left"] and (is_map or is_session):
             # Keep the recent timeout window when the full noisy map log cannot fit.
             # Leave some space for the client logs and start at a complete line.
             budget = max(0, (room["left"] - 512) // 2)
@@ -171,7 +173,8 @@ def make_bundle(kit, server_dir, logs_dir=None, out_dir=None, now=None, ashita_d
                 if 0 <= boundary < len(data) - 1:
                     data = data[boundary + 1:]
                     packed = len(zlib.compress(data, 6)) + 128
-                    notes.append(f"Map log shortened to the newest {len(data)} bytes to fit the report.")
+                    label = "Map log" if is_map else name
+                    notes.append(f"{label} shortened to the newest {len(data)} bytes to fit the report.")
         if packed > room["left"]:
             full_up.append(name)
             return False
@@ -382,7 +385,7 @@ def add_ashita(archive, add, ashita_dir):
             data, _cut = tail(full, FILE_TAIL)
         except OSError:
             continue
-        if add(archive, "ashita/logs/" + os.path.basename(full), data):
+        if add(archive, "ashita/logs/" + os.path.basename(full), blank_login(data)):
             count += 1
     notes.append(f"ashita: {count} session log(s), the newest" if logs else "ashita: no session logs in Ashita\\logs")
 

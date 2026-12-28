@@ -174,6 +174,28 @@ class VisitorItems(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT slot,itemId FROM char_inventory ORDER BY slot").fetchall(),
                          [(1, 4151), (2, 515)])
 
+    def test_two_displaced_pearls_one_inventory_slot_keeps_the_worn_one(self):
+        self.db.execute("CREATE TABLE char_equip(charid INTEGER, equipslotid INTEGER, slotid INTEGER, containerid INTEGER)")
+        self.db.execute("INSERT INTO char_inventory VALUES (1, 0, 2, 4112, 1)")
+        cols = ["location", "slot", "itemId", "quantity"]
+        worn = [(["equipslotid", "slotid", "containerid"], [16, 2, 0])]
+        storage = {"char_storage": {"cols": ["inventory", "safe"], "rows": [[3, 1]]}}
+        self.assertEqual(pp._put_back_kept(self.cur, 1, [(cols, [0, 1, 514, 1]), (cols, [0, 2, 515, 1])],
+                                           worn, storage), [])
+        self.assertEqual(self.db.execute("SELECT * FROM char_equip").fetchall(), [(1, 16, 3, 0)])
+        self.assertEqual(self.db.execute("SELECT location,slot,itemId FROM char_inventory ORDER BY location,slot").fetchall(),
+                         [(0, 1, 4151), (0, 2, 4112), (0, 3, 515), (1, 1, 514)])
+
+    def test_backup_name_collision_never_overwrites_the_first_return(self):
+        import tempfile
+        self.arrive()
+        with tempfile.TemporaryDirectory() as folder, patch.object(pp.time, "strftime", return_value="same"):
+            prior = Path(folder) / "home-Testhero-same.zip"
+            prior.write_bytes(b"earlier backup")
+            result = pp.come_home(self.db, self.return_file(), backup_dir=folder)
+            self.assertEqual(prior.read_bytes(), b"earlier backup")
+            self.assertEqual(pp.unpack(Path(result["backup"]).read_bytes())["kind"], "backup")
+
     def test_spare_storage_never_equips_a_pearl_over_a_gift(self):
         self.db.execute("CREATE TABLE char_equip(charid INTEGER, equipslotid INTEGER, slotid INTEGER, containerid INTEGER)")
         worn = [(["equipslotid", "slotid", "containerid"], [16, 1, 0])]

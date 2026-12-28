@@ -12,6 +12,10 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Two new switches in RULES > Optional jobs, both off by default: Scholar and Dancer, and Geomancer and Rune Fencer. They are fitted to the level 75 cap, and squadmates and bots can play them too. Thanks wildcabbagepatch.
 • With a switch on, Guslam in Upper Jeuno opens the jobs from level 30, and !af shows where you are with their armor. The (i) next to the switch says how to get everything. Era+ characters can play them too; Era keeps its 18 jobs.
 
+### A menu for PS2 players
+• Say !ps2 opens a menu you can use with a controller: call, dismiss and order your squad, see a mate's gear and levels, and join StinkShell. !xifo opens the same menu, on any client.
+• The StinkShell part starts with your world by itself. Nothing is sent before you choose Join public chat.
+
 ### Squads and Gambits
 • Beastmaster squadmates bring their jug pets into an arena and out again, and a mate says ok to Call Beast only once its pet is out. An order given right as everyone arrives waits a moment instead of getting lost. Without a jug it uses its free supplies, when those are on. Thanks Josh.
 • Dragoons, Summoners and Puppetmasters bring their wyverns, spirits, avatars and automatons into an arena and out again too.
@@ -32,7 +36,12 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • A squadmate keeps its own Adventurer Coupon and no longer hands it to you.
 • A puller that can't reach a monster in time leaves it alone for two minutes and picks another.
 • Bots in a party join the next fight when their leader still faces the monster it just killed.
-• After a kill, bots go for a monster that is awake and attacking your party before one that was put to sleep.
+• After a kill, bots go for a monster that is awake and attacking your party before one that was put to sleep, also when they hold a camp or follow a plan, and when you cast the Sleep yourself.
+• A healer set to Far looks for another spot at that distance when it can't reach the one who needs curing.
+• A Thief's Trick Attack goes to your party's tank when the tank is in place.
+• The Squads menu shows a synced mate's real level, and the chat no longer announces a level cap that changed nothing.
+• A puller lets go of a monster it could not reach, so the camp goes on to the next one.
+• A follower beside its leader helps when a monster attacks the leader on the road.
 • A squadmate called with a full bag gets its saved outfit back: it moves one piece it isn't wearing to a wardrobe to make room.
 • Auto gear for Summoners counts the accuracy a piece gives the avatar.
 • Ask a Thief to Steal without a target, and it goes for the one awake monster attacking your party. With more than one, it still needs you to pick.
@@ -53,6 +62,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Agado-Pugado in Rabao starts or repeats Trial by Wind for you during Carbuncle Debacle.
 • A Conquest guard who turns you down says why: your rank, too few points, or a requirement you don't meet. The Experience band menu is no longer cut off.
 • Bots in a city no longer look for a way to the city they are standing in.
+• Bot parties in the field leave a monster alone once a player has claimed it.
 • When Mog House Storage is full, the game is told again how much room it has.
 
 ### Chocobo Raising
@@ -98,7 +108,10 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • XIFO: the tool gear page no longer mixes up two characters' gear.
 • XIFO: at skill 100, fishing and crafting no longer send you to a guild test that isn't there. Veteran (100) is the top rank.
 • Linux: an update is offered once both the launcher and the server are ready, not one before the other.
-• Linux: fullscreen uses the right size after you undock.
+• The Remapster maps go first when you turn them on, so another map pack no longer hides them.
+• 3DS setup notices when the game changed or an area is missing, before it writes to your card.
+• Linux: fullscreen uses the right size after you undock, and your main screen when you have two.
+• Linux: an AI model you already have is no longer offered as a new download when Ollama isn't running.
 • Linux: the AI model's status is read from the right folder, so it does not ask to download it again.
 
 ### VanaSync 0.21.0

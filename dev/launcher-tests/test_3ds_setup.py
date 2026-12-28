@@ -591,6 +591,62 @@ class SetUp(Folders):
         n3ds.set_up(self.kit, self.cfg, None, self.events.append)
         self.assertTrue(n3ds.data_ready(self.kit, self.cfg))
 
+    def test_same_size_and_timestamp_game_change_invalidates_new_receipt(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        game = Path(self.game) / "FFXiMain.dll"
+        stamp = game.stat()
+        game.write_bytes(b"updating")
+        os.utime(game, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        self.assertEqual(n3ds.made_for(self.kit), n3ds.game_stamp(self.cfg))
+        self.assertFalse(n3ds.data_ready(self.kit, self.cfg))
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        self.assertEqual(len(self.made), 2)
+
+    def test_existing_receipt_is_reusable_when_game_has_not_changed(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        path = Path(n3ds.home(self.kit)) / "made.json"
+        receipt = json.loads(path.read_text())
+        receipt.pop("game_content")
+        path.write_text(json.dumps(receipt))
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        self.assertEqual(len(self.made), 1)
+
+    def test_game_changed_during_conversion_gets_no_stamp_or_sd_copy(self):
+        make = n3ds.run_events
+        def change(*args):
+            done = make(*args)
+            (Path(self.game) / "FFXiMain.dll").write_bytes(b"updated")
+            return done
+        with mock.patch.object(n3ds, "run_events", change):
+            with self.assertRaisesRegex(n3ds.N3dsError, "game changed"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertFalse(n3ds.made_for(self.kit))
+        self.assertEqual(os.listdir(self.sd), [])
+
+    def test_damaged_pc_zone_cache_stops_before_normal_card_copy(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        first = Path(n3ds.card_dir(self.kit)) / "3ds/xinet/zones/z235.xz3"
+        for content, reason in ((b"q" * 200, "zone 235"), (b"z" * 67, "incomplete"), (None, "incomplete")):
+            if content is None:
+                first.unlink()
+            else:
+                first.write_bytes(content)
+            with self.assertRaisesRegex(n3ds.N3dsError, reason):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            self.assertEqual(os.listdir(self.sd), [])
+
+    def test_converter_cannot_certify_missing_zone_with_only_startup_files(self):
+        make = n3ds.run_events
+        def incomplete(*args):
+            done = make(*args)
+            (Path(n3ds.card_dir(self.kit)) / "3ds/xinet/zones/z235.xz3").unlink()
+            return done
+        with mock.patch.object(n3ds, "run_events", incomplete):
+            with self.assertRaisesRegex(n3ds.N3dsError, "incomplete"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertFalse(n3ds.made_for(self.kit))
+        self.assertEqual(os.listdir(self.sd), [])
+
     def test_incomplete_cached_receipt_cannot_skip_conversion(self):
         n3ds.set_up(self.kit, self.cfg, None, self.events.append)
         receipt = {"stamp": n3ds.game_stamp(self.cfg), "game": None, "areas": None}

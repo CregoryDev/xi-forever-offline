@@ -226,7 +226,7 @@ def status(item, kit, ashita, state=None, server=None):
         model = item["source"]["model"]
         models = ollama_models(kit=kit)
         if models is None:   # Linux: the launcher stops its own Ollama on exit, including an update restart
-            return None, ""
+            return None, model if _local_model_files(model) else ""
         have = model in models or model + ":latest" in models
         return have, model if have else ""
     if item.get("check_system"):             # something Windows itself keeps (the Visual C++ runtime)
@@ -305,6 +305,38 @@ def forget_place(kit, kind, name):
 def ollama_models_dir():
     """Where Ollama keeps the models it downloaded."""
     return os.environ.get("OLLAMA_MODELS") or os.path.join(os.path.expanduser("~"), ".ollama", "models")
+
+
+def _local_model_files(model):
+    """A disk hint only. The service may run under a different account or use a different store."""
+    if PLATFORM != "linux" or os.environ.get("OLLAMA_HOST"):
+        return False
+    component = r"[a-z0-9][a-z0-9._-]*"
+    match = re.fullmatch(f"({component})(?::({component}))?", model, re.I)
+    if not match:
+        return False
+    try:
+        from pathlib import Path
+        root = Path(ollama_models_dir()).resolve()
+        manifest = (root / "manifests/registry.ollama.ai/library" / match[1] / (match[2] or "latest")).resolve()
+        if root not in manifest.parents or not manifest.is_file() or manifest.stat().st_size > 1 << 20:
+            return False
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        layers = data["layers"]
+        if not isinstance(layers, list) or not any(
+                isinstance(layer, dict) and layer.get("mediaType") == "application/vnd.ollama.image.model"
+                for layer in layers):
+            return False
+        for entry in [data["config"], *layers]:
+            digest, size = entry["digest"], entry["size"]
+            if type(size) is not int or size <= 0 or not re.fullmatch("sha256:[a-f0-9]{64}", digest):
+                return False
+            blob = (root / "blobs" / digest.replace(":", "-")).resolve()
+            if root not in blob.parents or not blob.is_file() or blob.stat().st_size != size:
+                return False
+        return True
+    except (KeyError, TypeError, ValueError, RuntimeError, OSError):
+        return False
 
 
 def ollama_uninstaller():
@@ -884,7 +916,7 @@ def import_gguf(gguf_path, name=None, log=print, run=None):
     return name
 
 
-def pull_model(model, log=print, popen=None, only_missing=False, kit=None):
+def pull_model(model, log=print, popen=None, only_missing=False, kit=None, probe_only=False):
     """ollama pull <model>, starting Ollama first when it is not running. Reports progress about every 20 seconds."""
     import subprocess
     exe = find_ollama(kit)
@@ -902,6 +934,9 @@ def pull_model(model, log=print, popen=None, only_missing=False, kit=None):
     if only_missing and (model in models or model + ":latest" in models):
         log(f"AI model {model} is already installed.")
         return
+    if probe_only or (only_missing and _local_model_files(model)):
+        raise RuntimeError("Local model files exist, but Ollama cannot see them. Check OLLAMA_MODELS "
+                           "and the service account before choosing Install again.")
     proc = (popen or subprocess.Popen)([exe, "pull", model], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                        creationflags=NO_WINDOW)
     last, buffer = 0.0, b""
@@ -933,7 +968,19 @@ def _download_part(url, part, name, log, chunk):
     """One connection's worth of a download into `part`, carrying on from what is already there. Raises StoppedEarly
     (the part is kept) when the connection closes before the size the server promised."""
     have = os.path.getsize(part) if os.path.exists(part) else 0
-    with _open_url(url, 60, {"Range": f"bytes={have}-"} if have else None) as response:
+    try:
+        stream = _open_url(url, 60, {"Range": f"bytes={have}-"} if have else None)
+    except urllib.error.HTTPError as error:
+        if error.code != 416 or not have:
+            raise
+        # The prior file may have changed in size. Never install a rejected part.
+        error.close()
+        log(f"   {name} cannot resume at the saved offset. Requesting the full file.")
+        stream = _open_url(url, 60, None)
+        have = 0
+    with stream as response:
+        if getattr(response, "status", 200) not in (200, 206):
+            raise StoppedEarly("Unexpected download status. The saved part is unchanged.")
         promised = _promised_size(response)
         if getattr(response, "status", 200) == 206:
             # A proxy can return just one segment, or a range at the wrong offset.
@@ -1253,7 +1300,8 @@ def install(item, kit, ashita, fetch=_get, log=print, server=None, run=None, kee
 
 def _install(item, kit, ashita, fetch, log, server, run, started, remove_old=True):
     if item["source"]["type"] == "ollama_model":
-        pull_model(item["source"]["model"], log=log, only_missing=item.get("check_model_first", False), kit=kit)
+        pull_model(item["source"]["model"], log=log, only_missing=item.get("check_model_first", False), kit=kit,
+                   probe_only=item.get("model_probe_only", False))
         return item["source"]["model"]
     root = target_root(item, kit, ashita, server)
     if not root:

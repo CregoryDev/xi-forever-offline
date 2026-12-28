@@ -173,6 +173,32 @@ class VanaCoreBundle(unittest.TestCase):
         self.assertIn("shortened", about)
         self.assertEqual((self.kit / "server/log/map-server.log").read_bytes(), raw)
 
+    def test_recent_map_and_client_failures_survive_together_under_pressure(self):
+        rng = random.Random(18)
+        lines = b"".join(rng.randbytes(100).hex().encode() + b"\n" for _ in range(3000))
+        self.put("server/log/map-server.log", lines + b"10:22:00 map timeout\n")
+        self.put("Ashita/logs/current.txt", lines + b"--user fixture --password hidden\n10:22:01 fault\n")
+        self.put("logs/launcher.log", lines + b"10:22:02 game closed\n")
+        with patch.object(reports, "ZIP_LIMIT", 180000):
+            files, about = self.bundle()
+        self.assertTrue(files["server-log/map-server.log"].endswith(b"10:22:00 map timeout\n"))
+        self.assertTrue(files["ashita/logs/current.txt"].endswith(b"--user *** --password ***\n10:22:01 fault\n"))
+        self.assertTrue(files["logs/launcher.log"].endswith(b"10:22:02 game closed\n"))
+        self.assertIn("current.txt shortened", about)
+        self.assertNotIn(b"hidden", files["ashita/logs/current.txt"])
+        self.assertIn(b"hidden", (self.kit / "Ashita/logs/current.txt").read_bytes())
+
+    def test_noisy_vanacore_keeps_its_last_session_error(self):
+        self.install()
+        self.starts(VANACORE)
+        rng = random.Random(19)
+        lines = b"".join(rng.randbytes(100).hex().encode() + b"\n" for _ in range(3000))
+        self.put("VanaCore/logs/session.log", lines + b"--user test --pass dummy\nLAST FAULT\n")
+        with patch.object(reports, "ZIP_LIMIT", 165000):
+            files, about = self.bundle(ON)
+        self.assertTrue(files["vanacore/logs/session.log"].endswith(b"--user *** --pass ***\nLAST FAULT\n"))
+        self.assertIn("session.log shortened", about)
+
     def test_single_huge_line_is_omitted_instead_of_sliced(self):
         self.put("server/log/map-server.log", random.Random(33).randbytes(200000).hex().encode())
         with patch.object(reports, "ZIP_LIMIT", 120000):

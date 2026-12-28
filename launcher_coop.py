@@ -2470,8 +2470,13 @@ def zone_address(cfg, connect=None):
 
 
 def set_zone_address(cfg, address, connect=None, expected=None):
-    if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", str(address)):
-        raise CoopError("The game server needs a number address like 192.168.1.20 for the world.")
+    import ipaddress
+    try:
+        route = ipaddress.IPv4Address(str(address))
+    except ValueError:
+        raise CoopError("The game server needs an IPv4 address like 192.168.1.20 for the world.") from None
+    if route.is_unspecified or route.is_multicast or str(route) == "255.255.255.255":
+        raise CoopError("The server needs a reachable host address for zoning.")
     conn = (connect or (lambda: pp.connect(cfg)))()
     try:
         cur = conn.cursor()

@@ -503,7 +503,8 @@ def apply_boot_lang(boot_ini, lang):
         return False
     with open(boot_ini, "r", encoding="utf-8-sig", newline="") as handle:
         text = handle.read()
-    flag = re.compile(r'"(?:\\.|[^"\\])*"|(?<!\S)--lang(?:[ \t]*=[ \t]*|[ \t]+)(?:"[^"]*"|(?!-)\S+)', re.I)
+    flag = re.compile(r'"(?:\\.|[^"\\])*"|(?<!\S)--lang(?=[ \t=]|$)'
+                      r'(?:(?:[ \t]*=[ \t]*|[ \t]+)(?:"[^"]*"|(?!-)\S+)|[ \t]*=)?', re.I)
     loader = re.compile(r"(?im)^([ \t]*command[ \t]*=[ \t]*)([^\r\n]*)")
     viewer = re.compile(r"(?im)^([ \t]*playonline[ \t]*=[ \t]*)[123](?=[ \t]*(?:[;#]|\r?$))")
 

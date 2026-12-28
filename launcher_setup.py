@@ -738,7 +738,15 @@ def custom_inventory_problem(cfg, log=print, run=subprocess.run):
 
     try:
         # Check the indexed definitions first. Only scan inventory if some are unknown.
-        defined = "SELECT itemid FROM item_basic WHERE itemid IN (%s)" % ",".join(map(str, sorted(known)))
+        # An interrupted import can leave the name present but the corresponding
+        # equipment row absent. Both tables are supplied by the same ring scripts.
+        def exists_for(column):
+            return ("(b.itemid IS NOT NULL AND (b.itemid NOT IN (%s) OR EXISTS "
+                    "(SELECT 1 FROM item_equipment e WHERE e.itemId = %s)))" %
+                    (",".join(map(str, sorted(PANKRATION_RINGS))), column))
+
+        defined = ("SELECT b.itemid FROM item_basic b WHERE b.itemid IN (%s) AND " %
+                   ",".join(map(str, sorted(known)))) + exists_for("b.itemid")
         missing = known - query(defined)
         if missing & PANKRATION_RINGS:
             try:
@@ -750,7 +758,7 @@ def custom_inventory_problem(cfg, log=print, run=subprocess.run):
             return None
         owned = missing & query("SELECT DISTINCT i.itemId FROM char_inventory i "
                                 "LEFT JOIN item_basic b ON b.itemid = i.itemId "
-                                "WHERE b.itemid IS NULL AND i.itemId IN (%s)" %
+                                "WHERE NOT " + exists_for("i.itemId") + " AND i.itemId IN (%s)" %
                                 ",".join(map(str, sorted(missing))))
     except (OSError, RuntimeError, ValueError, KeyError) as problem:
         log(f"Database: custom item check skipped ({problem}).")

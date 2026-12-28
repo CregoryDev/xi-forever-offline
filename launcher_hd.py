@@ -75,7 +75,7 @@ DIRECT = (
      "ref": "831bf3f2a27cc8581cb098af554f07bf70707420", "url": "https://remapster.com", "only": "dats/1024",
      "by": "The Remapster project (Akaden and the map artists), CC BY-SA 4.0",
      "note": "Hand-drawn, much clearer in-game maps (/map) for the cities, the open world, the strongholds and many "
-             "dungeons; zones it has not redrawn keep the game's own map. Installed switched off; turn it on below."},
+             "dungeons. Turn it on below to load these maps first. Move it down to prefer another pack."},
 )
 ARCHIVES = (".zip", ".rar", ".7z")
 PACK_DIR = re.compile(r"^(rom\d?|sound\d?)$", re.I)        # the game-data folders XIPivot overlays
@@ -411,10 +411,16 @@ def installed(ashita):
 
 
 def set_on(ashita, name, on):
-    """Lists the pack in pivot.ini (at the end: what is already there keeps winning) or takes it off the list."""
-    names = [n for n in read_overlays(ashita) if n.lower() != name.lower()]
+    """Enable newly selected Remapster maps above full HD packs, leaving manual order intact on refresh."""
+    current = read_overlays(ashita)
+    names = [n for n in current if n.lower() != name.lower()]
     if on:
-        names.append(name)
+        if name.lower() == "remapster":
+            if len(names) != len(current):
+                return current
+            names.insert(0, name)
+        else:
+            names.append(name)
     return write_overlays(ashita, names)
 
 
@@ -594,7 +600,7 @@ def install(source, ashita, kit=None, log=print, run=None, tools=None, free=None
             infos = {info.filename: info for info in archive.infolist() if not info.is_dir()}
             roots = pack_roots(list(infos))
             if only:
-                roots = {r: v for r, v in roots.items() if (r + "/").lower().endswith(only.strip("/").lower() + "/")}
+                roots = {r: v for r, v in roots.items() if ("/" + r.strip("/").lower()).endswith("/" + only.strip("/").lower())}
             names = root_names(roots, source)
             if name and len(roots) == 1:
                 names = {root: folder_name(name) for root in roots}

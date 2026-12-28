@@ -38,6 +38,54 @@ class ReturnTests(unittest.TestCase):
     def ops(self):
         return [c.args[1]["op"] for c in self.request.call_args_list]
 
+    def retry_export(self, original, online=False):
+        self.path = Path(self.kit) / "guest-Aster-fixture-7.zip"
+        self.path.write_bytes(original)
+        db = Mock()
+        row = (12, 14, "left", "visit", 7, "home", 31, "Aster", "{}", str(self.path))
+        with patch.object(pp, "world_identity", return_value={"id": "host"}), patch.object(pp, "_one", return_value=row), \
+                patch.object(pp, "is_online", return_value=online), patch.object(pp, "local_layout", return_value={}), \
+                patch.object(pp, "squad_layout", return_value={}), patch.object(pp, "_read", return_value={}), \
+                patch.object(pp, "_read_squad", return_value={}):
+            data, generation = pp.export_guest(db, "fixture", final=True, save_dir=self.kit)
+        self.assertEqual(self.path.read_bytes(), original)
+        self.db = db
+        return data, generation
+
+    def saved(self, **changes):
+        return pp.pack(dict(pp._make("return", {}, "Aster", {"id": "host"}, {"world": "home", "charid": 31},
+                                     "visit", 7, "test"), **changes))
+
+    def test_intact_final_is_returned_byte_for_byte(self):
+        original = self.saved()
+        self.assertEqual(self.retry_export(original), (original, 7))
+        self.db.commit.assert_not_called()
+
+    def test_broken_or_wrong_final_rebuilds_without_overwriting_original(self):
+        for original in (b"PK", self.saved(kind="checkpoint"), self.saved(nonce="old"), self.saved(generation=5),
+                         self.saved(home={"world": "home", "charid": 99}), self.saved(world={"id": "old"})):
+            with self.subTest(length=len(original)):
+                data, generation = self.retry_export(original)
+                recovered = pp.unpack(data)
+                self.assertEqual((generation, recovered["generation"], recovered["nonce"]), (8, 8, "visit"))
+                self.assertIn(data, [path.read_bytes() for path in self.path.parent.glob("guest-Aster-fixture-8*.zip")])
+                self.db.commit.assert_called_once()
+
+    def test_rebuild_never_truncates_an_existing_generation_or_part(self):
+        old = Path(self.kit) / "guest-Aster-fixture-8.zip"
+        part = Path(self.kit) / "guest-Aster-fixture-8-1.zip.part"
+        old.write_bytes(b"earlier")
+        part.write_bytes(b"other")
+        data, _ = self.retry_export(b"bad")
+        self.assertEqual((old.read_bytes(), part.read_bytes()), (b"earlier", b"other"))
+        self.assertEqual((old.parent / "guest-Aster-fixture-8-2.zip").read_bytes(), data)
+
+    def test_unusable_final_never_rebuilds_an_online_character(self):
+        with self.assertRaisesRegex(pp.PassportError, "still in the game"):
+            self.retry_export(b"bad", online=True)
+        self.assertEqual(self.path.read_bytes(), b"bad")
+        self.assertFalse((self.path.parent / "guest-Aster-fixture-8.zip").exists())
+
     def test_success_stays_one_roundtrip_each_way(self):
         self.assertEqual(self.home([self.final, self.done])["notes"], [])
         self.assertEqual(self.ops(), ["go_home", "confirm_home"])

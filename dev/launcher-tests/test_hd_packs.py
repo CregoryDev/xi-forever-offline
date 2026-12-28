@@ -258,6 +258,23 @@ class HdPacks(unittest.TestCase):
         self.assertEqual(done[0]["name"], "NextHD-Package")
         self.assertTrue(os.path.exists(self.dats("NextHD-Package", "ROM9", "3", "4.DAT")))
 
+    def test_selected_remapster_maps_win_over_an_existing_hd_pack(self):
+        hd.write_overlays(self.ashita, ["Icons", "NextHD"])
+        self.assertEqual(hd.set_on(self.ashita, "Remapster", True), ["Remapster", "Icons", "NextHD"])
+        hd.move(self.ashita, "Remapster", False)
+        self.assertEqual(hd.set_on(self.ashita, "remapster", True), ["Icons", "Remapster", "NextHD"])
+        self.assertEqual(hd.set_on(self.ashita, "Remapster", False), ["Icons", "NextHD"])
+
+    def test_map_set_must_match_complete_path_segments(self):
+        z = make_zip(os.path.join(self.tmp, "maps.zip"), {"maps/dats/1024/ROM/1/1.DAT": b"map",
+                     "maps/olddats/1024/ROM/1/1.DAT": b"stale", "maps/dats/2048/ROM/1/1.DAT": b"large"})
+        done = hd.install(z, self.ashita, self.kit, log=self.said.append, name="Remapster", only="dats/1024",
+                          switch_on=False)
+        self.assertEqual([p["name"] for p in done], ["Remapster"])
+        with open(self.dats("Remapster", "ROM", "1", "1.DAT"), "rb") as f:
+            self.assertEqual(f.read(), b"map")
+        self.assertEqual(hd.read_overlays(self.ashita), [])
+
     def test_second_pack_goes_after_the_first_and_again_changes_nothing(self):
         a = make_zip(os.path.join(self.tmp, "A.zip"), {"PackA/ROM/1/1.DAT": b"a"})
         b = make_zip(os.path.join(self.tmp, "B.zip"), {"PackB/ROM/1/1.DAT": b"b", "PackC/ROM/1/1.DAT": b"c"})

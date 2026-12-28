@@ -127,6 +127,81 @@ class LinuxKitModel(unittest.TestCase):
         self.listed = self.enterContext(patch.object(tp, "ollama_list", return_value=ModelRestart.present))
         self.enterContext(patch.object(tp.time, "sleep"))
 
+    def disk(self):
+        import json
+        store = Path(self.kit) / "models"
+        self.enterContext(patch.dict(os.environ, {"OLLAMA_MODELS": str(store), "OLLAMA_HOST": ""}))
+        manifest = store / "manifests/registry.ollama.ai/library/gemma4/12b"
+        manifest.parent.mkdir(parents=True)
+        (store / "blobs").mkdir()
+        config = {"digest": "sha256:" + "a" * 64, "size": 2}
+        model = {"digest": "sha256:" + "b" * 64, "size": 2, "mediaType": "application/vnd.ollama.image.model"}
+        manifest.write_text(json.dumps({"layers": [model], "config": config}))
+        for entry in [model, config]:
+            (store / "blobs" / entry["digest"].replace(":", "-")).write_bytes(b"ok")
+        self.listed.return_value = (1, "")
+        return manifest, store / "blobs" / ("sha256-" + "b" * 64)
+
+    def test_stopped_service_downloads_row_checks_without_reinstalling(self):
+        import ast
+        from unittest.mock import MagicMock
+        manifest, _ = self.disk()
+        script = (Path(KIT) / "launcher_gui.pyw").read_text(encoding="utf-8-sig")
+        show = next(n for n in ast.walk(ast.parse(script)) if isinstance(n, ast.FunctionDef)
+                    and n.name == "show_downloads")
+        view, widgets = MagicMock(), MagicMock()
+        view.cfg, view.dl_filter = {}, None
+        scope = dict.fromkeys("BG FG GREEN DIM PANEL ACCENT UI_FONT".split(), "")
+        scope.update(tk=widgets, tp=tp, HERE=self.kit, IS_WINDOWS=False)
+        exec(compile(ast.Module(body=[show], type_ignores=[]), "launcher_gui.pyw", "exec"), scope)
+        item = dict(ModelRestart.item, id="aimodel", name="AI model (gemma4:12b)", author="", homepage="", license="")
+        with patch.object(tp, "load_manifest", return_value=[item]), patch.object(tp, "load_state", return_value={}), \
+                patch.object(tp, "known_latest", return_value={}):
+            scope["show_downloads"](view)
+            labels = [call.kwargs["text"] for call in widgets.Label.call_args_list]
+            self.assertIn("Installed locally. Ollama unavailable.", labels)
+            self.assertEqual([c.kwargs["text"] for c in widgets.Button.call_args_list], ["Check Ollama"])
+            widgets.Button.call_args.kwargs["command"]()
+            check = view.install_download.call_args.args[0]
+            self.assertTrue(check["check_model_first"])
+            manifest.unlink()
+            self.listed.return_value = ModelRestart.empty
+            with self.assertRaisesRegex(RuntimeError, "OLLAMA_MODELS"):
+                tp.install(check, self.kit, "", log=lambda _: None)
+            self.run.assert_not_called()
+            self.listed.return_value = ModelRestart.present
+            widgets.reset_mock()
+            scope["show_downloads"](view)
+            self.assertTrue(any(c.kwargs["text"].startswith("installed gemma4:12b")
+                                for c in widgets.Label.call_args_list))
+
+    def test_stopped_service_with_files_is_not_a_missing_model(self):
+        self.disk()
+        self.assertEqual(tp.status(ModelRestart.item, self.kit, ""), (None, "gemma4:12b"))
+        self.run.assert_not_called()
+
+    def test_incomplete_and_invalid_stores_do_not_count(self):
+        manifest, blob = self.disk()
+        blob.write_bytes(b"x")
+        self.assertFalse(tp._local_model_files("gemma4:12b"))
+        blob.unlink()
+        self.assertFalse(tp._local_model_files("gemma4:12b"))
+        manifest.write_text("[]")
+        self.assertFalse(tp._local_model_files("gemma4:12b"))
+        self.assertFalse(tp._local_model_files("../gemma4:12b"))
+
+    def test_remote_hosts_never_use_disk_hints(self):
+        self.disk()
+        os.environ["OLLAMA_HOST"] = "https://other.invalid"
+        self.assertEqual(tp.status(ModelRestart.item, self.kit, ""), (None, ""))
+
+    def test_check_does_not_pull_again_when_service_uses_another_store(self):
+        self.disk()
+        self.listed.side_effect = [(1, ""), ModelRestart.empty]
+        with self.assertRaisesRegex(RuntimeError, "OLLAMA_MODELS"):
+            tp.install(dict(ModelRestart.item, check_model_first=True), self.kit, "", log=lambda _: None)
+        self.assertEqual([c.args[0] for c in self.run.call_args_list], [[str(self.exe), "serve"]])
+
     def test_reads_the_same_kit_for_binary_and_model(self):
         self.assertEqual(tp.find_ollama(self.kit), str(self.exe))
         self.assertEqual(tp.status(ModelRestart.item, self.kit, ""), (True, "gemma4:12b"))

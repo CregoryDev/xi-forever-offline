@@ -2577,7 +2577,9 @@ class GraphicsTab(tk.Frame):
         if choices["screen_w"] != "":
             return choices
         size = self.winfo_screenwidth(), self.winfo_screenheight()
-        return core.display_graphics(choices, core.borderless_size(size) if at_play else size)
+        if at_play:
+            size = core.borderless_size(size, fullscreen=choices["window_mode"] == 0)
+        return core.display_graphics(choices, size)
 
     def show(self, values):
         for gid, var in self.v.items():
@@ -4827,7 +4829,8 @@ class App(tk.Tk):
             shown = "" if version in ("", "installed") else " " + version      # (2026-11-30) not "installed installed"
             text = ("installed" + shown) if installed else "not installed"
             if installed is None:
-                text = "Ollama unavailable. Model status unknown."
+                text = ("Installed locally. Ollama unavailable." if version
+                        else "Ollama unavailable. Model status unknown.")
             if item.get("required"):      # (2026-11-30, the user) the launcher needs it: always installed and kept current, no buttons
                 text = ("installed" + shown + "  -  always kept installed and up to date") if installed else \
                     "missing: the launcher installs it again when it starts"
@@ -4848,8 +4851,8 @@ class App(tk.Tk):
             label = "Open download page" if page_only else "Install" if not installed else \
                 {"newer": "Update", "current": "Reinstall"}.get(current, "Reinstall / update")
             if installed is None:
-                label = "Check / install"
-                item = dict(item, check_model_first=True)
+                label = "Check Ollama" if version else "Check / install"
+                item = dict(item, check_model_first=True, model_probe_only=bool(version))
             if not item.get("required"):
                 tk.Button(self.dl_rows, text=label, relief="flat", bg=PANEL if installed else ACCENT, fg=FG if installed else "white",
                           padx=10, command=lambda i=item: self.install_download(i)).grid(row=row * 2, column=2, sticky="w", pady=(6, 0))
@@ -6311,6 +6314,14 @@ class App(tk.Tk):
         time.sleep(2)
         self.check()
         core.check_server_start(self.procs, LOGS)
+        # Local PLAY and START WORLD share this map. PLAY THERE returns above.
+        # This is independent of the PC add-on and never joins a player.
+        try:
+            from dev.stinkshell.ps2 import ps2_stinkshell
+            self.ps2_chat = ps2_stinkshell.start_for_world(
+                cfg["server_dir"], self.procs.get("xi_map"), log=lambda text: self.q.put(("log", text)))
+        except Exception as e:
+            self.q.put(("log", f"PS2 StinkShell unavailable ({type(e).__name__}). The world can still run."))
         if hosting:
             try:
                 self.coop_tab.after_servers(self.say)
@@ -7501,6 +7512,13 @@ class App(tk.Tk):
             self.say(f"Auction house simulator did not start: {e}")
 
     def cleanup(self):
+        ps2_chat = getattr(self, "ps2_chat", None)
+        if ps2_chat is not None:
+            self.ps2_chat = None
+            try:
+                ps2_chat.stop()
+            except Exception:
+                pass
         had_servers = bool(self.procs)
         if had_servers:                                              # (2026-11-25) the character cards learn new levels
             try:                                                     # and places while the database is still up

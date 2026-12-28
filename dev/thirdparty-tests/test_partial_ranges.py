@@ -48,6 +48,25 @@ class Resume(unittest.TestCase):
                 self.assertEqual(self.part.read_bytes(), b"abc")
                 self.assertFalse(self.path.exists())
 
+    def test_rejected_stale_offset_restarts_once(self):
+        error = tp.urllib.error.HTTPError("fixture", 416, "Range", {}, None)
+        self.fetch([error, Reply(b"ok", length=2, status=200)])
+        self.assertEqual(self.path.read_bytes(), b"ok")
+        self.assertIsNone(self.response.call_args_list[-1].args[2])
+
+    def test_rejected_restart_retains_the_old_bytes(self):
+        def failure():
+            return tp.urllib.error.HTTPError("fixture", 416, "Range", {}, None)
+        with self.assertRaises(tp.urllib.error.HTTPError):
+            self.fetch([failure(), failure()])
+        self.assertEqual(self.part.read_bytes(), b"abc")
+        self.assertEqual(self.response.call_count, 2)
+
+    def test_204_is_not_a_download(self):
+        with self.assertRaises(tp.StoppedEarly):
+            self.fetch([Reply(b"", status=204)])
+        self.assertEqual(self.part.read_bytes(), b"abc")
+
     def test_a_server_restart_replaces_the_old_part(self):
         self.fetch([Reply(b"xyz", length=3, status=200)])
         self.assertEqual(self.path.read_bytes(), b"xyz")

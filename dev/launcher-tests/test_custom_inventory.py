@@ -21,6 +21,8 @@ class CustomInventory(unittest.TestCase):
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)
         self.db.execute("CREATE TABLE item_basic (itemid INTEGER PRIMARY KEY)")
+        self.db.execute("CREATE TABLE item_equipment (itemId INTEGER PRIMARY KEY)")
+        self.db.executemany("INSERT INTO item_equipment VALUES (?)", [(n,) for n in range(23876, 23891)])
         self.db.execute("CREATE TABLE char_inventory (itemId INTEGER, location INTEGER, slot INTEGER)")
         self.ids = tuple(it["id"] for it in items.ITEMS) + (
             23030, 23031, 23032, 23033, 23867, 23868, 23869, 23875, *range(23876, 23891), 25723, 25725,
@@ -99,6 +101,7 @@ class CustomInventory(unittest.TestCase):
                     return SimpleNamespace(returncode=1, stderr="locked")
                 first, last = (23887, 23891) if "exp_rings" in query else (23876, 23887)
                 self.db.executemany("REPLACE INTO item_basic VALUES (?)", [(n,) for n in range(first, last)])
+                self.db.executemany("REPLACE INTO item_equipment VALUES (?)", [(n,) for n in range(first, last)])
                 return SimpleNamespace(returncode=0, stdout="")
 
             cfg = dict(mariadb_dir="unused", db_pass="", db_name="test_world", server_dir=server)
@@ -117,7 +120,22 @@ class CustomInventory(unittest.TestCase):
                 self.assertEqual(len(sourced), 2)
                 self.assertIsNone(check())                      # and is not read in again
                 self.assertEqual(len(sourced), 2)
+                self.db.execute("DELETE FROM item_equipment WHERE itemId = 23880")
+                self.assertIsNone(check())
+                self.assertEqual(len(sourced), 4)
+                self.assertEqual(self.db.execute("SELECT count(*) FROM item_equipment").fetchone(), (15,))
         self.assertEqual(self.db.execute("SELECT * FROM char_inventory").fetchall(), [(23880, 0, 3)])
+
+    def test_equipment_only_gap_is_detected_even_with_all_basic_names_present(self):
+        self.db.executemany("INSERT INTO item_basic VALUES (?)", [(n,) for n in self.ids])
+        self.db.execute("DELETE FROM item_equipment")
+        self.assertIsNone(self.check_inventory())
+        for n in range(23876, 23891):
+            self.db.execute("INSERT INTO char_inventory VALUES (?, 0, 5)", (n,))
+            before = self.db.total_changes
+            self.assertIn(str(n), self.check_inventory())
+            self.assertEqual(self.db.total_changes, before)
+            self.db.execute("DELETE FROM char_inventory")
 
     def test_restore_pending_and_unavailable_database(self):
         self.assertIsNone(self.check_inventory(pending={}))

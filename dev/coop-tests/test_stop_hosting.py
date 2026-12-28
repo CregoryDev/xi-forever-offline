@@ -164,6 +164,15 @@ class StopHosting(unittest.TestCase):
         self.assertEqual(co.zone_address({}), self.address)
         self.assertFalse(self.tab.settings.get("zoneip_pending"))
 
+    def test_invalid_launch_route_never_replaces_home_or_host(self):
+        for address in ("192.0.2.999", "0.0.0.0", "239.1.1.1", "255.255.255.255"):
+            with self.subTest(address=address), self.assertRaises(co.CoopError):
+                co.set_zone_address({}, address)
+        self.connect.assert_not_called()
+        self.assertEqual(co.zone_address({}), self.address)
+        self.assertFalse(before_servers(self.tab))
+        self.assertEqual(co.zone_address({}), "127.0.0.1")
+
     def test_hosting_enabled_still_uses_host_address(self):
         self.tab.settings.update(enabled=True, hosting=True, address="192.0.2.26")
         with patch.object(co, "is_local_address", return_value=True):
