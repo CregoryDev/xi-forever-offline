@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.21.0 — Boss Chronicles Vol. 01 and the Boss Victory Fanfare (2026-12-27)
+
+J-NULL and NØX's four recordings for Boss Encounter Melodies, and the victory fanfare of their technical handoff v1.4.
+**Boss Encounter Melodies is still off until you switch it on, and the fanfare is off until you choose one.**
+
+- **New album: Melodies of Forever — Boss Chronicles Vol. 01 (A009):** The Tunnels Have Teeth (Guivre), A Throne Built on
+  Sorrow and When the Crown Breaks (the Shadow Lord's two parts), and the VanaSync Boss Victory Fanfare. "VanaSync version"
+  plays them in their fights, and the album plays in Playlist Mode when you pick it.
+- **Never on Radio:** the album is not offered to Radio, not listed there and never shuffled in, whatever is saved.
+- **Boss Victory Fanfare** (Game Sync > Boss Encounter Melodies): one short cue after any registered boss is really beaten.
+  Off, J-NULL × NØX's fanfare, or a track of your own with its start and length; the wait after the victory is 0 to 5
+  seconds. It never plays over a cutscene, into a new fight, in another area, or later than ten seconds after the victory.
+- **The skull is Boss Chronicles' own mark now**, in all four looks.
+- The add-on is 0.8.1: a victory is told for one second at least, also when nobody has a weapon drawn.
+- Not offered: the game's own level-up fanfare. VanaSync has no way to play it that is known to be safe.
+
 ## 0.20.0 — Boss Encounter Melodies, the pilot (2026-12-27)
 
 J-NULL and NØX's Boss Chronicles pilot v1.3, the two pilot bosses. **Off until you switch it on**; off, everything plays

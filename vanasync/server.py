@@ -159,6 +159,9 @@ def load_shared():
                        if isinstance(t, dict) and isinstance(t.get("no"), int) and clean_text(t.get("title"))]
             sets[-1].update({"project": clean_text(entry.get("project")), "planned": planned[:40],
                              "size": entry["size"] if isinstance(entry.get("size"), int) else 0})
+            # (0.21.0, J's Boss Chronicles Vol. 01 handoff) an album that is never Radio's: said for the set and its tracks
+            if entry.get("radio") is False:
+                sets[-1]["radio"] = False
         for track in entry.get("tracks") or []:
             if not isinstance(track, dict) or not ID.fullmatch(str(track.get("id", ""))):
                 continue
@@ -174,6 +177,8 @@ def load_shared():
                                    else clean_text(track.get("profile")) or clean_text(entry.get("album")),
                                    "role": clean_text(track.get("role")) or ("listening" if group == "album" else "episode"
                                                                               if group == "podcast" else "")}
+            if sets[-1].get("radio") is False:
+                tracks[track["id"]]["radio"] = False
             # (0.18.0) the track's own picture when it has one, else its set's cover
             own = track_cover_url(entry["id"], track["id"])
             # (0.19.0) between the two: the cover of the track's battle profile, when that profile has one

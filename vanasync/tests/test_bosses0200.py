@@ -194,6 +194,19 @@ class AddonTest(unittest.TestCase):
             self.tell(g, 0.12)
         self.assertIsNone(self.tell(g, 0.12))
 
+    def test_a_victory_is_told_when_the_battle_is_already_over(self):
+        """(0.8.1, VF02) a pet or a poison lands the last blow, nobody is drawn: "won" for one second, then nothing."""
+        g = self.game()
+        g.buffs(True)
+        g.mob(SECOND[0], 1, 5, 1000)
+        self.assertEqual(self.tell(g)[2], "active")
+        self.assertFalse(json.loads(g.last())["engaged"])
+        g.mob(SECOND[0], 3, 0, 1000)
+        self.assertEqual(self.tell(g, 0.12)[2], "won")
+        while json.loads(g.last())["battle"]:
+            self.tell(g, 0.12)
+        self.tell(g, 1.1)
+        self.assertIsNone(self.tell(g, 0.3))
 
     def test_outside_a_boss_fight_every_snapshot_is_the_older_one(self):
         """COMP02, COMP06, R03: with boss.lua and without it, the same bytes and the same volume requests."""
@@ -292,7 +305,7 @@ class HostTest(unittest.TestCase):
             self.assertEqual(self.parse(boss=odd), old)
 
     def test_versions(self):
-        self.assertTrue(re.search(r"addon\.version = '0\.8\.0'", (ADDON / "vanasync.lua").read_text(encoding="utf-8")))
+        self.assertTrue(re.search(r"addon\.version = '0\.8\.1'", (ADDON / "vanasync.lua").read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

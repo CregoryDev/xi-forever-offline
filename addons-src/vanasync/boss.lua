@@ -1,5 +1,5 @@
 --[[
-    boss.lua (vanasync 0.8.0, J-NULL and NØX's Boss Chronicles pilot v1.3): which registered boss fight this is, read
+    boss.lua (vanasync 0.8.1, J-NULL and NØX's Boss Chronicles pilot v1.3 and v1.4): which registered boss fight this is, read
     only. Two pilots: the Shadow Lord (Throne Room, nation mission 5-2) and Guivre (Kuftal Tunnel).
 
     A boss is known by its exact server id and nothing else: never by a name, a target, an HP figure or a time. The
@@ -28,6 +28,7 @@ local B = {}
 
 B.BATTLEFIELD = 254          -- the status effect (scripts/enum/effect: BATTLEFIELD)
 B.NEAR = 60 * 60             -- a form has to stand this near (squared yalms) to start a battlefield fight
+B.WON_HOLD = 1.0           -- (0.8.1) seconds a victory is told at least, so the player never misses one (its fanfare)
 B.STATUS_GONE = 1.0          -- seconds without the status before a battlefield fight is over (a refresh is no exit)
 B.ZONES = {
     [165] = { key = 'shadow_lord', name = 'Shadow Lord', kind = 'battlefield',
@@ -77,10 +78,12 @@ local function begin(zone, phase, area, id, now)
     gone_at = nil
 end
 
--- the last form is dead: the fight stays until the battle music would end, so no ordinary theme starts for a second
+-- the last form is dead: the fight stays until the battle music would end, so no ordinary theme starts for a second,
+-- and WON_HOLD at least: when the battle was over by then (nobody drawn), the victory was never told before 0.8.1
 local function finish(c)
+    if fight.state ~= 'won' then fight.won_at = c.now end
     fight.state, fight.hp = 'won', nil
-    if not c.battle or c.others then fight = nil; over = true end
+    if (not c.battle or c.others) and c.now - fight.won_at >= B.WON_HOLD then fight = nil; over = true end
 end
 
 local function battlefield(zone, c)

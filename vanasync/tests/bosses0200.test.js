@@ -30,7 +30,8 @@ function player(prefs, ctx = {}) {
 
 test("UI01, COMP02: off for every install, and off means exactly the older plan", () => {
   assert.deepEqual(settings({}).bosses, { v: 1, on: false, mode: "native",
-    set: { shadow_lord: { mode: "", all: "", parts: ["", ""] }, guivre: { mode: "", all: "", parts: [""] } } });
+    set: { shadow_lord: { mode: "", all: "", parts: ["", ""] }, guivre: { mode: "", all: "", parts: [""] } },
+    fanfare: { source: "off", id: "", from: 0, length: 6, delay: 2.5 } });      // (0.21.0)
   const steps = [{}, { boss: SL(1) }, { boss: SL(1), engaged: true, battle: true }, { boss: SL(1, "gap"), cutscene: true },
     { boss: SL(2) }, { boss: SL(2), engaged: true, battle: true }, {}, {}, { zone: 100 }];
   const off = make({ ...custom(A), on: false });
@@ -117,12 +118,13 @@ test("GV02-GV05: Guivre: one cue, then the music of the moment", () => {
   assert.equal(native({ zone: 174, boss: GV(), engaged: true, battle: true }).id, "game");
 });
 
-test("SL17, UI06: nothing out yet, or nothing picked, gives the game's own music and says why", () => {
+test("SL17, UI06: J's recordings (0.21.0), or the game's own music when nothing is picked, gives the game's own music and says why", () => {
   for (const boss of BOSSES) boss.parts.forEach((_, i) => {
-    assert.deepEqual(bossTrack(make({ on: true, mode: "vanasync" }), boss.key, i + 1), { id: "", why: "soon" });
+    assert.deepEqual(bossTrack(make({ on: true, mode: "vanasync" }), boss.key, i + 1), { id: boss.tracks[i], why: "" });
+    assert.match(boss.tracks[i], /^[0-9a-f]{32}$/);
     assert.deepEqual(bossTrack(make(custom("")), boss.key, i + 1), { id: "", why: "unset" });
   });
-  assert.equal(player(make({ on: true, mode: "vanasync" }))({ boss: SL(1), engaged: true, battle: true }).id, "game");
+  assert.equal(player(make({ on: true, mode: "vanasync" }))({ boss: SL(1), engaged: true, battle: true }).id, BOSSES[0].tracks[0]);
   assert.deepEqual(bossTrack(make(custom(A)), "someone_else", 1), { id: "", why: "" });
   assert.equal(player(make(custom(A)))({ boss: { ...SL(1), key: "someone_else" }, engaged: true, battle: true }).id, SOLO);
 });

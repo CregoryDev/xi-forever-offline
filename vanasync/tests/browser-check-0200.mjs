@@ -63,8 +63,9 @@ check("no skull any more", reply.hud?.context === "", reply.hud);
 await hears("the next ordinary fight", SOLO, { zone: 100, engaged: true, battle: true, threat: true });
 await hears("over", null, { zone: 100 }, 5000);
 await set("boss-shadow_lord-mode", "vanasync");
-await hears("VanaSync version, not out yet: the game's music", null, { boss: boss(1), engaged: true, battle: true, threat: true });
-check("the skull is there all the same, and the add-on may not quiet the game", reply.hud?.context === "boss" && !reply.battle && reply.own === false, reply);
+// (0.21.0) J's recordings are out: "VanaSync version" plays Part I's
+await hears("VanaSync version: J's Part I", "a8fb0eb71cb8e3d150e5f6e3c315616b", { boss: boss(1), engaged: true, battle: true, threat: true });
+check("the skull, and VanaSync holds the music", reply.hud?.context === "boss" && reply.own === true, reply);
 state = {}; await wait(5000);
 await page.reload(); await wait(1500);
 check("the choices survive a restart", await page.evaluate(([a, b]) => document.getElementById("boss-on").checked

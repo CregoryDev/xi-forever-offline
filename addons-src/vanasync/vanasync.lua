@@ -46,6 +46,8 @@
     fight's music ("battle": true in its replies) the game's own battle music is quieted the moment the fight starts,
     so its intro does not play first; if VanaSync does not take over within PREMUTE seconds, the music comes back.
 
+    (0.8.1, 2026-12-27) a boss victory is told for one second at least (the player's Boss Victory Fanfare), and the
+    skull is Boss Chronicles' own mark.
     (0.8.0, 2026-12-27, J-NULL and NØX's Boss Chronicles pilot) boss.lua says which registered boss fight this is (the
     Shadow Lord, Guivre): an extra "boss" in the snapshot, only during such a fight. Everything else stays as it was.
       /vanasync boss           what it sees now. With /vanasync debug on, every change is written with its time.
@@ -57,7 +59,7 @@
 
 addon.name    = 'vanasync'
 addon.author  = 'XI: Forever Offline (VanaSync by JØ × NOX)'
-addon.version = '0.8.0'
+addon.version = '0.8.1'
 addon.desc    = 'Plays VanaSync battle music and hands the game music back when it stops.'
 addon.link    = 'https://xiforever.com'
 
