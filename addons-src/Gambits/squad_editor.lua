@@ -1793,7 +1793,7 @@ function M.check_draft(d, cat)
         end
 
         if r.kind == 'item' and not M.item_target_ok(r.name, r.target) then
-            local e = S.items and S.items.by and S.items.by[r.name or ''] or nil
+            local e = M.item_targets(r.name)
             if e and not e.self then
                 return 'rule ' .. i .. ': ' .. e.label .. ' is used on ' .. (e.enemy and 'an enemy: choose the target Enemy' or 'a party member: choose a party target')
             end
@@ -6812,8 +6812,20 @@ end
 
 -- (0.4.34) the targets an item allows: the Classic list = itself only; an unlocked one = what the server said
 M.ENEMY_TARGETS = { TARGET = true, TRIGGER_SELF_ACTION_TARGET = true, ENEMY_ADD = true }
-function M.item_target_ok(name, target)
+-- The server sends a list of available supplies. When the last bottle is
+-- spent a stored rule still needs its target. Never add stock to the picker.
+M.ANIMA_NAMES = { BOTTLE_OF_PSYCHOANIMA = true, BOTTLE_OF_HYSTEROANIMA = true, BOTTLE_OF_TERROANIMA = true }
+function M.item_targets(name)
     local e = S.items and S.items.by and S.items.by[name or ''] or nil
+    if e == nil and M.cap('items2') and M.ANIMA_NAMES[name] then
+        return { label = M.pretty(name), enemy = true, self = false, party = false }
+    end
+
+    return e
+end
+
+function M.item_target_ok(name, target)
+    local e = M.item_targets(name)
     if e == nil then
         -- (0.4.45, 2026-12-15, Discord Jaymz) the list is asked for again at every refresh of the mates, and only when a Use
         -- item list is drawn: an Anima on the enemy was refused while it was away. Not known here: the server decides.
@@ -11066,7 +11078,7 @@ local function name_picker(r, cat, labelW)
         local before = r.name
         r.name = combo('##gsq-item', r.name, names, function(v) return labels[v or ''] or (v and M.pretty(v) or '(choose)') end)
         if r.name ~= before and not M.item_target_ok(r.name, r.target) then
-            local e = S.items and S.items.by and S.items.by[r.name or ''] or nil
+            local e = M.item_targets(r.name)
             r.target = (e and not e.self and e.enemy) and 'TARGET' or 'SELF'
         end
 

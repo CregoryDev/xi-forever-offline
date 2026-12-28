@@ -65,7 +65,9 @@ local function readZoning()
         return AshitaCore:GetMemoryManager():GetPlayer():GetIsZoning()
     end)
 
-    if ok and type(z) == 'number' then
+    if ok and type(z) == 'boolean' then
+        return z
+    elseif ok and type(z) == 'number' then
         return z ~= 0
     end
 

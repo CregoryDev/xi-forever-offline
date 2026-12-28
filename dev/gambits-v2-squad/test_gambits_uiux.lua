@@ -1374,8 +1374,11 @@ do
     M.roles_section()
     check(S.rolesOpen == true and prefs.roles_open == true, 'K8 clicking the header opens it and remembers roles_open')
     local gs = readAll(ADDON_DIR .. '/Gambits.lua')
-    check(gs:find('roles_open = true }', 1, true) and gs:find("s.roles_open = s.roles_open == true", 1, true) and gs:find("addon.version = '0.4.15'", 1, true),
-          'K8 Gambits.lua: roles_open whitelisted and cleaned; version 0.4.15')
+    local whitelist = gs:match('local PREFS%s*=%s*(%b{})')
+    local major, minor, patch = gs:match("addon%.version%s*=%s*'(%d+)%.(%d+)%.(%d+)")
+    local versionOK = major and (tonumber(major) > 0 or tonumber(minor) > 4 or (tonumber(minor) == 4 and tonumber(patch) >= 15))
+    check(whitelist and whitelist:find('roles_open = true', 1, true) and gs:find("s.roles_open = s.roles_open == true", 1, true) and versionOK,
+          'K8 Gambits.lua: roles_open whitelisted and cleaned on 0.4.15 or newer')
     serve()
     -- K9: themes and sizes, open with every dropdown and tooltip, narrow window: balanced, no format calls
     for _, case in ipairs({ { 'classic', 1, { 1000, 560 } }, { 'squad', 0.7, { 700, 400 } }, { 'crimson', 2, { 1060, 580 } } }) do
@@ -1890,6 +1893,19 @@ do
     S.items = { loading = true }
     check(M.item_target_ok('BOTTLE_OF_PSYCHOANIMA', 'TARGET'), 'items2, the list on its way: not refused either')
     S.items = { list = list, by = { DAEDALUS_WING = list[2] } }
+    for _, name in ipairs({ 'BOTTLE_OF_PSYCHOANIMA', 'BOTTLE_OF_HYSTEROANIMA', 'BOTTLE_OF_TERROANIMA' }) do
+        for _, target in ipairs({ 'TARGET', 'ENEMY_ADD', 'TRIGGER_SELF_ACTION_TARGET' }) do
+            check(M.item_target_ok(name, target), name .. ' saved enemy target survives an empty bag: ' .. target)
+        end
+        check(not M.item_target_ok(name, 'SELF') and not M.item_target_ok(name, 'TANK'), name .. ' never suggests Self or Tank')
+        local draft = { name = 'Anima', job = 'WAR', num = 0, rules = {
+            { on = true, kind = 'item', name = name, target = 'SELF', cond = 'ALWAYS' } } }
+        check(tostring(M.check_draft(draft, nil)):find('target Enemy', 1, true) ~= nil, name .. ' offers the correct repair')
+        draft.rules[1].target = 'TARGET'
+        check(M.check_draft(draft, nil) == nil, name .. ' saved draft stays editable')
+    end
+    S.items.by.BOTTLE_OF_PSYCHOANIMA = { self = true, enemy = false }
+    check(not M.item_target_ok('BOTTLE_OF_PSYCHOANIMA', 'TARGET'), 'an explicit server entry always takes priority')
     check(not M.item_target_ok('ECHO_DROPS', 'TARGET'), 'items2, the list here: an item not on it is still itself only')
     S.server.caps = {}
     S.items = nil
@@ -1989,7 +2005,7 @@ do
     for job, tpl in pairs(M.STOCK_TEMPLATES) do
         local n = 0
         for _, row in ipairs(tpl.rules) do n = n + (row.target == 'PARTY_FALLEN' and row.cond == 'OUT_OF_COMBAT' and M.is_raise(row) and 1 or 0) end
-        check(n == ((job == 'WHM' or job == 'RDM') and 1 or 0) and M.raise_misplaced({ rules = tpl.rules }) == nil, 'Stock ' .. job .. ': ' .. n .. ' Raise row(s)')
+        check(n == ((job == 'WHM' or job == 'RDM' or job == 'SCH') and 1 or 0) and M.raise_misplaced({ rules = tpl.rules }) == nil, 'Stock ' .. job .. ': ' .. n .. ' Raise row(s)')
     end
     S.server.caps = caps
 end
