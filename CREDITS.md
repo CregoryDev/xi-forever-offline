@@ -93,6 +93,8 @@ All of the launcher's music was made for XI: Forever Offline by **JØ (jnull)**,
 - "From This Day, Together": the Vows of Vana'diel theme's song (`assets/press/vows_from_this_day_together.mp3`).
 - "Plume de Chocobo (Les Ailes de l'Envol)": the Plume de Chocobo theme's song (`assets/press/plume_de_chocobo.mp3`) and
   VanaSync's mount theme, by **J-NULL × NØX**.
+- "{Raise} {please} (Launcher Instrumental)": the Valkurm Dunes theme's song (`assets/press/valkurm_raise_please.mp3`),
+  by **J-NULL × NØX**. The song itself is on their album *The Dunes* in VanaSync.
 - "Straight Outta Vana'diel" by **J-NULL × NØX**: track 01 of the VSR (VanaSync Radio) album, the song of the three VSR
   launcher themes offered while the vanasync add-on is on and in VanaSync (`assets/press/vsr_straight_outta_vanadiel.mp3`).
 - "Chocobo Drift" by **J-NULL × NØX**: track 02 of the VSR album, in VanaSync.

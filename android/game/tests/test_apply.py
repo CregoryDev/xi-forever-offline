@@ -66,6 +66,9 @@ class Overlay(unittest.TestCase):
     def test_writes_the_app(self):
         cfg, names = apply.apply(self.root, dict(HUB, XIFO_ANDROID_VERSION="v0.5.8"))
         self.assertEqual((cfg["version"], cfg["code"], cfg["build"]), ("v0.5.8", 5008, "2026-12-03"))
+        self.assertIn(apply.DISPLAY, names)
+        original_display = (CHECKOUT / apply.DISPLAY).read_bytes().decode("utf-8")
+        self.assertEqual((self.root / apply.DISPLAY).read_bytes(), apply.display(original_display).encode("utf-8"))
         package = self.root / apply.MAIN / "java/com/xiforever/game"
         for name in apply.JAVA + ("Config.java",):
             self.assertTrue((package / name).is_file(), name)

@@ -116,6 +116,8 @@ def area_problem(path):
     if not stat.S_ISREG(info.st_mode):
         return "is not a regular file", False
     if info.st_size < minimum:
+        if info.st_nlink != 1:
+            return "is incomplete and cannot safely be replaced in place", False
         return f"has {info.st_size} bytes and needs at least {minimum}", True
     return "", False
 
@@ -125,17 +127,41 @@ def usable_area(path):
 
 
 def areas(tool, a):
-    windows = tool.dump_windows_default()
+    windows = max(1, tool.dump_windows_default())
     if a.jobs:
         windows = max(1, min(windows, a.jobs))
     zones = Path(a.zones_out)
     zones.mkdir(parents=True, exist_ok=True)
-    if a.zones != "missing" and all(usable_area(zones / f"z{z}.xz3") for z in a.zones.split(",")):
-        note("made already")
-        return
+    requested, extra = a.zones, []
+    if requested != "missing":
+        # 6513247 skips even a 1-byte pack unless --redo is passed. Limit
+        # that flag to named, retryable outputs and leave good files alone.
+        needed = []
+        for zone in requested.split(","):
+            if not re.fullmatch("[0-9]+", zone):
+                raise Failure("Expected a list of zone numbers.")
+            path = zones / f"z{zone}.xz3"
+            problem, retryable = area_problem(path)
+            if problem and not retryable:
+                raise Failure(f"The 3DS area {path.name} {problem}.")
+            if retryable:
+                needed.append(zone)
+                if path.exists():
+                    extra = ["--redo"]
+        if not needed:
+            note("made already")
+            return
+        requested = ",".join(needed)
+        windows = min(windows, len(needed))
+    # The built-in control add-on runs at the first frame. Only the dump
+    # subprocess needs it, with its own data directory and local server.
+    env = None
+    if os.environ.get("FFXI_ADDONS") == "0":
+        note("Enabling the built-in control add-on for the 3DS area maker only.")
+        env = dict(os.environ, FFXI_ADDONS="1")
     tool.run([sys.executable, "-u", tool.HERE / "zonedump3ds.py", "--game", os.path.normpath(a.game), "--client", a.client,
-              "--huffman", tool.compress_dat().parent, "--zones", a.zones, "--out", zones,
-              "--windows", str(windows), "--hidden"], show=True)
+              "--huffman", tool.compress_dat().parent, "--zones", requested, "--out", zones,
+              "--windows", str(windows), "--hidden", *extra], env=env, show=True)
 
 
 def convert(tool, a):
@@ -167,6 +193,40 @@ def collect(tool, a):
 PARTS = {"read_game": read_game, "build_client": build_client, "areas": areas, "convert": convert, "collect": collect}
 
 
+def log_stamp(path):
+    try:
+        info = path.lstat()
+        if stat.S_ISREG(info.st_mode):
+            return info.st_ino, info.st_mtime_ns, info.st_size
+    except OSError:
+        pass
+    return None
+
+
+def startup_hint(path, before, port):
+    """The last hidden client overwrites client.log. Never echo private log text."""
+    current = log_stamp(path)
+    if current is None or current == before:
+        return "There is no new client log. Check the Windows Application log for host64-dump.exe."
+    try:
+        with path.open("rb") as handle:
+            handle.seek(max(0, current[2] - 65536))
+            tail = handle.read(65536)
+    except OSError:
+        return "The client log could not be read."
+    if not tail.strip():
+        return "The client log is empty. Check the Windows Application log for host64-dump.exe."
+    if b"sign-in failed:" in tail:
+        return "The area maker's local sign-in failed. Check server.log beside client.log."
+    if f"control: cannot listen on 127.0.0.1:{port}:".encode() in tail:
+        return "The client could not listen on its local control port."
+    if b"cannot reserve the guest window" in tail:
+        return "The client could not reserve its game memory."
+    if b"FFXiMain's DllMain failed" in tail or b"FFXi.dll's DllMain failed" in tail:
+        return "Game DLL initialization failed."
+    return "Check the last startup messages in client.log."
+
+
 def part(name, source, **more):
     """Runs one part in a new Python and passes its lines on. Returns its events by name."""
     cmd = [sys.executable, "-u", os.path.abspath(__file__), "--part", name, "--source", str(source)]
@@ -175,13 +235,22 @@ def part(name, source, **more):
             cmd += ["--" + key.replace("_", "-"), str(value)]
     found, error = {}, None
     first = name == "areas" and more.get("zones") == str(FIRST_AREA)
-    unavailable = None
+    if first:
+        folder = Path(source) / "build/3ds"
+        client_log = folder / "dumps/client.log"
+        previous = log_stamp(client_log)
+    unavailable = taken = None
+    failed_controls = 0
     child = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                              errors="replace", env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8"))
     for line in child.stdout:
         line = line.strip()
-        if first and unavailable is None:
-            unavailable = re.search(r"no control port on ([0-9]{1,5})\b", line, re.I)
+        if first:
+            missing = re.search(r"no control port on ([0-9]{1,5})\b", line, re.I)
+            if missing:
+                unavailable = unavailable or missing
+                failed_controls += 1
+            taken = re.search(r"the control port ([0-9]{1,5}) is taken\b", line, re.I) or taken
         if not line:
             continue
         try:
@@ -200,10 +269,15 @@ def part(name, source, **more):
     code = child.wait()
     # A worker may retry successfully. Only surface the earlier control failure if
     # the child failed or left no usable first area, including a silent exit.
-    if unavailable and (code or error or not usable_area(Path(more["zones_out"]) / f"z{FIRST_AREA}.xz3")):
+    if (unavailable or taken) and (code or error or not usable_area(Path(more["zones_out"]) / f"z{FIRST_AREA}.xz3")):
+        if not unavailable:
+            raise Failure(f"Local control port {taken[1]} was unavailable before starting zone {FIRST_AREA}. "
+                          f"Worker exit code {code}. Check for another running 3DS setup. See {folder / 'setup.log'}.")
+        hint = startup_hint(client_log, previous, unavailable[1])
         raise Failure(f"The 3DS area maker could not reach the game client on local control port {unavailable[1]} "
-                      f"while testing zone {FIRST_AREA}. Conversion did not start. Check the client startup errors in "
-                      f"{Path(source) / 'build/3ds/setup.log'}, then retry Set up my 3DS.")
+                      f"while testing zone {FIRST_AREA}. {failed_controls} failed control connection(s). "
+                      f"Worker exit code {code}. Conversion did not start. {hint} "
+                      f"Before retrying, check {client_log} and {folder / 'setup.log'}.")
     if code or error:
         raise Failure(error or f"{name} stopped ({child.returncode}).")
     return found
