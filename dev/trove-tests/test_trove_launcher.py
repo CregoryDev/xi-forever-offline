@@ -134,7 +134,7 @@ class Settings(unittest.TestCase):
         shown = lambda **kw: any(e["key"] == "squad_gear" for e in launcher_settings.section_entries("rules", "Squad", **kw))
         self.assertTrue(shown(player=False))
         self.assertTrue(shown(player=True))
-        for words in ("comes off", "keeps the bags", "ONLY what is in it", "switches on XITrove"):
+        for words in ("comes off", "keeps the bags", "ONLY what is in it", "switches on Trove"):
             self.assertIn(words.lower(), (entry["tip"] + " " + entry["note"]).lower())
         # D10: the settings the server does not use with Squad bags exist, and the Rules page greys them
         self.assertEqual(set(launcher_settings.LEVEL3_UNUSED), {"squad_keep_gear"})

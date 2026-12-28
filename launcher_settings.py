@@ -377,8 +377,8 @@ S("modern_stacks", "rules", "Comforts", SWITCH, "Modern item stacks",
   note="Before switching this off, empty or split your stacks of those items.")
 # (XITrove M3) off by default. The switch is a wish: main.XITROVE_ENABLED is written true only when the safety check of
 # that PLAY passes (launcher_trove.start_gate); it is not part of rate profiles or presets.
-S("xitrove", "rules", "Comforts", SWITCH, "XITrove account storage",
-  tip="Storage shared by the characters of your account (XITrove add-on, /trove): 1,200 item stacks at nation rank 1 and "
+S("xitrove", "rules", "Comforts", SWITCH, "Trove account storage",
+  tip="Storage shared by the characters of your account (/trove): 1,200 item stacks at nation rank 1 and "
       "up to 3,000 at rank 10. Crafting materials and crystals have their own Craft tab with no limit, and you can craft "
       "straight from storage under Recipes. Checked at every PLAY; when a check fails it stays off for that session and the log says why. Off = nothing is deleted: "
       "stored items wait until it is on again.",
@@ -527,7 +527,7 @@ S("squad_gear", "rules", "Squad", CHOICE, "Squad gear", keys=("squad_all_gear", 
       "mate, or with its Bag button in the Squads menu. Going back keeps the bags and what is in them, and the old outfits "
       "come back. Not for hardcore: while an Iron, Steel or Silver character is in the world, All gear counts as Gear you "
       "give.",
-  note="With Squad bags, gear that is not in a mate's bag comes off. It switches on XITrove too.")
+  note="With Squad bags, gear that is not in a mate's bag comes off. It switches on Trove too.")
 S("squad_keep_gear", "rules", "Squad", SWITCH, "Keep gear you give",
   tip="Trading a piece to a mate (or !squad give) unlocks it for the whole squad and you keep yours. "
       "Off = the squad takes the piece (one-of-a-kind gear is always kept). Not for hardcore: while an Iron, Steel or "
