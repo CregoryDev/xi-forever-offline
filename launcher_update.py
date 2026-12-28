@@ -7,6 +7,7 @@ zip over the server folder (settings/network.lua and the files the launcher writ
 database the way the server's own tools/dbtool.py does: the game-data tables are imported again, the player tables
 (accounts, characters, linkshells, auction house...) never are, and the migrations in tools/migrations run.
 """
+import datetime
 import hashlib
 import importlib.util
 import io
@@ -59,14 +60,17 @@ def installed_version(folder):
         return None
 
 
-def newest_release(repo, test_builds, fetch, pattern=None):
+def newest_release(repo, test_builds, fetch, pattern=None, below=None):
     """The newest published release (pre-releases only when test_builds), or None. With `pattern` (this platform's
     download), the newest release that has that download: (2026-12-03, jaedrix, Dexee, Zariyah) v0.4.9 shipped with
     no Linux files, and Linux players on older versions were told "no download yet" instead of getting v0.4.8. When no
-    release has it, the newest one is returned as before (so the message still says why)."""
+    release has it, the newest one is returned as before (so the message still says why). below: only older ones than
+    this version."""
     import launcher_thirdparty as tp
     releases = json.loads(fetch(tp.API + repo + "/releases?per_page=30"))
     usable = [r for r in releases if not r.get("draft") and (test_builds or not r.get("prerelease"))]
+    if below:
+        usable = [r for r in usable if version_key(r.get("tag_name")) < version_key(below)]
     usable.sort(key=lambda r: version_key(r.get("tag_name")), reverse=True)
     if pattern:
         having = [r for r in usable if any(re.search(pattern, a.get("name", "")) for a in r.get("assets", []) or [])]
@@ -75,9 +79,42 @@ def newest_release(repo, test_builds, fetch, pattern=None):
     return usable[0] if usable else None
 
 
+BUILD_HOURS = 6
+
+
+def _still_building(top, release, now=None):
+    """The version of `top` when its files for this system are not up yet but soon will be: it is newer than `release` (the
+    newest one that has them) and came out less than BUILD_HOURS ago. Else None (its build failed: nobody waits for it)."""
+    if not top or (release and version_key(top.get("tag_name")) <= version_key(release.get("tag_name"))):
+        return None
+    try:
+        out = datetime.datetime.fromisoformat(str(top.get("published_at")).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+    return top.get("tag_name") if (time.time() if now is None else now) - out < BUILD_HOURS * 3600 else None
+
+
 def check(kit, server, test_builds, fetch):
-    """{"kit": {...}, "server": {...}} each with installed, newest (tag), notes, release, and newer (bool)."""
+    """{"kit": {...}, "server": {...}} each with installed, newest (tag), notes, release, and newer (bool); on Linux also
+    coming: a version that is out, but whose Linux files are still being built."""
     out = {}
+    # (2026-12-27) The Linux launcher of v0.5.9 was up half an hour before the Linux server. The Hub took the launcher
+    # alone, did not start with it and took it back. A version whose other half is still being built is not offered yet.
+    coming = {}
+    if not IS_MAC and not IS_WINDOWS:
+        pages, asked = {}, fetch
+
+        def fetch(url, *args, **kwargs):                    # (each list is asked for once)
+            if "/releases?" not in url:
+                return asked(url, *args, **kwargs)
+            if url not in pages:
+                pages[url] = asked(url, *args, **kwargs)
+            return pages[url]
+
+        for key, repo, pattern in (("kit", KIT_REPO, KIT_ASSET), ("server", SERVER_REPO, SERVER_ASSET)):
+            if key == "kit" or server:
+                coming[key] = _still_building(newest_release(repo, test_builds, fetch),
+                                              newest_release(repo, test_builds, fetch, pattern))
     if IS_MAC:
         import launcher_thirdparty as tp
         releases = json.loads(fetch(tp.API + KIT_REPO + "/releases?per_page=30"))
@@ -86,6 +123,9 @@ def check(kit, server, test_builds, fetch):
     for key, repo, folder in (("kit", KIT_REPO, kit), ("server", SERVER_REPO, server)):
         have = installed_version(folder) if folder else None
         release = pair if IS_MAC else newest_release(repo, test_builds, fetch, KIT_ASSET if key == "kit" else SERVER_ASSET)
+        other = coming.get("server" if key == "kit" else "kit")
+        if other and release and version_key(release.get("tag_name")) >= version_key(other):
+            release = newest_release(repo, test_builds, fetch, KIT_ASSET if key == "kit" else SERVER_ASSET, below=other)
         tag = release.get("tag_name") if release else None
         # (2026-11-23, Ryan: "Launcher: you have ?" after an update stopped halfway, and Update now did nothing) a players'
         # launcher (the built program) with no VERSION.txt is a copy that lost it: the newest one is offered. A copy
@@ -93,7 +133,8 @@ def check(kit, server, test_builds, fetch):
         lost = key == "kit" and have is None and getattr(sys, "frozen", False) and bool(folder)
         out[key] = {"installed": have, "newest": tag, "notes": (release or {}).get("body", ""), "release": release,
                     "newer": bool(tag and ((have and version_key(tag) > version_key(have)) or lost)),
-                    "size": asset_size(release, KIT_ASSET if key == "kit" else SERVER_ASSET)}
+                    "size": asset_size(release, KIT_ASSET if key == "kit" else SERVER_ASSET),
+                    "coming": coming.get(key) or other}
     return out
 
 
@@ -688,8 +729,13 @@ STALE_SERVER_FILES = (
     "modules/era/lua/globals/homepoint.lua",
     "modules/custom/lua/crowds_chat_ai.lua",
     "sql/traits.sql",
+    # (2026-12-27) v0.5.8's pet and automaton data: Phoenix has it elsewhere now, and the map server stops at start on
+    # the old file ("mob_skill_lists.yaml is not valid"), as the folder is still one it reads
+    "modules/era/data/wotg/mob_skill_lists.yaml",
+    "modules/era/data/wotg/mob_skills.yaml",
 )
-# folders whose every .lua file the server loads: a .lua there that the release does not have is left from an older one
+# folders whose every .lua file the server loads (and whose data .yaml files it merges into its own): one there that the
+# release does not have is left from an older one
 LOADED_WHOLE = ("scripts/enum/", "scripts/commands/", "modules/era/", "modules/phoenix/")
 
 
@@ -709,6 +755,10 @@ def _archive_names(path):
             names.add(rest)
     return names
 
+
+# (2026-12-27) the pet data of STALE_SERVER_FILES is only left over once the server has the file that took its place
+OLD_PET_DATA = {"modules/era/data/wotg/mob_skill_lists.yaml", "modules/era/data/wotg/mob_skills.yaml"}
+NEW_PET_DATA = "data/pets.yaml"
 
 # (2026-12-11) server files that updates up to v0.4.21 took for leftovers on Windows (see remove_stale)
 WRONGLY_REMOVED = (
@@ -742,10 +792,72 @@ def put_back_wrongly_removed(server, log=print):
     return back
 
 
+# SHA-256 of modules/custom/late/hardcore.lua (LF) in server tags v0.4.0 through v0.4.20.
+# These versions installed a Lua wrapper that refused Silver recruits before BotJoinParty ran.
+OLD_SILVER_GUARDS = {
+    "a36b88b87258bd4dded79dd554b7164666b8c66f908f5b8f97532b3c2d1703d9",
+    "dad057cb676bc8a118d308fc8c9359cd1ddf2f0c6ff93509acad91b37047f2d8",
+    "f5c4b2ac69d200e7de7626c0b47bd29ea198117449e3775051de4f0b5e04a560",
+    "e26c6a4057b14b603f2580948b749dcd886ded120092b948dc8810783e046089",
+    "78852de05ed1be5b39d486b2646377a1004bb4e9d151600147ae04cffaccd69b",
+    "59b3a09a2fff01b63bc46a472e0bacb097a5d1f076128e108f898d4894de4ca6",
+    "f78794ba367dae89e8e8e9e01345a3624fc8044d0f6ea455f652157204800e76",
+    "3d8b0b3cb06b9a1c2b1b990feaa2ca1a6b9ac5258742883dab78559dc56040f0",
+    "9ef017c5498ef29f52990ae4a3a80a3c5866f529acc515846462fafb373fcd1e",
+    "35440b0605959c854325721f1b69842f44e67c0f4eca25af7f2f55e31a73982e",
+}
+
+
+def _old_silver_guards(server, shipped, log):
+    """Only a second, unmodified release copy next to the current module can be moved automatically."""
+    root = os.path.join(server, "modules", "custom", "late")
+    if os.path.normcase(os.path.realpath(root)) != os.path.normcase(os.path.abspath(root)):
+        return
+    try:
+        with open(os.path.join(server, "modules", "init.txt"), encoding="utf-8", errors="replace") as f:
+            if not any(line.strip() == "custom/late" for line in f):
+                return
+        with open(os.path.join(root, "hardcore.lua"), "rb") as f:
+            current = f.read(512 * 1024)
+    except OSError:
+        return
+    module = b"Module:new('hardcore_modes')"
+    guard = rb"(?m)^[ \t]*guard\('BotJoinParty', 2\)"
+    if module not in current or b"--   guard('BotJoinParty', 2)" not in current or re.search(guard, current):
+        return
+    # LoadLuaModules visits every nested .lua except module_utils.lua, regardless of name.
+    # Restrict the scan to this loaded tree, including on Windows with directory junctions.
+    for folder, dirs, files in os.walk(root, followlinks=False):
+        dirs[:] = [d for d in dirs if os.path.normcase(os.path.realpath(os.path.join(folder, d)))
+                   == os.path.normcase(os.path.abspath(os.path.join(folder, d)))]
+        for name in files:
+            if not name.endswith(".lua") or name == "module_utils.lua":
+                continue
+            if folder == root and name.lower() == "hardcore.lua":
+                continue
+            path = os.path.join(folder, name)
+            rel = os.path.relpath(path, server).replace(os.sep, "/")
+            if os.path.normcase(rel) in shipped or os.path.islink(path) or not os.path.isfile(path):
+                continue
+            try:
+                with open(path, "rb") as f:
+                    text = f.read(512 * 1024 + 1)
+                if len(text) > 512 * 1024:
+                    continue
+                text = text.replace(b"\r\n", b"\n")
+            except OSError:
+                continue
+            if module in text and re.search(guard, text):
+                if hashlib.sha256(text).hexdigest() in OLD_SILVER_GUARDS:
+                    yield rel
+                else:
+                    log(f"Check {rel} for a second Hardcore module. It may block Silver recruits. File left in place.")
+
+
 def remove_stale(server, log=print, release_names=None):
     """Moves files an older server release left behind into server/backups/removed-files (nothing is deleted).
-    Always the known ones (STALE_SERVER_FILES); with release_names (the new release's files) also any .lua in a folder
-    the server loads whole that the release does not have. Returns the paths moved."""
+    Always the known ones (STALE_SERVER_FILES); with release_names (the new release's files) also any .lua or .yaml in a
+    folder the server loads whole that the release does not have. Returns the paths moved."""
     if not server or not os.path.isdir(os.path.join(server, "scripts")):
         return []
     stale = set(STALE_SERVER_FILES)
@@ -758,10 +870,16 @@ def remove_stale(server, log=print, release_names=None):
             for dirpath, dirs, files in os.walk(root):
                 dirs[:] = [d for d in dirs if d not in ("tests", "backups") and not d.startswith(".")]
                 for name in files:
-                    if name.endswith(".lua"):
+                    if name.endswith((".lua", ".yaml")):
                         rel = os.path.relpath(os.path.join(dirpath, name), server).replace(os.sep, "/")
                         if os.path.normcase(rel) not in release_names:
                             stale.add(rel)
+    stale.update(_old_silver_guards(server, release_names or set(), log))
+    # A release scan of modules/era can add the old pet files back to the
+    # candidates. Protect them until the replacement is actually on disk.
+    if not os.path.isfile(os.path.join(server, *NEW_PET_DATA.split("/"))):
+        keep = {os.path.normcase(path) for path in OLD_PET_DATA}
+        stale = {path for path in stale if os.path.normcase(path) not in keep}
     moved = []
     for rel in sorted(stale):
         path = os.path.join(server, *rel.split("/"))
@@ -770,8 +888,10 @@ def remove_stale(server, log=print, release_names=None):
         target = os.path.join(server, "backups", "removed-files", *rel.split("/"))
         try:
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            if os.path.exists(target):
-                os.remove(target)
+            base, index = target, 0
+            while os.path.lexists(target):
+                index += 1
+                target = f"{base}.{index}"
             os.replace(path, target)
             moved.append(rel)
         except OSError as problem:

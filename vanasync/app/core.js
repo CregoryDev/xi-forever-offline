@@ -65,6 +65,9 @@ function windowSizesOf(raw) {
 // A later renumbering needs a higher CATALOG_VERSION and its own map here.
 export const CATALOG_VERSION = 2;
 const ALBUM_MOVED = { A005: "A004", A006: "A005", A007: "A006" };
+// (0.18.0) A007 names a new album now, Vana After Hours. That is safe for this move: only settings without the mark are
+// moved, and those were saved before 0.17.1, when the only A007 there ever was is the unreleased 0.17.0's Holiday
+// Specials. Settings with the mark keep A007 as it is (tests/afterhours0180.test.js).
 
 // Settings from before the renumbering, with their album ids as the final ones. The four places that name an album:
 // Radio's ticked albums, the albums Radio was already offered, the Playlist Mode album, and an album's shuffled order.
@@ -124,11 +127,14 @@ export function settings(raw = {}) {
     }
   }
   return {
+    // (0.20.0) Boss Encounter Melodies: a part of its own, off unless switched on
+    bosses: bossSettings(raw.bosses),
     mode: ["Vanilla", "Resonance", "Off"].includes(raw.mode) ? raw.mode : "Vanilla",
     // (0.10.0, J's Alternate Battle Theme Selection handoff) which VanaSync battle set plays: "main" (VanaSync Battle
     // Themes, everyone's setting so far) or "alt" (VanaSync Battle Themes (Alt)). Kept across restarts.
     // (0.13.0, J's Melodies of Forever Six Battle Profiles handoff) six sets: Vol. 1 ("main"), Vol. 2 ("alt", the
     // value kept from 0.10.0 so an existing pick stays the same music), Vol. 3, 4, 5 and Vol. XX
+    // (0.19.0) seven: "v6" is Vol. VI — The Linkshell Calls. Every earlier value means the music it always meant.
     battleSet: BATTLE_SETS.includes(raw.battleSet) ? raw.battleSet : "main",
     override: ARRANGEMENTS.includes(raw.override) ? raw.override : "auto",
     grace: number(raw.grace, 5, 0, 30), fade: number(raw.fade, 0.8, 0, 4),
@@ -276,12 +282,107 @@ export function arrangement(prefs, game) {
   return game.members > 1 ? "party" : "solo";
 }
 
+// ---------- (0.20.0, J-NULL and NØX's Boss Chronicles pilot v1.3) Boss Encounter Melodies ----------
+// Music for registered boss fights, off unless switched on. Off, or on and outside such a fight, nothing here changes
+// what plays. It only ever lays a choice over the ordinary one while the fight lasts: battle sets, slots, playlists and
+// Radio are never written to. The add-on (0.8.0, boss.lua) says which fight and which part it is; the player never
+// guesses it from a name, a target, an HP figure or the length of a song.
+// tracks: the approved VanaSync recording of each part, by its track id; an empty one leaves the game's own music on.
+// (To release one: add it to the catalog, put its id here.) (0.21.0) Boss Chronicles Vol. 01, album A009.
+export const BOSSES = [
+  { key: "shadow_lord", name: "Shadow Lord", place: "Throne Room · nation mission 5-2", zone: 165,
+    parts: ["Part I", "Part II"], tracks: ["a8fb0eb71cb8e3d150e5f6e3c315616b", "5f2fa97a978bb7917a386ba7e0e00bd6"] },
+  { key: "guivre", name: "Guivre", place: "Kuftal Tunnel", zone: 174, parts: ["The fight"], tracks: ["2b190d9a7646adcb2a7902a1fa92cf22"] }
+];
+export const BOSS_MODES = ["native", "vanasync", "custom"];
+export function bossByKey(key) {
+  return BOSSES.find(boss => boss.key === key) ?? null;
+}
+// { v, on, mode, set: { key: { mode, all, parts: [] } } }. mode "" follows the choice for every boss; all: the track for
+// the whole fight; a part: "" follows it, "native" the game's own music, else a track. Kept by boss key and track id.
+export function bossSettings(raw = {}) {
+  raw = raw && typeof raw === "object" ? raw : {};
+  const saved = raw.set && typeof raw.set === "object" ? raw.set : {};
+  const set = {};
+  for (const boss of BOSSES) {
+    const own = saved[boss.key] && typeof saved[boss.key] === "object" ? saved[boss.key] : {};
+    set[boss.key] = { mode: BOSS_MODES.includes(own.mode) ? own.mode : "", all: validId(own.all) ? own.all : "",
+      parts: boss.parts.map((_, i) => zoneChoice(Array.isArray(own.parts) ? own.parts[i] : "")) };
+  }
+  return { v: 1, on: raw.on === true, mode: raw.mode === "vanasync" ? "vanasync" : "native", set,
+    fanfare: fanfareSettings(raw.fanfare) };
+}
+
+// ---------- (0.21.0, J-NULL and NØX's Boss Chronicles Vol. 01, technical handoff v1.4) Boss Victory Fanfare ----------
+// One short cue for every registered boss, played once after its last form is really dead. Off unless chosen. source:
+// "off", "vanasync" (FAN-001, whole and once) or "custom" (id, from its place "from" for "length" seconds, or to its end
+// when that comes first). delay: seconds after the victory. FFXI's own level-up fanfare is not offered: neither the
+// player nor the add-on has a way to play a sound of the game's that is known to be safe.
+export const FANFARE = "73d37f318716d69c13e26110a5c93d6e";
+export const FANFARE_SOURCES = ["off", "vanasync", "custom"];
+export const FANFARE_WINDOW = 10;        // seconds after the victory in which it may still start; later it never comes
+export function fanfareSettings(raw = {}) {
+  raw = raw && typeof raw === "object" ? raw : {};
+  return { source: FANFARE_SOURCES.includes(raw.source) ? raw.source : "off", id: validId(raw.id) ? raw.id : "",
+    from: number(raw.from, 0, 0, 3600), length: number(raw.length, 6, 2, 15), delay: number(raw.delay, 2.5, 0, 5) };
+}
+// The victory whose fanfare is still to come or plays: null, or { key, ep, id, due, from, length, wait }. wait: seconds
+// until it may start. Ordinary combat, another fight and a zone change end it in CombatState; time ends it here.
+export function fanfareNow(prefs, state, now) {
+  const won = state.victory, want = prefs.bosses?.fanfare;
+  if (!won || prefs.bosses.on !== true || !want || want.source === "off") return null;
+  const id = want.source === "vanasync" ? FANFARE : want.id;
+  if (!id) return null;
+  const age = (now - won.at) / 1000;
+  if (!won.started && age > FANFARE_WINDOW) return null;
+  const custom = want.source === "custom";
+  return { key: won.key, ep: won.ep, id, due: won.started === true || age >= want.delay, wait: Math.max(0, want.delay - age),
+    from: custom ? want.from : 0, length: custom ? want.length : 0 };
+}
+// What a part of a boss fight plays: { id } or { id: "", why } for the game's own music.
+export function bossTrack(prefs, key, part) {
+  const boss = bossByKey(key);
+  const own = prefs.bosses?.set?.[key];
+  if (!boss || !own || !boss.parts[part - 1]) return { id: "", why: "" };
+  const mode = own.mode || prefs.bosses.mode;
+  if (mode === "vanasync") {
+    const id = boss.tracks[part - 1];
+    return id ? { id, why: "" } : { id: "", why: "soon" };
+  }
+  if (mode === "custom") {
+    const choice = own.parts[part - 1] || own.all;
+    return choice === "native" ? { id: "", why: "" } : choice ? { id: choice, why: "" } : { id: "", why: "unset" };
+  }
+  return { id: "", why: "" };
+}
+// The boss fight that counts now: null while the feature is off, outside a registered fight, or for a boss (or a part)
+// this player does not know. held: between two forms, after the cutscene began, the game keeps its music until the next
+// form really stands there.
+export function bossNow(prefs, state) {
+  const fight = state.game.boss;
+  if (prefs.bosses?.on !== true || !fight || !bossByKey(fight.key)?.parts[fight.phase - 1]) return null;
+  // (0.21.0) won, with a fanfare to come: the boss's own track makes way for it at once
+  const over = fight.state === "won" && state.beaten === fight.ep
+    && (prefs.bosses.fanfare.source === "vanasync" || (prefs.bosses.fanfare.source === "custom" && prefs.bosses.fanfare.id));
+  const track = state.held || over ? { id: "", why: "" } : bossTrack(prefs, fight.key, fight.phase);
+  return { key: fight.key, part: fight.phase, state: fight.state, ep: fight.ep, held: state.held === true, ...track };
+}
+export function bossLabel(key, part = 0) {
+  const boss = bossByKey(key);
+  if (!boss) return "";
+  return boss.name + (part && boss.parts.length > 1 ? " · " + boss.parts[part - 1] : "");
+}
+
 export class CombatState {
   game = { engaged: false, members: 1, alliance: false, zone: 1, cutscene: false,
     fishing: false, venture: false, mog: false, mount: false };
   endedAt = null;
   fishedAt = null;     // when the character was last seen fishing (casts have short gaps between them)
   rodeAt = null;       // (2026-11-29) when the character was last seen riding
+  held = false;        // (0.20.0) a boss fight between two forms, once its cutscene has begun
+  afterBoss = false;   // (0.20.0) the last fight was a registered boss's (its end is no reason for battle music)
+  victory = null;      // (0.21.0) { key, ep, at, started }: a registered boss just beaten, for its fanfare; once per fight
+  beaten = null;       // (0.21.0) that fight's number: its own track does not come back after the fanfare
   visit = 0;           // (0.6.0) counts zone changes: a zone visit (Hybrid's choices, the zone track's place)
 
   update(snapshot, now) {
@@ -291,6 +392,26 @@ export class CombatState {
     if (typeof snapshot.battle === "boolean") {
       const { battle, ...rest } = snapshot;
       snapshot = { ...rest, drawn: snapshot.engaged === true, engaged: battle };
+    }
+    // (0.20.0) the boss fight: a repeated or late report never takes a fight back to an earlier part
+    const before = this.game.boss ?? null;
+    let boss = snapshot.boss ?? null;
+    if (boss && before && boss.key === before.key && boss.ep === before.ep
+        && (boss.phase < before.phase || (boss.phase === before.phase && before.state === "won"))) boss = before;
+    // (0.21.0) beaten: seen going from a fight to won, in one and the same fight (never a report that starts with won)
+    if (boss?.state === "won" && before && before.state !== "won" && before.key === boss.key && before.ep === boss.ep) {
+      this.victory = { key: boss.key, ep: boss.ep, at: now, started: false };
+      this.beaten = boss.ep;
+    } else if (this.victory && ((snapshot.zone ?? this.game.zone) !== this.game.zone || (boss && boss.ep !== this.victory.ep)
+        || (!boss && snapshot.engaged))) this.victory = null;      // another place, another boss, an ordinary fight
+    if (!boss || boss.state !== "gap") this.held = false;
+    else if (snapshot.cutscene) this.held = true;
+    if (snapshot.engaged) this.afterBoss = false;
+    else if (before && !boss) this.afterBoss = true;
+    if (boss) snapshot = { ...snapshot, boss };
+    else if ("boss" in snapshot) {
+      const { boss: none, ...rest } = snapshot;
+      snapshot = rest;
     }
     if ((snapshot.zone ?? this.game.zone) !== this.game.zone) this.visit++;
     // (0.10.1, J's Game Sync Verification handoff) the player only passes a snapshot on when it changes, so "the last
@@ -306,6 +427,11 @@ export class CombatState {
     if (snapshot.engaged || snapshot.cutscene) this.rodeAt = null;
     if (snapshot.mount) this.rodeAt = now;
     this.game = { fishing: false, venture: false, mog: false, mount: false, ...snapshot };
+  }
+
+  // (0.21.0) the fanfare was heard, was cut short, or must not come any more
+  endVictory() {
+    this.victory = null;
   }
 
   // The activity the game shows now: "fishing" (also for FISHING_HOLD seconds after the last fishing state),
@@ -353,7 +479,11 @@ export function handsOver(prefs, game) {
 export function select(prefs, state, now, emergency = false, ctx = {}) {
   const listen = prefs.listen || (prefs.albumOn ? "playlist" : "game");
   const queue = ctx.queue ?? prefs.album;
-  const phase = state.phase(now, prefs.grace);
+  const boss = bossNow(prefs, state);      // (0.20.0) null unless Boss Encounter Melodies is on and this is such a fight
+  const fanfare = fanfareNow(prefs, state, now);      // (0.21.0) null unless a boss was just beaten and one is chosen
+  let phase = state.phase(now, prefs.grace);
+  // (0.20.0) after a boss's own music there is no ordinary battle theme for the seconds that follow the fight
+  if (phase === "grace" && prefs.bosses?.on === true && state.afterBoss) phase = "exploration";
   const battle = phase !== "exploration";
   const kind = arrangement(prefs, state.game);
   const nativeBattle = "native" + kind[0].toUpperCase() + kind.slice(1);
@@ -407,6 +537,16 @@ export function select(prefs, state, now, emergency = false, ctx = {}) {
       add("radio/empty", "", "radio", "custom", null, false);
       add(native, prefs.slots[native], battle ? "battle" : "exploration", "native");
     }
+  } else if (listen === "game" && fanfare?.due) {
+    // (0.21.0) the fanfare after a registered boss's last form fell, once, over whatever Game Sync would play
+    add("fanfare/" + fanfare.key + "/" + fanfare.ep, fanfare.id, "battle", "custom", null, false, fanfare.from);
+    add(native, prefs.slots[native], battle ? "battle" : "exploration", "native");
+  } else if (boss && (battle || listen === "game")) {
+    // (0.20.0) a registered boss fight, wherever battle music could play: Game Sync, from the moment the fight is known
+    // (nobody has to draw), or a list set to switch to battle music. One key for the whole fight: the same track for
+    // both parts plays on, another one changes once.
+    if (boss.id) add("boss/" + boss.key + "/" + boss.ep, boss.id, "battle", "custom");
+    if (prefs.mode !== "Off" || boss.id) add(native, prefs.slots[native], battle ? "battle" : "exploration", "native");
   } else if (battle || listen !== "game") {
     // a fight (Game Sync, or a playlist / Radio set to switch to battle music)
     if (prefs.mode !== "Off") {
@@ -428,7 +568,7 @@ export function select(prefs, state, now, emergency = false, ctx = {}) {
   const ambience = !emergency && !handsOver(prefs, state.game) && prefs.slots.ambience
     ? { key: "ambience", id: prefs.slots.ambience, channel: "ambience", loop: true, position: 0 }
     : null;
-  return { phase, kind, stack, ambience, listen };
+  return { phase, kind, stack, ambience, listen, ...(boss ? { boss } : {}) };
 }
 
 export function nextAlbum(prefs, step, automatic = false, queue = prefs.album) {
@@ -478,9 +618,14 @@ export function newPlaylistId(prefs, random = Math.random) {
 // Radio may only play listening music: tracks of an artist or community album (catalog group "album") and imports the
 // player marked as listening music ("mine"). Gameplay tracks (battle, fishing, ventures, zones) and imports nobody
 // classified never qualify, whatever playlist they are in.
-export function radioEligible(track) {
+// (0.21.0, J's Boss Chronicles Vol. 01 handoff) An album the catalog marks "radio": false (track.radio false) is listening
+// music too, but never Radio's, whatever the saved settings say: not offered, not listed, not shuffled in.
+function listeningTrack(track) {
   return !!track && track.role === "listening" && track.group !== "gameplay" && track.removed !== true
     && track.unavailable !== true;
+}
+export function radioEligible(track) {
+  return listeningTrack(track) && track.radio !== false;
 }
 
 // (0.4.0, J's Library handoff) an import taken out of the library (soft removal): it keeps its record and every
@@ -506,24 +651,72 @@ export function remapReplaced(prefs, library) {
 export const BATTLE_MODES = ["Solo", "Party", "Alliance"];
 export function battleLabel(track) {
   if (!track || !BATTLE_MODES.includes(track.mode)) return "";
-  // (0.13.0) the volume the theme belongs to: "Vol. 1" for the defaults, "Vol. 2" ... "Vol. XX"
-  const role = BATTLE_SET_NAMES[BATTLE_SETS[track.variant || 0]]?.replace("Melodies of Forever Battle Themes ", "")
-    ?? "Alternative " + String(track.variant).padStart(2, "0");
-  return [track.mode, role, track.song || track.title].join(" — ") + (track.artist ? " — " + track.artist : "");
+  // (0.13.0) the volume the theme belongs to; (0.19.0) as J's titles have it: "Vol. I" for the defaults, "Vol. II"
+  // ... "Vol. VI — The Linkshell Calls", "Vol. XX"
+  const role = battleSetShort(battleSetOfVariant(track.variant)) || "Alternative " + String(track.variant).padStart(2, "0");
+  // (0.19.1) "Solo — Vol. I — J-NULL × NØX – Against the Odds": the size and the volume lead the line and stand for the
+  // collection, so its name is not repeated after the title
+  return [track.mode, role, musicLabel({ title: track.song || track.title, artist: track.artist })].join(" — ");
 }
 
-// (0.13.0, J's Melodies of Forever Six Battle Profiles handoff) the battle sets in menu order. A set's place in this
-// list is its tracks' variant in the catalog: Vol. 1 = variant 0 (the slots' own defaults), Vol. 2 = variant 1 (the
-// 0.10.0 "Alt" set), Vol. 3 = 2, Vol. 4 = 3, Vol. 5 = 4, Vol. XX = 5.
-export const BATTLE_SETS = ["main", "alt", "v3", "v4", "v5", "vxx"];
+// (0.13.0, J's Melodies of Forever Six Battle Profiles handoff) the battle sets in menu order.
+// (0.19.0, J and NØX's Vol. VI handoff, 26 Dec) Seven sets. The order of this list is the order of the menus and
+// nothing else: a set's tracks are found by its variant in BATTLE_SET_VARIANT. So Vol. VI — The Linkshell Calls
+// (key "v6", variant 6) sits between Vol. V and the special Vol. XX, while Vol. XX keeps its key ("vxx"), its variant
+// (5) and its catalog roles (they end in "vol6"), and every saved choice means the music it always meant.
+// Vol. I = variant 0 (the slots' own defaults), Vol. II = 1 (the 0.10.0 "Alt" set), III = 2, IV = 3, V = 4.
+export const BATTLE_SETS = ["main", "alt", "v3", "v4", "v5", "v6", "vxx"];
+export const BATTLE_SET_VARIANT = { main: 0, alt: 1, v3: 2, v4: 3, v5: 4, vxx: 5, v6: 6 };
+// (0.19.0, J's Title and Artist Consistency handoff, 25 Dec) the collections' approved names
+const BATTLE_COLLECTION = "Melodies of Forever: Battle Themes ";
 export const BATTLE_SET_NAMES = {
-  main: "Melodies of Forever Battle Themes Vol. 1", alt: "Melodies of Forever Battle Themes Vol. 2",
-  v3: "Melodies of Forever Battle Themes Vol. 3", v4: "Melodies of Forever Battle Themes Vol. 4",
-  v5: "Melodies of Forever Battle Themes Vol. 5", vxx: "Melodies of Forever Battle Themes Vol. XX" };
+  main: BATTLE_COLLECTION + "Vol. I", alt: BATTLE_COLLECTION + "Vol. II", v3: BATTLE_COLLECTION + "Vol. III",
+  v4: BATTLE_COLLECTION + "Vol. IV", v5: BATTLE_COLLECTION + "Vol. V",
+  v6: BATTLE_COLLECTION + "Vol. VI — The Linkshell Calls", vxx: BATTLE_COLLECTION + "Vol. XX" };
+// the set a catalog variant belongs to ("" for a variant no set has), a set's short name ("Vol. VI — The Linkshell
+// Calls"), and a variant's place in the menus (unknown variants after the sets, by number)
+export function battleSetOfVariant(variant) {
+  const wanted = Number.isInteger(variant) ? variant : 0;
+  return BATTLE_SETS.find(set => BATTLE_SET_VARIANT[set] === wanted) ?? "";
+}
+export function battleSetShort(set) {
+  return BATTLE_SET_NAMES[set]?.replace(BATTLE_COLLECTION, "") ?? "";
+}
+export function battleRank(variant) {
+  const at = BATTLE_SETS.indexOf(battleSetOfVariant(variant));
+  return at < 0 ? 100 + (Number.isInteger(variant) ? variant : 0) : at;
+}
+// (0.19.0, J's Vol. XX handoff, 25 Dec) a battle profile's bonus track (The First Experiment): "Bonus Track — Vol. XX
+// — The First Experiment (Origin Story) — J-NULL × NØX"; "" for anything else. The words Bonus Track are a badge
+// beside the title, never part of it. Such a track has no mode, so no set, default or reset can choose it: it plays
+// when the listener picks it, in the library or by assigning it to a slot.
+export function battleBonusLabel(track) {
+  if (!track || track.mode || track.bonus !== true || !Number.isInteger(track.volume)) return "";
+  const volume = battleSetShort(battleSetOfVariant(track.volume));
+  if (!volume) return "";
+  return ["Bonus Track", volume, musicLabel(track)].filter(Boolean).join(" — ");
+}
+// (0.19.0, J's Title and Artist Consistency handoff) The quiet line under what plays: an album song's album and
+// number ("VANA AFTER HOURS  ·  07 / 14"), and for a battle theme or a battle profile's bonus track its collection
+// ("Melodies of Forever: Battle Themes Vol. XX"), which is its album now. "" for anything else, as before.
+export function nowLine(id, library) {
+  const line = albumLine(id, library);
+  if (line) return line;
+  const track = library?.tracks?.[id];
+  if (!track || track.origin !== "bundled" || track.group !== "gameplay") return "";
+  return BATTLE_MODES.includes(track.mode) || battleBonusLabel(track) ? track.album || "" : "";
+}
+// (0.19.0) The album Windows Now Playing is told: a battle theme's (or a profile's bonus track's) own collection, and
+// for every other track the name of the set it is filed in, as before. "" for a track nobody knows.
+export function albumOf(id, library) {
+  const track = library?.tracks?.[id];
+  if (!track) return "";
+  return (track.group === "gameplay" ? nowLine(id, library) : "") || (library.sets ?? []).find(s => s.id === track.set)?.name || "";
+}
 // A set's theme for a group size: that mode's track of the set's variant, or "" when this install has none playable
 // for it. (0.10.0's altBattleTrack is the Vol. 2 case.)
 export function setBattleTrack(library, kind, set) {
-  const variant = BATTLE_SETS.indexOf(set);
+  const variant = Object.hasOwn(BATTLE_SET_VARIANT, set) && BATTLE_SETS.includes(set) ? BATTLE_SET_VARIANT[set] : -1;
   const mode = BATTLE_MODES.find(m => m.toLowerCase() === kind);
   if (!mode || variant < 0) return "";
   const found = Object.entries(library?.tracks ?? {}).filter(([id, t]) => t.mode === mode && t.variant === variant
@@ -553,6 +746,27 @@ export function battleTheme(prefs, kind, ctx = {}) {
 export function isRemoved(library, id) {
   const track = library?.tracks?.[id];
   return track?.removed === true || track?.unavailable === true;   // (0.5.0) or a launcher song the launcher no longer has
+}
+
+// (0.18.0, J and NØX's VANA AFTER HOURS handoff, 25 Dec) The themes of an activity slot, for that slot's menus: the
+// bundled default first (recommended), then the slot's other gameplay themes (catalog role "<slot>" or "<slot>-alt"),
+// then the album songs the catalog offers as an optional alternative ("alt": "<slot>"), by set and number. ids: the
+// playable ids the menu may offer. This only orders a menu: it assigns nothing and changes no default, trigger or
+// priority. A slot that is not an activity slot has no themes.
+export const THEME_SLOTS = ["fishing", "venture", "mount"];
+export function slotThemes(library, slot, ids, recommended = "") {
+  if (!THEME_SLOTS.includes(slot) || !Array.isArray(ids)) return [];
+  const tracks = library?.tracks ?? {};
+  const rank = id => {
+    const track = tracks[id];
+    if (!track || track.removed === true || track.unavailable === true) return -1;
+    if (id === recommended) return 0;
+    if (track.group === "gameplay" && (track.role === slot || track.role === slot + "-alt")) return 1;
+    return track.alt === slot ? 2 : -1;
+  };
+  return [...new Set(ids)].filter(id => rank(id) >= 0).sort((a, b) => rank(a) - rank(b)
+    || String(tracks[a].set ?? "").localeCompare(String(tracks[b].set ?? ""))
+    || (tracks[a].no || 0) - (tracks[b].no || 0) || a.localeCompare(b));
 }
 
 // (0.5.0, J's Launcher Collection handoff) a search over the library's titles, artists and albums: every word must match
@@ -603,15 +817,15 @@ export function albumView(set, library) {
 
 // (0.8.0) the one-time release notice's text, or "" when there is nothing to say
 export function releaseNoticeText(ids, library) {
-  const songs = ids.map(id => [id, library?.tracks?.[id]]).filter(([, t]) => t && radioEligible(t));
+  const songs = ids.map(id => [id, library?.tracks?.[id]]).filter(([, t]) => t && listeningTrack(t));
   if (!songs.length) return "";
   // (0.9.0) a batch from one album says so: "7 new songs available — Resonance of Vana'diel"
   const albums = new Set(songs.map(([, t]) => t.album || ""));
   if (songs.length > 1 && albums.size === 1 && [...albums][0]) return songs.length + " new songs available — " + [...albums][0];
   if (songs.length > 1) return songs.length + " new songs are available in VanaSync.";
   const [, t] = songs[0];
-  return "New on VanaSync: " + (t.title || "a new song") + (t.artist ? " — " + t.artist : "")
-    + (t.album ? " (" + t.album + " · Available in Albums and Radio)" : "");
+  return "New on VanaSync: " + musicLabel({ title: t.title || "a new song", artist: t.artist }, t.album)
+    + (t.album ? radioEligible(t) ? " (Available in Albums and Radio)" : " (Available in Albums)" : "");
 }
 
 export function radioPool(prefs, library) {
@@ -803,6 +1017,18 @@ export function credit(id, library, catalog) {
   return { title: track?.title || (file ? trackTitle(file) : ""), artist: track?.artist || "" };
 }
 
+// (0.19.1, NØX's decision 1, 27 Dec) One line for a piece of music, everywhere one line is shown: "Artist – Title |
+// Album" (a true en dash). A part nobody wrote down is left out. Only the line: title, artist and album stay fields of
+// their own, and lists are sorted by the title, never by this text.
+export function musicLabel(info, album = "") {
+  if (!info?.title) return "";
+  return (info.artist ? info.artist + " – " : "") + info.title + (album ? " | " + album : "");
+}
+// a library track's line, with its own album or collection
+export function menuLabel(id, library, catalog) {
+  return musicLabel(credit(id, library, catalog), library?.tracks?.[id]?.album);
+}
+
 // (0.12.0, J's display standard) the quiet second line for an album song: "Straight Outta Vana'diel · 07 / 10"
 // (two-digit numbers; a bonus track says "Bonus"). "" for anything that is not a numbered song of a bundled album.
 export function albumLine(id, library) {
@@ -817,15 +1043,15 @@ export function albumLine(id, library) {
   return set.name + "  ·  " + two(track.no) + " / " + two(size);
 }
 
-// The window title and the Now Playing text: "VanaSync — Title — Artist", the artist left out when unknown.
+// The window title and the Now Playing text: "VanaSync — Artist – Title | Album"; a part nobody knows is left out.
 export function windowTitle(playing, paused = false) {
   if (!playing?.title) return "VanaSync";
-  return (paused ? "Paused — " : "") + "VanaSync — " + playing.title + (playing.artist ? " — " + playing.artist : "");
+  return (paused ? "Paused — " : "") + "VanaSync — " + musicLabel(playing, playing.album);
 }
 
 export function nowPlayingText(playing, paused = false) {
   if (!playing?.title) return "";
-  return (paused ? "(Paused) " : "") + playing.title + (playing.artist ? " — " + playing.artist : "");
+  return (paused ? "(Paused) " : "") + musicLabel(playing, playing.album);
 }
 
 // (2026-11-29, J's Playback Clarity handoff) why this music plays, in a few words: what is playing and how it was
@@ -841,7 +1067,7 @@ export function playbackReason(args) {
 }
 
 function reasonText({ listen, key = "", channel = "", live = false, paused = false, listName = "",
-  zoneName = "", enabled = true, emergency = false }) {
+  zoneName = "", bossText = "", enabled = true, emergency = false }) {
   if (!enabled) return "";
   if (emergency) return "The game's own music • You chose Game music only";
   if (paused && listen === "podcast") return "Podcasts • " + (listName || "Podcast") + " • Paused";
@@ -855,7 +1081,10 @@ function reasonText({ listen, key = "", channel = "", live = false, paused = fal
   if (channel === "album") return "Playlist • " + (listName || "Playlist") + " • Manual selection";
   if (channel === "radio") return "Radio • Manual selection";
   if (channel === "podcast") return "Podcasts • " + (listName || "Podcast") + " • Manual selection";
+  if (key.startsWith("fanfare/")) return "Boss Encounter Melodies • Victory fanfare";
+  if (key.startsWith("boss/")) return "Boss Encounter Melodies • " + (bossText || "Boss fight") + " • " + auto;
   if (channel === "battle") return "Battle Music • " + (listen === "game" ? auto : "Your playlist resumes after the fight");
+  if (bossText && listen === "game" && live) return "The game's own music • " + bossText + " • Boss Encounter Melodies";
   if (listen === "game") return live ? "The game's own music • Game Sync" : "Game Sync • Waiting for the game";
   return "";
 }

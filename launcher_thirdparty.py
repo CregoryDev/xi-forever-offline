@@ -195,9 +195,9 @@ def ollama_list(exe, timeout=20):
     return code, text
 
 
-def ollama_models(run=None):
+def ollama_models(run=None, kit=None):
     """Installed model names, [] without Ollama, None when the installed Ollama cannot report its models."""
-    exe = find_ollama()
+    exe = find_ollama(kit)
     if not exe:
         return []
     if run is None:
@@ -210,16 +210,23 @@ def ollama_models(run=None):
             return None
     if code != 0:
         return None
-    return [line.split()[0] for line in text.splitlines()[1:] if line.strip()]
+    # An empty or truncated success response is not evidence that a large model is absent.
+    text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text)
+    rows = [line.split() for line in text.splitlines() if line.strip()]
+    if not rows or [col.upper() for col in rows[0][:2]] != ["NAME", "ID"]:
+        return None
+    if any(len(row) < 2 for row in rows[1:]):
+        return None
+    return [row[0] for row in rows[1:]]
 
 
 def status(item, kit, ashita, state=None, server=None):
     """(installed, version text) from what this launcher recorded, else from the item's check file."""
     if item["source"]["type"] == "ollama_model":
         model = item["source"]["model"]
-        models = ollama_models()
+        models = ollama_models(kit=kit)
         if models is None:   # Linux: the launcher stops its own Ollama on exit, including an update restart
-            return None, ""
+            return None, model if _local_model_files(model) else ""
         have = model in models or model + ":latest" in models
         return have, model if have else ""
     if item.get("check_system"):             # something Windows itself keeps (the Visual C++ runtime)
@@ -298,6 +305,38 @@ def forget_place(kit, kind, name):
 def ollama_models_dir():
     """Where Ollama keeps the models it downloaded."""
     return os.environ.get("OLLAMA_MODELS") or os.path.join(os.path.expanduser("~"), ".ollama", "models")
+
+
+def _local_model_files(model):
+    """A disk hint only. The service may run under a different account or use a different store."""
+    if PLATFORM != "linux" or os.environ.get("OLLAMA_HOST"):
+        return False
+    component = r"[a-z0-9][a-z0-9._-]*"
+    match = re.fullmatch(f"({component})(?::({component}))?", model, re.I)
+    if not match:
+        return False
+    try:
+        from pathlib import Path
+        root = Path(ollama_models_dir()).resolve()
+        manifest = (root / "manifests/registry.ollama.ai/library" / match[1] / (match[2] or "latest")).resolve()
+        if root not in manifest.parents or not manifest.is_file() or manifest.stat().st_size > 1 << 20:
+            return False
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        layers = data["layers"]
+        if not isinstance(layers, list) or not any(
+                isinstance(layer, dict) and layer.get("mediaType") == "application/vnd.ollama.image.model"
+                for layer in layers):
+            return False
+        for entry in [data["config"], *layers]:
+            digest, size = entry["digest"], entry["size"]
+            if type(size) is not int or size <= 0 or not re.fullmatch("sha256:[a-f0-9]{64}", digest):
+                return False
+            blob = (root / "blobs" / digest.replace(":", "-")).resolve()
+            if root not in blob.parents or not blob.is_file() or blob.stat().st_size != size:
+                return False
+        return True
+    except (KeyError, TypeError, ValueError, RuntimeError, OSError):
+        return False
 
 
 def ollama_uninstaller():
@@ -500,6 +539,29 @@ def _get(url, timeout=60):
         return response.read()
 
 
+class StoppedEarly(ConnectionError):
+    """The connection closed before the whole file had arrived."""
+
+
+def _promised_size(response):
+    """How many bytes the server said this answer holds (Content-Length), or None when it did not say."""
+    try:
+        value = (getattr(response, "headers", None) or {}).get("Content-Length")
+        return int(value) if value is not None else None
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def _stopped_early(received, promised):
+    # (2026-12-24, Angus C: "mariadb-11.4.14-winx64.zip does not match"; the second try was fine) a connection that
+    # closes in the middle of a file is not reported by Python's reader: it hands over what arrived and then says
+    # "no more", exactly as at the real end. The short file then failed its checksum and was deleted, and the player
+    # read that the download "does not match" when it had only stopped. The count is checked here instead.
+    if promised is not None and received < promised:
+        return StoppedEarly(f"the download stopped early: {received / 2**20:.0f} of {promised / 2**20:.0f} MB arrived")
+    return None
+
+
 def stream_to_file(url, path, sha256=None, mismatch="The download does not match its published checksum - not installed.",
                    chunk=1 << 20, timeout=600, progress=None):
     """Saves a download to disk a piece at a time (never the whole file in memory: the server zip is hundreds of MB),
@@ -512,18 +574,22 @@ def stream_to_file(url, path, sha256=None, mismatch="The download does not match
     received = 0
     try:
         with _open_url(url, timeout) as response, open(part, "wb") as handle:
+            promised = _promised_size(response)
             while True:
                 block = response.read(chunk)
                 if not block:
                     break
                 handle.write(block)
                 digest.update(block)
+                received += len(block)
                 if progress is not None:
-                    received += len(block)
                     try:
                         progress(received)
                     except Exception:
                         pass  # A display problem must never break a download or trigger a retry.
+        short = _stopped_early(received, promised)
+        if short:
+            raise short
         actual = digest.hexdigest()
         if sha256 and actual != sha256.lower():
             raise RuntimeError(mismatch)
@@ -694,6 +760,26 @@ def download(item, kit, found, fetch=_get):
     return path
 
 
+DOWNLOAD_TRIES = 3
+
+
+def _download_with_tries(item, kit, found, fetch=_get, log=print):
+    """download(), started again when its connection dropped in the middle (the server files are 400 MB; setup used
+    to stop there). A file that fails its checksum, a server that answers no and a stand-in fetch get one try."""
+    import http.client
+    if fetch is not _get:
+        return download(item, kit, found, fetch)
+    for attempt in range(1, DOWNLOAD_TRIES + 1):
+        try:
+            return download(item, kit, found, fetch)
+        except (StoppedEarly, http.client.HTTPException, ConnectionError, TimeoutError) as problem:
+            if attempt == DOWNLOAD_TRIES:
+                raise
+            why = str(problem) if isinstance(problem, StoppedEarly) else type(problem).__name__
+            log(f"{item['name']}: the download stopped ({why}); trying again ({attempt + 1} of {DOWNLOAD_TRIES})...")
+            time.sleep(RESUME_PAUSE)
+
+
 # ----- putting the files in place -----
 def plan(item, names):
     """Where each file in the download goes: [(name in the download, relative destination)]."""
@@ -830,24 +916,27 @@ def import_gguf(gguf_path, name=None, log=print, run=None):
     return name
 
 
-def pull_model(model, log=print, popen=None, only_missing=False):
+def pull_model(model, log=print, popen=None, only_missing=False, kit=None, probe_only=False):
     """ollama pull <model>, starting Ollama first when it is not running. Reports progress about every 20 seconds."""
     import subprocess
-    exe = find_ollama()
+    exe = find_ollama(kit)
     if not exe:
         raise RuntimeError("Ollama is not installed yet (install it first).")
-    models = ollama_models()
+    models = ollama_models(kit=kit)
     if models is None:
         subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW,
                          **({} if os.name == "nt" else {"start_new_session": True}))
         time.sleep(5)
-        models = ollama_models()
+        models = ollama_models(kit=kit)
         if models is None:
             raise RuntimeError("Ollama is not answering. Check that it is running and try again.")
         only_missing = True
     if only_missing and (model in models or model + ":latest" in models):
         log(f"AI model {model} is already installed.")
         return
+    if probe_only or (only_missing and _local_model_files(model)):
+        raise RuntimeError("Local model files exist, but Ollama cannot see them. Check OLLAMA_MODELS "
+                           "and the service account before choosing Install again.")
     proc = (popen or subprocess.Popen)([exe, "pull", model], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                        creationflags=NO_WINDOW)
     last, buffer = 0.0, b""
@@ -871,6 +960,59 @@ def pull_model(model, log=print, popen=None, only_missing=False):
     log(f"AI model {model} is ready.")
 
 
+RESUME_TRIES = 4                                # how often one download_file call asks for the rest of a stopped download
+RESUME_PAUSE = 3                                # seconds before it asks
+
+
+def _download_part(url, part, name, log, chunk):
+    """One connection's worth of a download into `part`, carrying on from what is already there. Raises StoppedEarly
+    (the part is kept) when the connection closes before the size the server promised."""
+    have = os.path.getsize(part) if os.path.exists(part) else 0
+    try:
+        stream = _open_url(url, 60, {"Range": f"bytes={have}-"} if have else None)
+    except urllib.error.HTTPError as error:
+        if error.code != 416 or not have:
+            raise
+        # The prior file may have changed in size. Never install a rejected part.
+        error.close()
+        log(f"   {name} cannot resume at the saved offset. Requesting the full file.")
+        stream = _open_url(url, 60, None)
+        have = 0
+    with stream as response:
+        if getattr(response, "status", 200) not in (200, 206):
+            raise StoppedEarly("Unexpected download status. The saved part is unchanged.")
+        promised = _promised_size(response)
+        if getattr(response, "status", 200) == 206:
+            # A proxy can return just one segment, or a range at the wrong offset.
+            header = (getattr(response, "headers", None) or {}).get("Content-Range", "")
+            match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", header, re.I)
+            if not match:
+                raise StoppedEarly("Missing or invalid Content-Range. The saved part is unchanged.")
+            start, end, total = map(int, match.groups())
+            if start != have or not start <= end < total or (promised is not None and promised != end - start + 1):
+                raise StoppedEarly("Unexpected download range. The saved part is unchanged.")
+            promised = end - start + 1
+        else:
+            have = 0
+            total = promised or 0
+        mark, done = 0, have
+        with open(part, "ab" if have else "wb") as handle:
+            while True:
+                data = response.read(chunk)
+                if not data:
+                    break
+                if promised is not None and done - have + len(data) > promised:
+                    handle.truncate(have)
+                    raise StoppedEarly("Received more bytes than the server promised.")
+                handle.write(data)
+                done += len(data)
+                if total and done * 10 // total > mark:
+                    mark = done * 10 // total
+                    log(f"   {name}: {done * 100 // total}% of {total / 2**20:.0f} MB")
+    if total and done < total:
+        raise StoppedEarly(f"the download stopped early: {done / 2**20:.0f} of {total / 2**20:.0f} MB arrived")
+
+
 def download_file(url, path, log=print, sha256=None, sha512=None, fetch=None, chunk=1 << 20):
     """A big download straight to disk (resumed if it stopped: <name>.part), then checked against its published
     checksum; a file that doesn't match is deleted. With a test `fetch` the data comes from it instead."""
@@ -879,23 +1021,23 @@ def download_file(url, path, log=print, sha256=None, sha512=None, fetch=None, ch
         with open(path, "wb") as handle:
             handle.write(fetch(url, timeout=1800))
     elif not os.path.exists(path):
+        import http.client
+        import ssl
         part = path + ".part"
-        have = os.path.getsize(part) if os.path.exists(part) else 0
-        with _open_url(url, 60, {"Range": f"bytes={have}-"} if have else None) as response:
-            if have and getattr(response, "status", 200) != 206:
-                have = 0
-            total = have + int(response.headers.get("Content-Length") or 0)
-            mark, done = 0, have
-            with open(part, "ab" if have else "wb") as handle:
-                while True:
-                    data = response.read(chunk)
-                    if not data:
-                        break
-                    handle.write(data)
-                    done += len(data)
-                    if total and done * 10 // total > mark:
-                        mark = done * 10 // total
-                        log(f"   {os.path.basename(path)}: {done * 100 // total}% of {total / 2**20:.0f} MB")
+        for attempt in range(1, RESUME_TRIES + 1):
+            before = os.path.getsize(part) if os.path.exists(part) else 0
+            try:
+                _download_part(url, part, os.path.basename(path), log, chunk)
+                break
+            except (StoppedEarly, http.client.HTTPException, ConnectionError, TimeoutError, ssl.SSLError) as problem:
+                after = os.path.getsize(part) if os.path.exists(part) else 0
+                if attempt == RESUME_TRIES or after <= before:
+                    if isinstance(problem, OSError):
+                        raise                               # the part stays: the next try carries on from it
+                    raise StoppedEarly(f"the download stopped part-way ({type(problem).__name__})") from problem
+                log(f"   The download stopped at {after / 2**20:.0f} MB; carrying on from there "
+                    f"({attempt + 1} of {RESUME_TRIES})...")
+                time.sleep(RESUME_PAUSE)
         os.replace(part, path)
     for want, algo in ((sha256, hashlib.sha256), (sha512, hashlib.sha512)):
         if want:
@@ -1158,7 +1300,8 @@ def install(item, kit, ashita, fetch=_get, log=print, server=None, run=None, kee
 
 def _install(item, kit, ashita, fetch, log, server, run, started, remove_old=True):
     if item["source"]["type"] == "ollama_model":
-        pull_model(item["source"]["model"], log=log, only_missing=item.get("check_model_first", False))
+        pull_model(item["source"]["model"], log=log, only_missing=item.get("check_model_first", False), kit=kit,
+                   probe_only=item.get("model_probe_only", False))
         return item["source"]["model"]
     root = target_root(item, kit, ashita, server)
     if not root:
@@ -1208,7 +1351,7 @@ def _install(item, kit, ashita, fetch, log, server, run, started, remove_old=Tru
                              "from": found["url"], "at": time.strftime("%Y-%m-%d %H:%M")}
         _save_state(kit, state)
         return found["version"]
-    path = download(item, kit, found, fetch)
+    path = _download_with_tries(item, kit, found, fetch, log)
     if not found.get("sha256") and not found.get("local"):
         log(f"{item['name']}: the author publishes no checksum for this file, so it could not be checked against one. "
             f"Its SHA-256 ({(found.get('sha256_actual') or '')[:16]}...) is saved in thirdparty-installed.json.")

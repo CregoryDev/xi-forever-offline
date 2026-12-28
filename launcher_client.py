@@ -166,6 +166,43 @@ def crystalboy(kit, game, log=print):
     return ("Crystal Boy: game files updated (" + ", ".join(done) + ").") if done else None
 
 
+def hide_blank_recollections(kit, game, ashita, log=print):
+    """An older XIPivot table can replace installed Recollection names with dots."""
+    if not ashita or not game:
+        return None
+    icb = _kit_module(kit, "install_crystalboy_items")
+    recollections = (8110, 8111, 8112, 8113)
+    # Moving a whole DAT also hides custom names on its ten older cartridges.
+    expected = {it["id"]: it["name"] for it in icb.ITEMS if 8100 <= it["id"] <= 8113}
+
+    def labels(path):
+        try:
+            rs = icb.record_size(path)
+            if not 0 < rs <= 4096:
+                return {}
+            with open(path, "rb") as f:
+                data = f.read(rs * 4096)
+            return {i: icb.item_name(icb.read_record(data, rs, i)) for i in expected}
+        except (OSError, RuntimeError, ValueError):
+            return {}
+
+    if len(expected) != 14 or labels(os.path.join(game, icb.DAT_REL)) != expected:
+        return None
+
+    def conflicts(path):
+        if os.path.normcase(os.path.realpath(path)) != os.path.normcase(os.path.abspath(path)):
+            return False
+        names = labels(path)
+        return (any(names.get(i) == "." for i in recollections)
+                and all(name in (".", expected[i]) for i, name in names.items()))
+
+    hd = _kit_module(kit, "launcher_hd")
+    moved = hd.hide_files(ashita, [icb.DAT_REL], kit, log=log, only_if=conflicts)
+    if moved:
+        return f"Recollections: moved {moved} texture pack item table(s) with blank names to backups/hd-hidden."
+    return None
+
+
 # ----- 3. Experience bands and the Forever Ring -----
 def _byte_patch(kit, game, name, label, done_text, backup):
     """One client-patches json ([offset, era value, new value] bytes, optional "was" = an older patch's values)."""
@@ -395,6 +432,12 @@ def forever_skateboard(kit, game, log=print):
 def forever_whistle(kit, game, log=print):
     """(2026-11-29) The Forever Whistle's item entry (23875 in ROM\\286\\73.DAT); see forever_whistle.py."""
     return _kit_module(kit, "forever_whistle").apply(game, log=log)
+
+
+def optional_jobs_gear(kit, game, log=print):
+    """(2026-12-26) Geomancer's and Rune Fencer's armour (40 item entries in ROM\\286\\73.DAT) and their 13 weapons
+    (ROM\\118\\108.DAT), whatever the two switches say; see optional_jobs_gear.py."""
+    return _kit_module(kit, "optional_jobs_gear").apply(game, log=log)
 
 
 def forever_gloves(kit, game, log=print):
@@ -983,7 +1026,9 @@ def beta_gear_steps(kit, game, log):
             ("Forever Patch", lambda: forever_patch(kit, game, log)),
             ("Forever Track Pants", lambda: forever_jeans(kit, game, log)),
             ("Forever Gloves", lambda: forever_gloves(kit, game, log)),
-            ("Forever Whistle", lambda: forever_whistle(kit, game, log)))
+            ("Forever Whistle", lambda: forever_whistle(kit, game, log)),
+            # (2026-12-26) not beta gear, but the same kind of step: item entries for the optional jobs' gear
+            ("Optional jobs gear", lambda: optional_jobs_gear(kit, game, log)))
 
 
 def apply_beta_gear(kit, game, log=print):
@@ -1007,6 +1052,7 @@ def apply_all(kit, game, server, log=print, ashita=None):
              # an update that moved files to new places leaves the era files unread; the steps below patch the era ones
              ("Home Points", lambda: homepoints(kit, game, server, log)),
              ("Crystal Boy", lambda: crystalboy(kit, game, log)),
+             ("Recollection names", lambda: hide_blank_recollections(kit, game, ashita, log)),
              ("Experience bands", lambda: exp_bands(kit, game, log)),
              ("Forever Ring", lambda: forever_ring(kit, game, log)),
              ("Tutorial", lambda: tutorial_text(kit, game, log)),

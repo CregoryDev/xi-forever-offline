@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import runpy
 import shutil
 import stat
 import subprocess
@@ -14,6 +15,7 @@ import tempfile
 import textwrap
 import unittest
 import zipfile
+from pathlib import Path
 from unittest import mock
 
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -30,7 +32,7 @@ def write(path, data=b"x"):
         handle.write(data)
 
 
-def fake_tools(folder, kind, fail_first=False):
+def fake_tools(folder, kind, fail_first=False, control=None):
     """A stand-in for one copy of the source: the names make_data.py uses, and what they would leave behind."""
     write(os.path.join(folder, "tools", "setup_3ds.py"), textwrap.dedent(f'''
         import os
@@ -67,10 +69,65 @@ def fake_tools(folder, kind, fail_first=False):
             if name == "zonedump3ds.py":
                 zones, out = cmd[cmd.index("--zones") + 1], Path(cmd[cmd.index("--out") + 1])
                 print("  [###...]  50%  zone 100")
+                control = {control!r}
+                # The pinned dumper ignores *any* existing pack unless asked to redo it.
+                if zones == "missing":
+                    assert "--redo" not in cmd
+                elif "--redo" not in cmd and all((out / f"z{{z}}.xz3").exists() for z in zones.split(",")):
+                    print("every zone asked for has a pack already")
+                    return
+                if control == "disabled":
+                    assert os.getenv("FFXI_ADDONS") == "0"
+                    if (env or os.environ).get("FFXI_ADDONS") == "0":
+                        print("window 1: the game did not start: no control port on 54310")
+                        return
+                    control = None
+                if zones == "235" and control in ("login", "empty", "stale", "bind", "taken", "unknown", "memory", "dll"):
+                    assert cmd[cmd.index("--windows") + 1] == "1"
+                    if control == "taken":
+                        print("window 1: the game did not start: the control port 54310 is taken: is another game still running?")
+                        return
+                    if control != "stale":
+                        dest = OUT / "dumps/client.log"
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        dest.write_bytes({{
+                            "login": b"sign-in failed: PRIVATE_USERNAME",
+                            "bind": b"[addons] control: cannot listen on 127.0.0.1:54310: PRIVATE_USERNAME",
+                            "empty": b"",
+                            "memory": b"cannot reserve the guest window",
+                            "dll": b"FFXiMain's DllMain failed",
+                            "unknown": b"\\xffPRIVATE_USERNAME",
+                        }}[control])
+                    for _ in range(4):
+                        print("window 1: the game did not start: no control port on 54310: is FFXI_CONTROL set and the game running?")
+                    print("window 1: the game stopped too often")
+                    print("0 packs made")
+                    print("no pack for zone 235")
+                    return
+                if control in ("silent", "truncated") and zones == "235":
+                    marker = ROOT / "tested"
+                    if marker.exists():
+                        assert cmd[cmd.index("--windows") + 1] == "1"
+                    else:
+                        marker.write_text("once")
+                        if control == "silent":
+                            return
+                    if control == "truncated":
+                        (out / "z235.xz3").write_bytes(b"z" * 67)
+                        return
+                elif control and zones == "235":
+                    assert Path(cmd[cmd.index("--game") + 1], "FFXiMain.dll").is_file()
+                    print("window 1: the game did not start: no control port on 54310: is FFXI_CONTROL set?")
+                    if control == "error":
+                        raise Failure("stopped too often")
+                    if control == "short":
+                        (out / "z235.xz3").write_bytes(b"z" * 67)
+                        return
                 if {fail_first!r}:
                     return
                 for z in ("100", "235") if zones == "missing" else zones.split(","):
-                    (out / f"z{{z}}.xz3").write_bytes(b"z" * 200)
+                    short = z == "100" and (control == "late" or (control == "retry" and zones == "missing"))
+                    (out / f"z{{z}}.xz3").write_bytes(b"z" * (67 if short else 200))
         def build_pc_client():
             log("client"); note("building")
             return OUT / "pc/host64-dump.exe"
@@ -79,7 +136,7 @@ def fake_tools(folder, kind, fail_first=False):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"c" * 2048)
             return path
-        def dump_windows_default(): return 2
+        def dump_windows_default(): return 4
         def convert_data(game, label, a):
             assert KIND == "data" and label == "2026-12-03" and not a.redo_data and not a.wayfinder
             log("convert")
@@ -129,7 +186,7 @@ class Folders(unittest.TestCase):
         for name in n3ds.SOURCES:
             folder = n3ds.source_dir(self.kit, name)
             fake_tools(folder, name, **(more if name == "game" else {}))
-            write(os.path.join(folder, "BUILD_ID"), b"stand-in")
+            write(os.path.join(folder, "BUILD_ID"), (n3ds.SOURCES[name][0] + "\n").encode("ascii"))
 
     def make(self, *extra):
         cmd = [sys.executable, MAKE, "--game-tools", n3ds.source_dir(self.kit, "game"), "--data-tools", n3ds.source_dir(self.kit, "data"),
@@ -143,7 +200,7 @@ class MakeData(Folders):
         real = subprocess.run
         # the packages the real tools need are not needed by the stand-ins
         for name in ("capstone", "pefile", "PIL"):
-            write(os.path.join(self.tmp, "mods", name + ".py"))
+            write(os.path.join(self.tmp, "mods", name + ".py"), b"")
         self.enterContext(mock.patch.dict(os.environ, {"PYTHONPATH": os.path.join(self.tmp, "mods")}))
         self.assertIs(real, subprocess.run)
 
@@ -165,14 +222,152 @@ class MakeData(Folders):
 
     def test_a_game_that_gives_no_area_stops_before_the_long_part(self):
         self.tools(fail_first=True)
-        with self.assertRaisesRegex(n3ds.N3dsError, "first area could not be made"):
+        with self.assertRaisesRegex(n3ds.N3dsError, r"first area could not be made.*z235\.xz3.*missing.*Python"):
             self.make()
         self.assertEqual(ran(n3ds.source_dir(self.kit, "data")), [])
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "game")).count("zonedump3ds.py"), 2)
+
+    def test_silent_first_area_gets_one_single_window_retry(self):
+        self.tools(control="silent")
+        self.assertEqual(self.make()["areas"], 2)
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "game")),
+                         ["prepare.py", "client", "zonedump3ds.py", "zonedump3ds.py", "zonedump3ds.py"])
+        self.assertTrue(any("one window" in e.get("text", "") for e in self.events))
+
+    def test_private_dump_can_load_control_with_player_addons_off(self):
+        self.tools(control="disabled")
+        with mock.patch.dict(os.environ, {"FFXI_ADDONS": "0"}):
+            self.assertEqual(self.make()["areas"], 2)
+            self.assertEqual(os.getenv("FFXI_ADDONS"), "0")
+
+    def test_first_area_control_failure_uses_only_this_attempts_diagnostics(self):
+        game = n3ds.source_dir(self.kit, "game")
+        log = os.path.join(game, "build", "3ds", "dumps", "client.log")
+        old = os.path.join(n3ds.card_dir(self.kit), "3ds", "xizone", "zone.xz3")
+        write(old, b"previous card")
+        for i, (mode, detail) in enumerate((("login", "local sign-in"), ("stale", "no new client log"),
+                                            ("empty", "Windows Application"), ("bind", "could not listen"),
+                                            ("memory", "reserve its game memory"), ("dll", "DLL initialization"),
+                                            ("unknown", "last startup messages"), ("taken", "unavailable before")), 1):
+            with self.subTest(mode=mode):
+                self.tools(control=mode)
+                with self.assertRaises(n3ds.N3dsError) as failure:
+                    self.make()
+                reason = str(failure.exception)
+                self.assertIn("54310", reason)
+                self.assertIn("235", reason)
+                self.assertIn(detail, reason)
+                self.assertNotIn("PRIVATE_USERNAME", reason)
+                if mode != "taken":
+                    self.assertIn(log, reason)
+                if mode != "login":
+                    self.assertNotIn("local sign-in", reason)
+                self.assertEqual(ran(game).count("zonedump3ds.py"), i)
+                self.assertEqual(ran(n3ds.source_dir(self.kit, "data")), [])
+                with open(old, "rb") as handle:
+                    self.assertEqual(handle.read(), b"previous card")
+
+    def test_worker_exit_and_first_failed_port_survive_repeated_errors(self):
+        maker = runpy.run_path(MAKE)
+        for code in (0, 7):
+            worker = mock.Mock()
+            worker.stdout = ["no control port on 54310\n", "no control port on 54311\n", "no control port on 54311\n"]
+            worker.returncode = worker.wait.return_value = code
+            with mock.patch.object(maker["subprocess"], "Popen", return_value=worker), \
+                    mock.patch.dict(maker["part"].__globals__, emit=mock.Mock()):
+                with self.assertRaises(maker["Failure"]) as outcome:
+                    maker["part"]("areas", self.tmp, zones="235", zones_out=Path(self.tmp))
+                reason = str(outcome.exception)
+                self.assertIn("port 54310", reason)
+                self.assertIn("3 failed", reason)
+                self.assertIn(f"exit code {code}", reason)
+
+    def test_first_area_never_asks_for_zero_windows(self):
+        maker = runpy.run_path(MAKE)
+        tool = mock.Mock()
+        tool.HERE = Path(self.tmp)
+        tool.dump_windows_default.return_value = 0
+        tool.compress_dat.return_value = Path(self.tmp) / "compress.dat"
+        args = maker["SimpleNamespace"](jobs=0, zones="235", zones_out=self.tmp, game=self.tmp, client="fixture")
+        maker["areas"](tool, args)
+        command = tool.run.call_args.args[0]
+        self.assertEqual(command[command.index("--windows") + 1], "1")
+
+    def test_redo_targets_only_short_unshared_packs(self):
+        maker = runpy.run_path(MAKE)
+        shared = mock.Mock()
+        shared.lstat.return_value = mock.Mock(st_mode=stat.S_IFREG, st_size=4, st_nlink=2)
+        problem, retryable = maker["area_problem"](shared)
+        self.assertIn("cannot safely", problem)
+        self.assertFalse(retryable)
+        tool = mock.Mock()
+        tool.HERE = Path(self.tmp)
+        tool.dump_windows_default.return_value = 4
+        args = mock.Mock(zones_out=self.tmp, zones="235,99", client="host64-dump.exe", game=self.game, jobs=0)
+        write(os.path.join(self.tmp, "z235.xz3"), b"x" * 200)
+        write(os.path.join(self.tmp, "z99.xz3"), b"x")
+        maker["areas"](tool, args)
+        command = tool.run.call_args.args[0]
+        self.assertEqual(command[command.index("--zones") + 1], "99")
+        self.assertIn("--redo", command)
+
+    def test_short_first_area_reports_actual_size_and_preserves_card(self):
+        self.tools(control="truncated")
+        old = os.path.join(n3ds.card_dir(self.kit), "3ds", "xinet", "zones", "z235.xz3")
+        write(old, b"previous")
+        with self.assertRaisesRegex(n3ds.N3dsError, r"z235\.xz3.*67 bytes.*68.*Conversion did not start"):
+            self.make()
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "data")), [])
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "game")).count("zonedump3ds.py"), 2)
+        with open(old, "rb") as handle:
+            self.assertEqual(handle.read(), b"previous")
+
+    def test_wrong_kind_of_first_area_is_not_a_retry_target(self):
+        self.tools()
+        path = os.path.join(n3ds.source_dir(self.kit, "data"), "build", "3ds", "xinet", "zones", "z235.xz3")
+        os.makedirs(path)
+        with self.assertRaisesRegex(n3ds.N3dsError, r"z235\.xz3 is not a regular file"):
+            self.make()
+        self.assertTrue(os.path.isdir(path))
+        self.assertNotIn("zonedump3ds.py", ran(n3ds.source_dir(self.kit, "game")))
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "data")), [])
+
+    def test_control_port_failure_stops_before_conversion_on_error_or_short_output(self):
+        target = os.path.join(self.tmp, "game with spaces")
+        os.rename(self.game, target)
+        self.game = target
+        for mode in ("error", "short"):
+            self.tools(control=mode)
+            with self.assertRaisesRegex(n3ds.N3dsError, "control port 54310.*zone 235.*setup.log"):
+                self.make()
+            self.assertEqual(ran(n3ds.source_dir(self.kit, "data")), [])
+        # The partial output must not bypass the next probe. A successful retry
+        # can have an earlier failure in the worker's output.
+        self.tools(control="recovered")
+        self.assertEqual(self.make()["areas"], 2)
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "game")).count("zonedump3ds.py"), 4)
+
+    def test_a_truncated_later_area_is_retried_before_collection(self):
+        self.tools(control="retry")
+        self.assertEqual(self.make()["areas"], 2)
+        zone = os.path.join(n3ds.card_dir(self.kit), "3ds", "xinet", "zones", "z100.xz3")
+        self.assertEqual(os.path.getsize(zone), 200)
+        self.assertEqual(ran(n3ds.source_dir(self.kit, "game")).count("zonedump3ds.py"), 3)
+
+    def test_a_second_truncated_area_cannot_replace_the_previous_card(self):
+        self.tools(control="late")
+        zone = os.path.join(n3ds.card_dir(self.kit), "3ds", "xinet", "zones", "z100.xz3")
+        write(zone, b"old" * 100)
+        with self.assertRaisesRegex(n3ds.N3dsError, "z100.xz3"):
+            self.make()
+        with open(zone, "rb") as handle:
+            self.assertEqual(handle.read(), b"old" * 100)
+        self.assertFalse(any(event["t"] == "done" for event in self.events))
 
     def test_an_unknown_game_stops_at_once_with_its_reason(self):
         self.tools()
         write(os.path.join(self.game, "FFXiMain.dll"), b"january")
-        with self.assertRaisesRegex(n3ds.N3dsError, "not one XI on Anything knows"):
+        with self.assertRaisesRegex(n3ds.N3dsError, "not one XI on Anything knows.*Characters > Set up my 3DS"):
             self.make()
         self.assertEqual(ran(n3ds.source_dir(self.kit, "game")), [])
 
@@ -208,6 +403,23 @@ class Source(Folders):
         self.assertEqual(asked, ["https://codeload.github.com/hasanzainul10/xi-on-3dswitch/zip/" + "c" * 40])
         self.assertEqual(self.get(b"never read")[1], [])
 
+    def test_reader_changed_under_valid_build_id_is_refused(self):
+        blob = self.archive({"tools/setup_3ds.py": b"two", "a.txt": b"one"})
+        folder, _ = self.get(blob)
+        reader = Path(folder) / "tools/setup_3ds.py"
+        reader.write_bytes(b"old")
+        with self.assertRaisesRegex(n3ds.N3dsError, "out of date"):
+            self.get(blob)
+        self.assertEqual(reader.read_bytes(), b"old")
+
+    def test_an_unmarked_tools_directory_is_never_erased(self):
+        blob = self.archive({"tools/setup_3ds.py": b"two", "a.txt": b"one"})
+        folder, _ = self.get(blob)
+        (Path(folder) / "BUILD_ID").unlink()
+        with self.assertRaisesRegex(n3ds.N3dsError, "build record"):
+            self.get(blob)
+        self.assertEqual((Path(folder) / "a.txt").read_bytes(), b"one")
+
     def test_a_changed_broken_or_climbing_archive_leaves_nothing(self):
         link = zipfile.ZipInfo("xi-on-3dswitch-abc/a.txt")
         link.external_attr = (stat.S_IFLNK | 0o777) << 16
@@ -231,6 +443,8 @@ class SetUp(Folders):
                 for name, size in SIZES.items():
                     write(os.path.join(base, "xinet", name), b"d" * size)
                 write(os.path.join(base, "xinet", "compress.dat"), b"c" * 2048)
+                for zone in ("z235.xz3", "z100.xz3"):
+                    write(os.path.join(base, "xinet", "zones", zone), b"z" * 200)
                 write(os.path.join(base, "xizone", "zone.xz3"), b"z" * 200)
                 return {"game": "2026-12-03", "areas": 2}
             return self.real(cmd, on_event, procs)
@@ -257,6 +471,234 @@ class SetUp(Folders):
         write(os.path.join(self.game, "FFXiMain.dll"), b"december and more")
         n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
         self.assertEqual(len(self.made), 2)
+
+    def pending(self):
+        marker = Path(self.sd) / "3ds/xifo-data.pending"
+        write(marker, b"30261204_0\n")
+        return marker
+
+    def test_full_copy_finishes_wifi_and_preserves_personal_files(self):
+        marker = self.pending()
+        saved = marker.parent / "xinet/xifo-device.bin"
+        write(saved, b"stand-in")
+        write(marker.parent / "xifo-data.pending.old", b"unknown")
+        n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertFalse(marker.exists())
+        self.assertEqual(saved.read_bytes(), b"stand-in")
+        self.assertEqual((marker.parent / "xifo-data.pending.old").read_bytes(), b"unknown")
+        with mock.patch.object(n3ds, "_finish_pending", side_effect=AssertionError("unexpected scan")):
+            n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+
+    def test_app_only_failed_app_and_unknown_markers(self):
+        marker = self.pending()
+        n3ds.update_app(self.kit, self.sd, self.events.append)
+        self.assertEqual(marker.read_bytes(), b"30261204_0\n")
+        with mock.patch.object(n3ds, "install_app", side_effect=n3ds.N3dsError("failed")):
+            with self.assertRaisesRegex(n3ds.N3dsError, "failed"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertTrue(marker.exists())
+        for contents in (b"", b"30261204_1\n", b"30261204_0\r\n", b"30261204_0\nx"):
+            marker.write_bytes(contents)
+            with self.assertRaisesRegex(n3ds.N3dsError, "Unknown Wi-Fi"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            self.assertEqual(marker.read_bytes(), contents)
+
+    def test_same_size_skip_and_missing_cached_area_do_not_clear_wifi(self):
+        n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        marker = self.pending()
+        zone = "3ds/xinet/zones/z100.xz3"
+        local, card = Path(n3ds.card_dir(self.kit)) / zone, Path(self.sd) / zone
+        card.write_bytes(b"x" * local.stat().st_size)
+        with mock.patch.object(n3ds, "copy_data"):
+            with self.assertRaisesRegex(n3ds.N3dsError, "z100.xz3.*same size"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            self.assertTrue(marker.exists())
+            local.unlink()
+            with self.assertRaisesRegex(n3ds.N3dsError, "incomplete"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            self.assertTrue(marker.exists())
+
+    def test_cancel_read_error_or_changed_marker_during_verification(self):
+        n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        marker = self.pending()
+        for reason in ("Stopped", "Could not verify", "Unknown Wi-Fi"):
+            procs = n3ds.Procs()
+
+            def event(row):
+                if row.get("text", "").startswith("Checking every"):
+                    if reason == "Stopped":
+                        n3ds.stop(procs)
+                    elif reason == "Could not verify":
+                        (marker.parent / "xinet/zones/z100.xz3").unlink()
+                    else:
+                        marker.write_bytes(b"30261204_1\n")
+
+            with self.assertRaisesRegex(n3ds.N3dsError, reason):
+                n3ds.set_up(self.kit, self.cfg, self.sd, event, procs)
+            self.assertTrue(marker.exists())
+        self.assertEqual(marker.read_bytes(), b"30261204_1\n")
+
+    def test_stale_reader_stops_before_conversion_and_keeps_the_cache(self):
+        folder = n3ds.source_dir(self.kit, "game")
+        marker = os.path.join(folder, "BUILD_ID")
+        for old in (b"other-build", b"", bytes([255])):
+            write(marker, old)
+            with self.assertRaisesRegex(n3ds.N3dsError, "out of date"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            with open(marker, "rb") as handle:
+                self.assertEqual(handle.read(), old)
+        self.assertEqual(self.made, [])
+        self.assertEqual(os.listdir(self.sd), [])
+
+    def test_repeat_copy_after_moving_tools_recovers_only_the_pinned_data_tool(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        folder = n3ds.source_dir(self.kit, "data")
+        backup = folder + "-backup"
+        shutil.move(folder, backup)
+
+        def recover(kit, name, on_event):
+            self.assertEqual((kit, name), (self.kit, "data"))
+            shutil.copytree(backup, folder)
+            return folder
+        with mock.patch.object(n3ds, "get_source", side_effect=recover) as fetch:
+            result = n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        fetch.assert_called_once()
+        self.assertEqual(result["missing"], [])
+        self.assertEqual(len(self.made), 1)
+        self.assertTrue(os.path.isfile(os.path.join(backup, "BUILD_ID")))
+
+    def test_repeat_copy_rechecks_tools_without_rebuilding_or_writing_the_card(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        folder = n3ds.source_dir(self.kit, "data")
+        os.remove(os.path.join(folder, "tools", "card3ds.py"))
+        with self.assertRaisesRegex(n3ds.N3dsError, "incomplete"):
+            n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertEqual(len(self.made), 1)
+        self.assertEqual(os.listdir(self.sd), [])
+
+    def test_old_files_do_not_stamp_a_new_version_after_a_silent_exit(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        write(os.path.join(self.game, "FFXiMain.dll"), b"newer game version")
+        for result in ({}, {"game": " ", "areas": 2}, {"game": "test", "areas": False},
+                       {"game": "test", "areas": 0}, {"game": "test", "areas": -1}):
+            with mock.patch.object(n3ds, "run_events", return_value=result):
+                with self.assertRaisesRegex(n3ds.N3dsError, "area count"):
+                    n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            self.assertIsNone(n3ds.made_for(self.kit))
+            self.assertFalse(n3ds.data_ready(self.kit, self.cfg))
+            self.assertEqual(os.listdir(self.sd), [])
+
+    def test_repair_without_a_done_event_cannot_reuse_the_old_receipt(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        target = os.path.join(n3ds.card_dir(self.kit), "3ds", "xinet", "gear.pak")
+        os.remove(target)
+        self.assertFalse(n3ds.data_ready(self.kit, self.cfg))
+
+        def incomplete(*args):
+            self.assertIsNone(n3ds.made_for(self.kit))
+            write(target, b"d" * SIZES["gear.pak"])
+            return {}
+
+        with mock.patch.object(n3ds, "run_events", side_effect=incomplete):
+            with self.assertRaisesRegex(n3ds.N3dsError, "area count"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertEqual(n3ds.missing_files(self.kit, n3ds.card_dir(self.kit)), {})
+        self.assertFalse(n3ds.data_ready(self.kit, self.cfg))
+        self.assertEqual(os.listdir(self.sd), [])
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        self.assertTrue(n3ds.data_ready(self.kit, self.cfg))
+
+    def test_same_size_and_timestamp_game_change_invalidates_new_receipt(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        game = Path(self.game) / "FFXiMain.dll"
+        stamp = game.stat()
+        game.write_bytes(b"updating")
+        os.utime(game, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        self.assertEqual(n3ds.made_for(self.kit), n3ds.game_stamp(self.cfg))
+        self.assertFalse(n3ds.data_ready(self.kit, self.cfg))
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        self.assertEqual(len(self.made), 2)
+
+    def test_existing_receipt_is_reusable_when_game_has_not_changed(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        path = Path(n3ds.home(self.kit)) / "made.json"
+        receipt = json.loads(path.read_text())
+        receipt.pop("game_content")
+        path.write_text(json.dumps(receipt))
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        self.assertEqual(len(self.made), 1)
+
+    def test_game_changed_during_conversion_gets_no_stamp_or_sd_copy(self):
+        make = n3ds.run_events
+        def change(*args):
+            done = make(*args)
+            (Path(self.game) / "FFXiMain.dll").write_bytes(b"updated")
+            return done
+        with mock.patch.object(n3ds, "run_events", change):
+            with self.assertRaisesRegex(n3ds.N3dsError, "game changed"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertFalse(n3ds.made_for(self.kit))
+        self.assertEqual(os.listdir(self.sd), [])
+
+    def test_missing_pc_copy_recovers_from_matching_converter_output_only(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        root = Path(n3ds.card_dir(self.kit)) / "3ds"
+        original = Path(n3ds.source_dir(self.kit, "data")) / "build/3ds/xinet/zones/z235.xz3"
+        original.parent.mkdir(parents=True)
+        original.write_bytes(b"z" * 200)
+        for missing in (root / "xinet/zones/z235.xz3", root / "xizone/zone.xz3"):
+            missing.unlink()
+            n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+            self.assertEqual(missing.read_bytes(), original.read_bytes())
+            self.assertFalse(missing.samefile(original))
+        self.assertEqual(len(self.made), 1)
+        self.assertEqual(os.listdir(self.sd), [])
+
+    def test_disagreeing_converter_and_card_copies_are_not_combined(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        root = Path(n3ds.card_dir(self.kit)) / "3ds"
+        original = Path(n3ds.source_dir(self.kit, "data")) / "build/3ds/xinet/zones/z235.xz3"
+        original.parent.mkdir(parents=True)
+        original.write_bytes(b"q" * 200)
+        target = root / "xinet/zones/z235.xz3"
+        target.unlink()
+        with self.assertRaisesRegex(n3ds.N3dsError, "incomplete"):
+            n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertFalse(target.exists())
+        self.assertEqual(os.listdir(self.sd), [])
+
+    def test_damaged_pc_zone_cache_stops_before_normal_card_copy(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        first = Path(n3ds.card_dir(self.kit)) / "3ds/xinet/zones/z235.xz3"
+        for content, reason in ((b"q" * 200, "zone 235"), (b"z" * 67, "incomplete"), (None, "incomplete")):
+            if content is None:
+                first.unlink()
+            else:
+                first.write_bytes(content)
+            with self.assertRaisesRegex(n3ds.N3dsError, reason):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+            self.assertEqual(os.listdir(self.sd), [])
+
+    def test_converter_cannot_certify_missing_zone_with_only_startup_files(self):
+        make = n3ds.run_events
+        def incomplete(*args):
+            done = make(*args)
+            (Path(n3ds.card_dir(self.kit)) / "3ds/xinet/zones/z235.xz3").unlink()
+            return done
+        with mock.patch.object(n3ds, "run_events", incomplete):
+            with self.assertRaisesRegex(n3ds.N3dsError, "incomplete"):
+                n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertFalse(n3ds.made_for(self.kit))
+        self.assertEqual(os.listdir(self.sd), [])
+
+    def test_incomplete_cached_receipt_cannot_skip_conversion(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        receipt = {"stamp": n3ds.game_stamp(self.cfg), "game": None, "areas": None}
+        write(os.path.join(n3ds.home(self.kit), "made.json"), json.dumps(receipt).encode("utf-8"))
+        self.assertFalse(n3ds.data_ready(self.kit, self.cfg))
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        self.assertEqual(len(self.made), 2)
+        self.assertTrue(n3ds.data_ready(self.kit, self.cfg))
 
     def test_the_card_can_come_later(self):
         self.assertEqual(n3ds.set_up(self.kit, self.cfg, None, self.events.append), {"app": None, "missing": []})

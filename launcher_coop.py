@@ -104,7 +104,7 @@ def load_settings(kit):
     except (OSError, ValueError):
         pass
     out = {"enabled": False, "hosting": False, "mode": "lan", "address": "", "port": PORT, "secret": "",
-           "max_guests": 3, "zoneip_set": "", "backup_done": False, "open": False, "password": "",
+           "max_guests": 3, "zoneip_set": "", "zoneip_pending": "", "backup_done": False, "open": False, "password": "",
            "about": "", "listed": True, "short": "", "short_for": "", "short_drop": "", "short_at": 0,
            "share_link": "", "share_at": 0}
     if isinstance(data, dict):
@@ -648,7 +648,7 @@ class Host:
             elif kind == "guest" and op == "go_home":
                 reply, out = self._go_home(guest, bool(request.get("force")))
             elif kind == "guest" and op == "confirm_home":
-                reply, out = self._confirm(guest), b""
+                reply, out = self._confirm(guest, request.get("generation")), b""
             else:
                 reply, out = {"ok": False, "code": "unknown", "error": "This version does not know that request."}, b""
         except pp.PassportError as e:
@@ -774,14 +774,16 @@ class Host:
             self.log(f"Co-op: {guest['name']} is on the way home.")
         return {"ok": True, "generation": generation}, data
 
-    def _confirm(self, guest):
+    def _confirm(self, guest, generation=None):
         if guest["state"] == "active":
             raise Refused("That character has not left yet.", "active")
         if guest["state"] == "left":
             with self.lock:
                 conn = self.connect()
                 try:
-                    pp.remove_guest(conn, guest["guest_id"])
+                    # Older visitors omit the generation. Protect even that lookup against a concurrent export.
+                    expected = guest["generation"] if generation is None else generation
+                    pp.remove_guest(conn, guest["guest_id"], expected_generation=expected)
                 finally:
                     conn.close()
             self.log(f"Co-op: {guest['name']} is home safely.")
@@ -1463,7 +1465,7 @@ def keep_visit(cfg, kit, row, log=print, post=None, connect=None, now=None):
         result = "gone"
     elif status.get("state") == "left":
         _save_host(cfg, charid, host, connect)
-        come_home(cfg, kit, charid, log=log, post=post, connect=connect)
+        row["return_report"] = come_home(cfg, kit, charid, log=log, post=post, connect=connect)
         return "home"
     elif now - host.get("checkpoint_at", 0) >= CHECKPOINT_SECONDS and \
             (status.get("online") or int(status.get("generation", 0)) > int(host.get("checkpoint_gen", 0)) or not host.get("checkpoint_at")):
@@ -1481,6 +1483,26 @@ def keep_visit(cfg, kit, row, log=print, post=None, connect=None, now=None):
     return result
 
 
+def _confirm_return(host, generation, post, already):
+    """After a successful import, retry only the receipt for the same offline visit."""
+    receipt = {"op": "confirm_home", "generation": generation}
+    try:
+        _guest_call(host, receipt, timeout=30, post=post)
+        return
+    except CoopError as problem:
+        transient = isinstance(problem, (Busy, Unreachable)) or (isinstance(problem, Refused) and problem.code == "busy")
+        if not transient or already or type(generation) is not int or generation <= 0:
+            raise
+        # A lost reply can mean that the host already processed the receipt.
+        status, _ = _guest_call(host, {"op": "status"}, timeout=5, post=post)
+        if status.get("state") in ("gone", "locker"):
+            return
+        if (status.get("state") != "left" or status.get("online") is not False
+                or type(status.get("generation")) is not int or status["generation"] != generation):
+            raise
+        _guest_call(host, receipt, timeout=5, post=post)
+
+
 def come_home(cfg, kit, charid, force=False, log=print, post=None, connect=None):
     """Fetches the character from the host and puts it back at home. Returns pp.come_home()'s result.
     Refused with code "online" (still in the game there) or "holdings" (things left in the auction house or delivery
@@ -1492,7 +1514,8 @@ def come_home(cfg, kit, charid, force=False, log=print, post=None, connect=None)
     conn = connect()
     try:
         try:                                  # (an open world's owner is a stranger: what it sends back is checked value by value)
-            result = pp.come_home(conn, data, backup_dir=os.path.join(kit, "backups", "coop"), strict=bool(host.get("open")))
+            result = pp.come_home(conn, data, backup_dir=os.path.join(kit, "backups", "coop"), strict=bool(host.get("open")),
+                                  expected_visit=(int(charid), row.get("nonce"), reply.get("generation")))
         except pp.BadPassport as e:
             host["bad_return"] = True
             pp.update_away(conn, charid, host=host)
@@ -1505,7 +1528,7 @@ def come_home(cfg, kit, charid, force=False, log=print, post=None, connect=None)
         except Exception:
             pass
     try:
-        _guest_call(host, {"op": "confirm_home", "generation": reply.get("generation")}, timeout=30, post=post)
+        _confirm_return(host, reply.get("generation"), post, result.get("already"))
     except CoopError:                         # the host keeps the spent copy until it hears; nothing is lost either way
         result.setdefault("notes", []).append("Your friend's launcher has not been told yet that the trip home is done.")
     _remove(checkpoint_file(kit, charid))
@@ -1513,6 +1536,8 @@ def come_home(cfg, kit, charid, force=False, log=print, post=None, connect=None)
         copy_user_folder(cfg.get("ffxi_client_dir"), host.get("host_charid"), charid)
     except Exception:
         pass
+    if any("linkshell item(s) had no free bag slot" in note for note in result.get("notes", [])):
+        log("Some linkshell items could not fit. Keep the pre-return backup in backups/coop.")
     log(f"{result['name']} is home.")
     return result
 
@@ -1996,13 +2021,13 @@ def come_home_after_game(cfg, kit, charid, log=print, tries=8, wait=8, sleep=tim
         try:
             return come_home(cfg, kit, charid, log=log, post=post, connect=connect)
         except Refused as e:
-            if e.code == "online" and attempt + 1 < tries:
+            if e.code in ("online", "busy") and attempt + 1 < tries:
                 sleep(wait)
                 continue
             if e.code in ("holdings", "online"):
                 return e
             raise
-        except Unreachable:
+        except (Busy, Unreachable):
             if attempt + 1 < tries:
                 sleep(wait)
                 continue
@@ -2013,16 +2038,33 @@ def come_home_after_game(cfg, kit, charid, log=print, tries=8, wait=8, sleep=tim
 # ----- the visitor's game: boot file and macros -----
 def visit_command(command, address, login, password, fingerprint=None):
     """An Ashita boot 'command' line pointed at the friend's server with the visitor's login."""
-    parts = str(command or "").split()
-    out, skip = [], False
-    for part in parts:
-        if skip:
-            skip = False
+    # Preserve quotes around unrelated arguments. An old address or login must
+    # never be copied behind the temporary visit arguments.
+    text = str(command or "")
+    tokens = list(re.finditer(r'(?:[^\s"]+|"(?:\\.|[^"\\])*")+', text))
+    out, end = [], 0
+    for token in tokens:
+        if text[end:token.start()].strip():
+            raise CoopError("The home profile has unmatched quotes. Check the command before visiting.")
+        end = token.end()
+    if text[end:].strip():
+        raise CoopError("The home profile has an incomplete command. Check it before visiting.")
+    i = 0
+    while i < len(tokens):
+        part = tokens[i].group()
+        i += 1
+        flag, equal, value = part.partition("=")
+        if flag.strip('"').lower() not in ("--server", "--user", "--username", "--pass", "--password", "--fingerprint"):
+            out.append(part)
             continue
-        if part in ("--server", "--user", "--username", "--pass", "--password", "--fingerprint"):
-            skip = True
-            continue
-        out.append(part)
+        # Accept both --flag=value and hand-edited --flag = value forms.
+        if not equal and i < len(tokens) and tokens[i].group().startswith("="):
+            value = tokens[i].group()[1:]
+            i += 1
+        if not value:
+            if i == len(tokens) or tokens[i].group().startswith("--"):
+                raise CoopError("A home profile argument is missing its value.")
+            i += 1
     command = f"--server {address} --user {login} --pass {password}"
     if fingerprint and re.fullmatch(r"SHA256:[A-Za-z0-9+/]{20,64}", fingerprint):
         command += f" --fingerprint {fingerprint}"
@@ -2034,9 +2076,22 @@ def write_visit_boot(ashita_dir, base_boot, host):
     if not valid_address(host.get("game_address") or host.get("address")):
         raise CoopError("The host's address is not usable.")
     boot_dir = os.path.join(ashita_dir, "config", "boot")
-    with open(os.path.join(boot_dir, base_boot), encoding="utf-8-sig", errors="replace") as handle:
+    home = os.path.join(boot_dir, base_boot)
+    visit = os.path.join(boot_dir, VISIT_BOOT)
+    # A resident Hub launch removes the visit file on exit. Never let that file be the home profile.
+    if (os.path.abspath(home).casefold() == os.path.abspath(visit).casefold() or
+            (os.path.exists(visit) and os.path.samefile(home, visit))):
+        raise CoopError("Your home profile and visit profile point to the same file. Choose a separate offline "
+                        "Ashita boot profile for home before visiting. The visit file is " + VISIT_BOOT + ".")
+    with open(home, encoding="utf-8-sig", errors="replace") as handle:
         text = handle.read()
-    password = guest_password(host["gkey"])
+    ticket = host.get("ticket")            # (2026-12-24) a Hub profile's own character (launcher_hubchar.py): The Hub's
+    if ticket is not None:                 # one-time sign-in stands in for a visitor's key
+        if not re.fullmatch(r"[A-Za-z0-9]{16}", str(ticket)) or not re.fullmatch(r"ds[0-9a-f]{14}", str(host.get("login") or "")):
+            raise CoopError("The Hub's sign-in is not usable.")
+        password = ticket
+    else:
+        password = guest_password(host["gkey"])
     command = None
 
     def swap(match):
@@ -2044,11 +2099,21 @@ def write_visit_boot(ashita_dir, base_boot, host):
         command = visit_command(match.group(2), host.get("game_address") or host["address"], host["login"], password, host.get("fingerprint"))
         return match.group(1) + command
 
-    text, count = re.subn(r"(?m)^(command\s*=\s*)(.*)$", swap, text, count=1)
+    text, count = re.subn(r"(?im)^([ \t]*command[ \t]*=[ \t]*)([^\r\n]*)", swap, text)
     if count == 0:
         raise CoopError("Your Ashita boot file has no 'command' line to point at your friend's world.")
-    with open(os.path.join(boot_dir, VISIT_BOOT), "w", encoding="utf-8", newline="\r\n") as handle:
-        handle.write(text)
+    if count != 1:
+        raise CoopError("More than one command was found. Choose an unambiguous home profile before visiting.")
+    # A failed write or a busy destination must leave the previous profile intact.
+    import tempfile
+    handle = tempfile.NamedTemporaryFile("w", dir=boot_dir, encoding="utf-8", newline="\r\n", delete=False)
+    try:
+        with handle:
+            handle.write(text)
+        os.replace(handle.name, visit)
+    finally:
+        if os.path.exists(handle.name):
+            os.unlink(handle.name)
     return VISIT_BOOT
 
 
@@ -2385,27 +2450,47 @@ def suggest_address(mode, addresses=None):
     return ""
 
 
-def zone_address(cfg, connect=None):
-    """The address the game server tells clients to use for the world (zone_settings.zoneip), or None when mixed."""
+def _zone_addresses(cfg, connect=None):
+    """Blank routes are reserved for disabled zones in zone_settings.sql."""
     conn = (connect or (lambda: pp.connect(cfg)))()
     try:
         cur = conn.cursor()
-        cur.execute("SELECT DISTINCT zoneip FROM zone_settings")
-        rows = [r[0] for r in cur.fetchall()]
+        cur.execute("SELECT DISTINCT zoneip FROM zone_settings WHERE zoneip <> ''")
+        rows = {r[0] for r in cur.fetchall()}
         cur.close()
         conn.rollback()
-        return rows[0] if len(rows) == 1 else None
+        return rows
     finally:
         conn.close()
 
 
-def set_zone_address(cfg, address, connect=None):
-    if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", str(address)):
-        raise CoopError("The game server needs a number address like 192.168.1.20 for the world.")
+def zone_address(cfg, connect=None):
+    """The address advertised by all active zones, or None when mixed or absent."""
+    rows = _zone_addresses(cfg, connect)
+    return next(iter(rows)) if len(rows) == 1 else None
+
+
+def set_zone_address(cfg, address, connect=None, expected=None):
+    import ipaddress
+    try:
+        route = ipaddress.IPv4Address(str(address))
+    except ValueError:
+        raise CoopError("The game server needs an IPv4 address like 192.168.1.20 for the world.") from None
+    if route.is_unspecified or route.is_multicast or str(route) == "255.255.255.255":
+        raise CoopError("The server needs a reachable host address for zoning.")
     conn = (connect or (lambda: pp.connect(cfg)))()
     try:
         cur = conn.cursor()
-        cur.execute("UPDATE zone_settings SET zoneip = ?", (address,))
+        if expected is None:
+            cur.execute("UPDATE zone_settings SET zoneip = ? WHERE zoneip <> ''", (address,))
+        else:
+            # The read in prepare_world used a different connection. A manual edit can have landed since.
+            marks = ", ".join("?" for _ in expected)
+            cur.execute(f"UPDATE zone_settings SET zoneip = ? WHERE zoneip IN ({marks})", (address, *expected))
+        cur.execute("SELECT DISTINCT zoneip FROM zone_settings WHERE zoneip <> ''")
+        if [row[0] for row in cur.fetchall()] != [address]:
+            conn.rollback()
+            raise CoopError("The zone addresses changed or could not be saved. Check the server routes and retry PLAY.")
         conn.commit()
         cur.close()
     finally:
@@ -2478,21 +2563,44 @@ def prepare_world(cfg, kit, settings, log=print, connect=None, is_local=None):
             what = "Tailscale is not running" if settings.get("mode") == "tailscale" else "this PC is not on that network right now"
             log(f"Co-op: {what} ({settings['address']} is not this PC's address), so your world stays private this time.")
             hosting = False
-    current = zone_address(cfg, connect)
+    routes = _zone_addresses(cfg, connect)
+    current = next(iter(routes)) if len(routes) == 1 else None
     if hosting:
         if current != settings["address"]:
+            # Persist intent before the database commit. A crash on either side of that
+            # commit must leave the old and proposed route identifiable at next PLAY.
+            previous = settings.get("zoneip_set", "")
+            if current and current == settings.get("zoneip_pending"):
+                previous = current
+            pending = dict(settings, zoneip_set=previous, zoneip_pending=settings["address"])
+            save_settings(kit, pending)
+            settings.update(zoneip_set=previous, zoneip_pending=pending["zoneip_pending"])
             set_zone_address(cfg, settings["address"], connect)
             log(f"Co-op: the world now answers on {settings['address']} for you and your friends.")
-        if settings.get("zoneip_set") != settings["address"]:
-            settings["zoneip_set"] = settings["address"]
-            save_settings(kit, settings)
-    elif settings.get("zoneip_set"):
-        if current == settings["zoneip_set"]:
-            set_zone_address(cfg, "127.0.0.1", connect)
+        if settings.get("zoneip_set") != settings["address"] or settings.get("zoneip_pending"):
+            saved = dict(settings, zoneip_set=settings["address"], zoneip_pending="")
+            save_settings(kit, saved)
+            settings.update(zoneip_set=saved["zoneip_set"], zoneip_pending="")
+    elif settings.get("zoneip_set") or settings.get("zoneip_pending"):
+        # Aria can keep a partial write despite a rollback. Only finish a mixed reset when every
+        # non-local address is ours. Never touch a mixed world containing a manual route.
+        remote = routes - {"127.0.0.1"}
+        if remote and remote.issubset((settings.get("zoneip_set"), settings.get("zoneip_pending"))):
+            set_zone_address(cfg, "127.0.0.1", connect, tuple(sorted(remote)))
+            current = "127.0.0.1"
             log("Co-op: hosting is off, the world is private to this PC again.")
-        settings["zoneip_set"] = ""
-        save_settings(kit, settings)
-    write_host_config(cfg.get("server_dir"), hosting, connect or (lambda: pp.connect(cfg)), bool(hosting and settings.get("open")))
+    # A private address alone is insufficient if Lua still advertises hosting.
+    recorded = bool(settings.get("zoneip_set") or settings.get("zoneip_pending"))
+    written = write_host_config(cfg.get("server_dir"), hosting, connect or (lambda: pp.connect(cfg)),
+                                bool(hosting and settings.get("open")))
+    if written is False and (hosting or recorded):
+        raise CoopError("Could not write modules/custom/lua/coop_config.lua. Check the server folder and try again.")
+    if not hosting and recorded:
+        if current is None:
+            log("Co-op: no single zone address was found. The routes were left alone and will be checked again at PLAY.")
+            return False
+        save_settings(kit, dict(settings, zoneip_set="", zoneip_pending=""))
+        settings.update(zoneip_set="", zoneip_pending="")
     return hosting
 
 
@@ -2517,7 +2625,8 @@ def write_host_config(server_dir, hosting, connect, is_open=False):
                          f"return {{ hosting = {'true' if hosting else 'false'}, world = '{safe}', "
                          f"open = {'true' if is_open else 'false'} }}\n")
     except OSError:
-        pass
+        return False
+    return True
 
 
 _announce_lock = threading.Lock()

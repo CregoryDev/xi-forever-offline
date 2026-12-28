@@ -110,7 +110,8 @@ SUPPLY_VAR = re.compile(r"^(\[Sq[JM]\])(\d+)(:\d+)$")
 # (2026-12-01, Hasuko: "after visiting the hub my squad lost the food I unlocked") SQUAD_ variables whose number is NOT a
 # mate's: squad_meals.lua's unlocked foods (SQUAD_FOODU_<item id>, SQUAD_FOODX_<n>, SQUAD_FOODD_<item id>) and the saved
 # blue magic builds (SQUAD_BLUB_<n>_<k>). Read as mate settings they were dropped on every trip.
-NOT_MATE_VARS = ("SQUAD_FOODU_", "SQUAD_FOODX_", "SQUAD_FOODD_", "SQUAD_BLUB_")
+# V2 trades (custom/v2/items.lua) store SQUAD_ITEMU_<item id> on the owner, even if no mate is out.
+NOT_MATE_VARS = ("SQUAD_FOODU_", "SQUAD_FOODX_", "SQUAD_FOODD_", "SQUAD_BLUB_", "SQUAD_ITEMU_")
 GUEST_VAR = "COOP_GUEST"
 MAX_PASSPORT_BYTES = 64 * 1024 * 1024
 MAX_ROWS = 20000
@@ -661,6 +662,14 @@ def _check_squad(passport, squad):
     if len(mates["rows"]) > MAX_MATES or len(set(slots)) != len(slots) or len(set(ids)) != len(ids) or \
             any(isinstance(v, bool) or not isinstance(v, int) or v < 1 for v in slots + ids) or any(v > 255 for v in slots):
         raise PassportError("That passport is damaged.")
+    # _put_squad can only remap rows belonging to an exported mate. Silently
+    # dropping an orphan here would erase that mate's worn gear or job levels.
+    known = set(ids)
+    for table in ("squad_job", "squad_equip"):
+        block = theirs[table]
+        owner = block["cols"].index("squad_id")
+        if any(type(row[owner]) is not int or row[owner] not in known for row in block["rows"]):
+            raise PassportError("Some squad jobs or gear have no matching mate. Keep the original file and export again.")
     if any(not isinstance(n, str) or not n.isalpha() or len(n) > 15 for n in names):
         raise PassportError("A squad mate in that passport has a name this world cannot use (letters only, 15 at most).")
 
@@ -983,8 +992,19 @@ def _put_back_kept(cur, charid, kept_items, kept_links, tables):
         return []
     used = {(int(r[0]), int(r[1])) for r in _all(cur, "SELECT location, slot FROM char_inventory WHERE charid = ?", (charid,))}
     sizes = {location: max(0, min(80, int(_cell(tables, "char_storage", column, 0) or 0))) for location, column in CONTAINERS}
+    # Restore every uncontested home slot first. Otherwise the first displaced
+    # pearl may occupy another pearl's slot, losing its equipped link on return.
+    def displaced(entry):
+        names, values = entry
+        position = int(values[names.index("location")]), int(values[names.index("slot")])
+        # If only one inventory slot remains, fill it with the worn pearl before
+        # an unworn one. Neither may take another item's uncontested home slot.
+        worn = any((int(row[cols.index("containerid")]), int(row[cols.index("slotid")])) == position
+                   for cols, row in kept_links)
+        return position in used, not worn
+
     homeless = []
-    for cols, row in kept_items:
+    for cols, row in sorted(kept_items, key=displaced):
         location, slot = int(row[cols.index("location")]), int(row[cols.index("slot")])
         target = None
         if (location, slot) not in used:
@@ -1006,9 +1026,13 @@ def _put_back_kept(cur, charid, kept_items, kept_links, tables):
         names = ", ".join(f"`{c}`" for c in cols)
         cur.execute(f"INSERT INTO `char_inventory` (`charid`, {names}) VALUES (?, {', '.join('?' for _ in cols)})",
                     tuple([charid] + new))
-        if target == (location, slot):          # still where the worn-linkshell row points
+        if target == (location, slot) or location == target[0] == 0:
             for ecols, erow in kept_links:
                 if int(erow[ecols.index("slotid")]) == slot and int(erow[ecols.index("containerid")]) == location:
+                    # A returning gift can displace a worn pearl to a new inventory slot.
+                    # Never equip it from storage or leave the link pointing at the gift.
+                    erow = list(erow)
+                    erow[ecols.index("slotid")] = target[1]
                     enames = ", ".join(f"`{c}`" for c in ecols)
                     cur.execute(f"INSERT INTO `char_equip` (`charid`, {enames}) VALUES (?, {', '.join('?' for _ in ecols)})",
                                 tuple([charid] + list(erow)))
@@ -1144,7 +1168,39 @@ def difference(before, after):
     return out
 
 
-def come_home(conn, data, backup_dir=None, strict=False):
+def _keep_home_unlocks(passport, home, squad, strict):
+    """On the same visit only, keep permanent unlocks omitted by an older host.
+    A used stack or a removed outfit must never be recreated from the home snapshot."""
+    old = home.get("char_vars")
+    if old and "varname" in old["cols"] and "value" in old["cols"]:
+        cols = old["cols"]
+        key, value = cols.index("varname"), cols.index("value")
+        expiry = cols.index("expiry") if "expiry" in cols else None
+        rows = passport["tables"]["char_vars"]["rows"]
+        known = {r[key].lower(): i for i, r in enumerate(rows) if isinstance(r[key], str)}
+        for row in old["rows"]:
+            if (row[value] == 1 and (expiry is None or not row[expiry]) and
+                    isinstance(row[key], str) and re.fullmatch(r"SQUAD_ITEMU_[0-9]+", row[key])):
+                # V2 reads exactly 1 with no expiry. An older host's zero or temporary
+                # record must not replace an unlock already permanent at home.
+                index = known.get(row[key].lower())
+                if index is None:
+                    rows.append(row)
+                else:
+                    rows[index] = row
+        if len(rows) > (OPEN_ROWS.get("char_vars", MAX_ROWS) if strict else MAX_ROWS):
+            raise BadPassport("Keeping this character's unlocks would exceed the character variable limit.")
+    # The permanent collection is shared across all mates. Keep its item IDs,
+    # never quantities, worn slots, or the reserved spell rows (60000 and up).
+    if squad and squad["squad_unlock"]["cols"] == ["itemid"]:
+        rows = passport["squad"]["squad_unlock"]["rows"]
+        known = {r[0] for r in rows if isinstance(r[0], int)}
+        rows.extend(r for r in squad["squad_unlock"]["rows"] if 0 < r[0] < 60000 and r[0] not in known)
+        if len(rows) > (OPEN_ROWS.get("squad_unlock", MAX_ROWS) if strict else MAX_ROWS):
+            raise BadPassport("Keeping this character's gear would exceed the squad unlock limit.")
+
+
+def come_home(conn, data, backup_dir=None, strict=False, expected_visit=None):
     """A character returns: its rows are replaced by the passport's and it is unlocked. Returns a dict for the player
     (name, what changed, notes). The same passport twice is harmless; a passport of another visit is refused.
     strict=True (the visit was to an open world, whose owner is a stranger): every value is checked first, and
@@ -1155,6 +1211,14 @@ def come_home(conn, data, backup_dir=None, strict=False):
     if passport.get("kind") not in ("return", "checkpoint") or home.get("world") != world["id"]:
         raise PassportError("That passport does not belong to a character of this world.")
     charid = int(home.get("charid", 0))
+    generation = passport.get("generation")
+    if expected_visit is not None:
+        # A delayed answer must never import another character or acknowledge a
+        # different saved generation. Check before changing even the schema.
+        requested, nonce, offered = expected_visit
+        if (passport["kind"] != "return" or charid != requested or nonce != passport.get("nonce")
+                or type(offered) is not int or type(generation) is not int or offered <= 0 or generation != offered):
+            raise PassportError("The host sent a different visit or return generation. Keep both copies and retry.")
     ensure_tables(conn)
     _finish_for(conn, passport)
     cur = conn.cursor()
@@ -1165,9 +1229,13 @@ def come_home(conn, data, backup_dir=None, strict=False):
         name_row = _one(cur, "SELECT charname FROM chars WHERE charid = ? FOR UPDATE", (charid,))
         if name_row is None:
             raise PassportError("That character does not exist here any more.")
+        if expected_visit is not None and away[2] != "away" and int(away[3]) != generation:
+            raise PassportError("This character already came home from a different generation. Keep both copies.")
         if away[2] != "away":
             conn.rollback()
             return {"name": name_row[0], "already": True, "changes": {}, "notes": [], "summary": passport["summary"]}
+        if passport["kind"] == "return" and (type(generation) is not int or generation < int(away[3])):
+            raise PassportError("This return predates the latest saved visit. Ask for a fresh return and keep both copies.")
         layout, squad = local_layout(cur), squad_layout(cur)
         _check_tables(passport, layout, squad, older=True)
         if strict:
@@ -1187,12 +1255,30 @@ def come_home(conn, data, backup_dir=None, strict=False):
         if backup_dir:
             os.makedirs(backup_dir, exist_ok=True)
             backup_path = os.path.join(backup_dir, f"home-{name_row[0]}-{time.strftime('%Y%m%d-%H%M%S')}.zip")
-            with open(backup_path, "wb") as handle:
-                handle.write(pack(_make("backup", before_tables, name_row[0], world, {"world": world["id"], "charid": charid},
-                                        "", 0, layout_signature(layout, squad), squad=before_squad)))
+            contents = pack(_make("backup", before_tables, name_row[0], world, {"world": world["id"], "charid": charid},
+                                  "", 0, layout_signature(layout, squad), squad=before_squad))
+            # A failed return can be retried within the same second. Never
+            # truncate the backup from that attempt or a previous world.
+            stem = backup_path[:-4]
+            index = 0
+            while True:
+                try:
+                    handle = open(backup_path, "xb")
+                    break
+                except FileExistsError:
+                    index += 1
+                    backup_path = f"{stem}-{index}.zip"
+            with handle:
+                handle.write(contents)
+                handle.flush()
+                os.fsync(handle.fileno())
+        if took_squad:
+            _keep_home_unlocks(passport, before_tables, before_squad, strict)
         doubles = []
         mates = _put_squad(cur, squad, charid, passport.get("squad"), keep_ids=True, notes=doubles) if took_squad else None
         notes = _replace_rows(cur, layout, charid, passport["tables"], accid=int(away[0]), mates=mates, squad_home=not took_squad) + doubles
+        if backup_path and any("linkshell item(s) had no free bag slot" in note for note in notes):
+            notes.append("Keep the pre-return backup in backups/coop. It contains the original linkshell items.")
         if freed:
             notes.append(f"{name_row[0]} came back from that world's jail and was put at its home point.")
         cur.execute("UPDATE coop_away SET state = 'home', generation = ?, updated = ? WHERE charid = ?",
@@ -1417,14 +1503,30 @@ def export_guest(conn, guest_id, final=False, versions=None, save_dir=None):
                         "FROM coop_guest WHERE guest_id = ? FOR UPDATE", (guest_id,))
         if row is None or row[2] == "gone":
             raise PassportError("That visitor is not in this world.")
+        if row[2] not in ("active", "left"):
+            # A delayed go_home can arrive after the receipt put this guest in
+            # a locker. Do not reopen a completed trip and strand it in Leaving.
+            raise PassportError("That visit has ended. The character's reserved place is unchanged.")
         if row[2] == "left":
             if not final:
                 raise PassportError("That visitor has already left.")
             if row[9] and os.path.exists(row[9]):
                 with open(row[9], "rb") as handle:
-                    data = handle.read()
-                conn.rollback()
-                return data, int(row[4])
+                    data = handle.read(MAX_PASSPORT_BYTES + 1)
+                try:
+                    saved = unpack(data)
+                except PassportError:
+                    saved = {}
+                # A short or misplaced archive otherwise traps the same visit
+                # in Leaving forever. Only replay the locked visit's exact return.
+                # Rebuild from the retained offline guest as for a missing file.
+                # Keep the old archive, using a new generation for the replacement.
+                if (saved.get("kind") == "return" and saved.get("nonce") == row[3]
+                        and saved.get("home") == {"world": row[5], "charid": int(row[6])}
+                        and type(saved.get("generation")) is int and saved["generation"] == int(row[4])
+                        and isinstance(saved.get("world"), dict) and saved["world"].get("id") == world["id"]):
+                    conn.rollback()
+                    return data, int(row[4])
         charid = int(row[0])
         if final and is_online(cur, charid):
             raise PassportError(f"{row[7]} is still in the game. Log out first.")
@@ -1440,8 +1542,13 @@ def export_guest(conn, guest_id, final=False, versions=None, save_dir=None):
             if not save_dir:
                 raise PassportError("No folder to keep the going-home passport in.")
             os.makedirs(save_dir, exist_ok=True)
-            path = os.path.join(save_dir, f"guest-{row[7]}-{guest_id[:8]}-{generation}.zip")
-            with open(path + ".part", "wb") as handle:
+            stem = os.path.join(save_dir, f"guest-{row[7]}-{guest_id[:8]}-{generation}")
+            path = stem + ".zip"
+            index = 0
+            while os.path.lexists(path) or os.path.lexists(path + ".part"):
+                index += 1
+                path = f"{stem}-{index}.zip"
+            with open(path + ".part", "xb") as handle:
                 handle.write(data)
                 handle.flush()
                 os.fsync(handle.fileno())
@@ -1458,18 +1565,23 @@ def export_guest(conn, guest_id, final=False, versions=None, save_dir=None):
         cur.close()
 
 
-def remove_guest(conn, guest_id, forget=False):
+def remove_guest(conn, guest_id, forget=False, *, expected_generation=None):
     """The visitor is home (or the host says goodbye): its character and account are removed from this world.
     A visitor of an open world (kept) keeps its place instead: the character stays behind with its account closed, so
     its linkshells, auction listings, delivery box and name are there on the next visit. forget=True removes it anyway."""
     cur = conn.cursor()
     try:
-        row = _one(cur, "SELECT charid, accid, state, name, login, kept FROM coop_guest WHERE guest_id = ? FOR UPDATE", (guest_id,))
+        row = _one(cur, "SELECT charid, accid, state, name, login, kept, generation FROM coop_guest WHERE guest_id = ? FOR UPDATE", (guest_id,))
         if row is None:
             raise PassportError("That visitor is not in this world.")
         if row[2] == "gone" or (row[2] == "locker" and not forget):
             conn.rollback()
             return False
+        # A new final export may have replaced the one the visitor received.
+        # Compare under the same lock as cleanup, including a retried receipt.
+        if expected_generation is not None and (row[2] != "left" or type(expected_generation) is not int
+                                                or expected_generation <= 0 or int(row[6]) != expected_generation):
+            raise PassportError("This visit changed during the return. The host kept the character.")
         if is_online(cur, int(row[0])):
             raise PassportError(f"{row[3]} is in the game right now.")
         if int(row[5] or 0) and not forget:      # an open world keeps its place: the character stays, with its account closed

@@ -343,7 +343,7 @@ local function server()
         elseif op == 'names' and sv.names ~= nil then
             -- (2026-12-21; a server with sv.names unset is an older one: err|badreq below)
             sv.namesAsked = (sv.namesAsked or 0) + 1
-            if sv.namesBroken then
+            if sv.namesBroken or sv.namesAsked == sv.failNamesAt then
                 line('err|server|-')
             else
                 for i = 4, #w do
@@ -3958,6 +3958,45 @@ do
     end
 
     check(sv.namesAsked == 3 and c.S.names[23032] == false, 'a failing answer: asked three times, then given up (' .. tostring(sv.namesAsked) .. ')')
+
+    -- A new id should still recover from a single lost reply, even after another exhausted its retries.
+    sv.names[23875] = { cat = 'armor', name = 'Forever Whistle' }
+    sv.namesBroken, sv.failNamesAt = false, 4
+    c.server_item(23875)
+    h.settle()
+    local whistle = c.server_item(23875)
+    check(whistle and whistle.name == 'Forever Whistle' and whistle.cat == 'armor', 'retry budget belongs to each item')
+    check(sv.namesAsked == 5 and c.S.names[23032] == false, 'do not restart an exhausted item')
+
+end
+
+section('Stop during a large auction sale')
+do
+    local h = harness(server())
+    h.settle()
+    local c = h.client
+    local slots = {}
+    for i = 1, 800 do
+        slots[i] = { row = i, count = 1 }
+    end
+
+    c.S.sellAsk = { at = 0, skipped = 0, rows = {
+        { itemId = 4469, size = 1, state = 'ok', single = 100, stack = 0, slots = slots },
+    } }
+    h.drop = function(body)
+        if string.find(body, ' list ', 1, true) then
+            return 'request' -- the active request is still outstanding at Stop
+        end
+    end
+
+    check(c.confirm_sell(), 'confirmed 800 listings')
+    h.run(0.5)
+    local pending = c.S.pending
+    check(h.sent('list') == 1 and pending and pending.op == 'list' and c.S.batch and #c.S.batch.slots == 800, 'first listing in flight')
+    c.stop_batch()
+    check(c.S.batch == nil and c.S.pending == pending and pending ~= nil, 'Stop keeps the active request for recovery')
+    h.run(0.5)
+    check(h.sent('list') == 1, 'no second listing after Stop')
 end
 
 print(string.format('client: %d checks, %d failures', checks, failures))

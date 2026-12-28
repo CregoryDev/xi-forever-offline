@@ -83,6 +83,7 @@ class World:
         self.rates = self.load_rates()
         self.log = log
         self.procs, self.logfiles, self.helpers = {}, [], {}
+        self.ps2_chat = None                     # StinkShell for the !ps2 menu (start_helpers)
         self.host, self.db_proc, self.lock = None, None, None
         self.hosting = False
         self.state, self.since, self.problem = "stopped", 0, ""
@@ -267,7 +268,14 @@ class World:
             for what in house_rules.apply(cfg):
                 self.say(f"House rule applied: {what}")
 
-        for what, chore in (("the login certificate", certificate), ("kit_paths.lua", kit_paths), ("the conquest simulator", conquest),
+        def old_files():
+            # (2026-12-27) as at PLAY. This start is the first with the new launcher: the update itself still ran on the
+            # old one, which does not know every file that has to go
+            import launcher_update
+            launcher_update.remove_stale(cfg["server_dir"], log=self.say)
+
+        for what, chore in (("files an older server version left behind", old_files),
+                            ("the login certificate", certificate), ("kit_paths.lua", kit_paths), ("the conquest simulator", conquest),
                             ("item stacks", stacks), ("equipment rows", equipment), ("the house rules", house)):
             try:
                 chore()
@@ -403,6 +411,13 @@ class World:
                 self.say("Bot chat through Google's Gemma started.")
             except Exception as e:
                 self.say(f"Bot chat helper did not start: {e}")
+        # (2026-12-27) StinkShell for the !ps2 menu, as the launcher window starts it for PLAY (launcher_gui.py): a thread
+        # of this program, nothing is sent before a player joins the public chat. The world runs without it too
+        try:
+            from dev.stinkshell.ps2 import ps2_stinkshell
+            self.ps2_chat = ps2_stinkshell.start_for_world(self.cfg["server_dir"], self.procs.get("xi_map"), log=self.say)
+        except Exception as e:
+            self.say(f"PS2 StinkShell did not start ({type(e).__name__}).")
 
     def open_door(self):
         """The co-op service visitors' launchers talk to."""
@@ -483,11 +498,20 @@ class World:
                          + ": make a new one, stop the world, and run 'launcher_world.py setup --tailscale-share LINK'.")
         self.database()
         self.keeper.at_start()                   # an update that is waiting goes in now (or one that failed comes out)
+        if self.cfg.get("mariadb_dir"):
+            import launcher_setup
+            problem = launcher_setup.custom_inventory_problem(self.cfg, log=self.say)
+            if problem:
+                raise WorldError(problem)
         self.chores()
         try:
             self.hosting = bool(co.prepare_world(self.cfg, self.kit, self.settings, log=self.say, is_local=self.is_local()))
         except Exception as e:
             self.hosting = False
+            if (self.settings.get("zoneip_set") or self.settings.get("zoneip_pending") or
+                    (self.settings.get("enabled") and self.settings.get("hosting") and self.settings.get("address"))):
+                raise WorldError("Cannot verify the hosting address and co-op configuration. "
+                                 "Check the server folder and co-op settings before restarting.") from e
             self.say(f"Co-op: could not set up hosting ({e}) - starting as a private world.")
         self.say("Applying the rules...")
         self.apply_rates()
@@ -553,6 +577,12 @@ class World:
         for proc in self.helpers.values():
             core.kill_tree(proc)
         self.helpers.clear()
+        chat, self.ps2_chat = self.ps2_chat, None
+        if chat is not None:
+            try:
+                chat.stop()
+            except Exception:
+                pass
         if self.host is not None:
             self.host.stop()
             self.host = None

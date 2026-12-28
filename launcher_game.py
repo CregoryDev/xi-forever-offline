@@ -496,24 +496,49 @@ def apply_boot_lang(boot_ini, lang):
     went for the US PlayOnline and stopped with "polcore (US) file ... doesn't exist".) An EU or JP game is named to
     the loader (--lang on the boot file's command line) and to Ashita ([ashita.language] playonline), as the Linux
     launcher already does, so entries of another language can't be picked in its place. A US game: the boot file is
-    left alone, unless its command line still carries a --lang from another game. An unknown language (None) changes
+    left alone, unless its command or viewer still specifies another region. An unknown language (None) changes
     nothing. The first change keeps a copy of the boot file. Returns True when the file was changed."""
     import re
     if lang not in BOOT_LANG:
         return False
     with open(boot_ini, "r", encoding="utf-8-sig", newline="") as handle:
         text = handle.read()
-    line = re.search(r"(?m)^command[ \t]*=[ \t]*([^\r\n]*)", text)
-    had = bool(line and re.search(r"(?:^|\s)--lang\s+\S+", line.group(1)))
-    if lang == "US" and not had:
-        return False
+    flag = re.compile(r'"(?:\\.|[^"\\])*"|(?<!\S)--lang(?=[ \t=]|$)'
+                      r'(?:(?:[ \t]*=[ \t]*|[ \t]+)(?:"[^"]*"|(?!-)\S+)|[ \t]*=)?', re.I)
+    loader = re.compile(r"(?im)^([ \t]*command[ \t]*=[ \t]*)([^\r\n]*)")
+    viewer = re.compile(r"(?im)^([ \t]*playonline[ \t]*=[ \t]*)[123](?=[ \t]*(?:[;#]|\r?$))")
 
     def command(match):
-        rest = re.sub(r"\s*--lang\s+\S+", "", match.group(2)).strip()
-        return match.group(1) + (rest + (f" --lang {lang}" if lang != "US" else "")).strip()
+        # A quoted unrelated value containing --lang must stay byte-for-byte intact.
+        raw = match.group(2)
+        # Put the flag before any inline comment. A quoted argument can
+        # itself contain a space, a hash mark or a semicolon.
+        comment = ""
+        for part in re.finditer(r'"(?:\\.|[^"\\])*"|[ \t]+[;#].*', raw):
+            if not part.group().startswith('"'):
+                raw, comment = raw[:part.start()], raw[part.start():]
+                break
+        rest = flag.sub(lambda m: m.group() if m.group().startswith('"') else "", raw)
+        if rest == raw and lang == "US":
+            return match.group()
+        rest = rest.strip()
+        return match.group(1) + (rest + (f" --lang {lang}" if lang != "US" else "")).strip() + comment
 
-    new = re.sub(r"(?m)^(command[ \t]*=[ \t]*)([^\r\n]*)", command, text, count=1)
-    new = re.sub(r"(?m)^(playonline[ \t]*=[ \t]*)\d+", lambda m: m.group(1) + BOOT_LANG[lang], new, count=1)
+    # An earlier plugin section may contain its own command or viewer key.
+    # Keep legacy unsectioned profiles working and sync repeated live entries.
+    header = re.compile(r"(?im)^[ \t]*\[([^\]\r\n]+)\]")
+    sections = {m[1].strip().lower() for m in header.finditer(text)}
+    section, changed = "", []
+    for line in text.splitlines(keepends=True):
+        marker = header.match(line)
+        if marker:
+            section = marker[1].strip().lower()
+        elif section == "ashita.boot" or (not section and "ashita.boot" not in sections):
+            line = loader.sub(command, line)
+        if section == "ashita.language" or (not section and "ashita.language" not in sections):
+            line = viewer.sub(lambda m: m.group(1) + BOOT_LANG[lang], line)
+        changed.append(line)
+    new = "".join(changed)
     if new == text:
         return False
     if not os.path.exists(boot_ini + BOOT_LANG_BACKUP):
@@ -798,6 +823,49 @@ class DownloadInterrupted(RuntimeError):
     """A short transfer or an unusable resume response. The caller can retry this file."""
 
 
+# (2026-12-24, Scarlet, Steam Deck: "Could not update the game: <urlopen error [Errno -2] Name or service not known>",
+# twice) a connection that drops for a moment in a long download stops the transfer; the request for the rest of the
+# file came straight after it, while the connection was still down, failed at once and ended the whole update. PLAY
+# again meant checking every game file again first. A request that did not reach the server now waits and is sent
+# again, a few times, before it counts as failed.
+OPEN_WAITS = (3, 10, 20, 30)                   # seconds before the 2nd, 3rd, 4th and 5th try
+
+
+def _why_no_connection(problem):
+    """Why a request did not get through, in plain words. Never the address or the error's own text: a release link
+    carries a signed query."""
+    import socket
+    reason = getattr(problem, "reason", problem)
+    if isinstance(reason, socket.gaierror):
+        return "the address could not be looked up"
+    if isinstance(reason, (TimeoutError, socket.timeout)):
+        return "no answer in time"
+    if isinstance(reason, ConnectionError):
+        return "the connection was refused or dropped"
+    return type(reason).__name__ if isinstance(reason, BaseException) else "no connection"
+
+
+def open_patiently(request, context=None, log=print, timeout=60, waits=None, sleep=None):
+    """urlopen for a download. An answer from the server is final whatever it says (a 404 or a 416 means something to
+    the caller). A request that did not get through - no network for a moment, the address not found, no answer - is
+    sent again after each wait in `waits`; after the last one the problem is raised as it came. A certificate that is
+    refused is not a dropped connection and is raised at once."""
+    import ssl
+    import urllib.error
+    waits = OPEN_WAITS if waits is None else tuple(waits)
+    for number, wait in enumerate(tuple(waits) + (None,), 1):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout, context=context)
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as problem:
+            if wait is None or isinstance(getattr(problem, "reason", None), ssl.SSLCertVerificationError):
+                raise
+            log(f"   No connection ({_why_no_connection(problem)}). Trying again in {wait} seconds "
+                f"({number} of {len(waits)})...")
+            (sleep or time.sleep)(wait)
+
+
 def download_to(url, path, log=print, context=None, chunk=1 << 20):
     """Streams a big file to disk; a stopped download carries on from where it was (<name>.part)."""
     import http.client
@@ -811,7 +879,7 @@ def download_to(url, path, log=print, context=None, chunk=1 << 20):
     if have:
         request.add_header("Range", f"bytes={have}-")
     try:
-        response = urllib.request.urlopen(request, timeout=60, context=context)
+        response = open_patiently(request, context=context, log=log)
     except urllib.error.HTTPError as problem:
         if not have or problem.code != 416:
             raise
@@ -821,6 +889,9 @@ def download_to(url, path, log=print, context=None, chunk=1 << 20):
     with response:
         length = response.headers.get("Content-Length")
         total = int(length) if length is not None else None
+        if response.status not in (200, 206):
+            raise DownloadInterrupted(f"Unexpected HTTP {response.status}. The saved part is unchanged.")
+        segment_end = None
         if response.status == 206:
             # Only append the requested offset. A valid 206 can also stop before the end of the whole file.
             match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""), re.I)
@@ -830,7 +901,7 @@ def download_to(url, path, log=print, context=None, chunk=1 << 20):
                 if have:
                     os.remove(part)
                 raise DownloadInterrupted(f"Invalid HTTP 206 response for byte {have}. Restart this file from zero.")
-            total = size
+            segment_end, total = end + 1, size
         else:                                   # the server started over: so do we
             have = 0
         mark = 0
@@ -843,6 +914,9 @@ def download_to(url, path, log=print, context=None, chunk=1 << 20):
                     raise DownloadInterrupted(f"Transfer stopped at {done} bytes ({type(problem).__name__}).") from None
                 if not data:
                     break
+                if segment_end is not None and done + len(data) > segment_end:
+                    handle.truncate(have)
+                    raise DownloadInterrupted("The server exceeded the requested segment. Kept the prior prefix.")
                 handle.write(data)
                 done += len(data)
                 if total and done * 10 // total > mark:
@@ -1134,6 +1208,50 @@ def registered(cfg, reg=None):
     ffxi = cfg.get("ffxi_client_dir", "")
     main_dll = reg.get(r"SOFTWARE\Classes\CLSID\{1027DC46-750D-4B1F-8834-1D25B8BEBAB8}\InprocServer32", "")
     return _same(reg.get(r"SOFTWARE\PlayOnlineUS\InstallFolder", "0001"), ffxi) and _inside(main_dll, (ffxi,))
+
+
+def pol_trouble(cfg, reg=None):
+    """(2026-12-27, Dexee) A player who uses the installed game as it is (no copy): what is wrong with the two PlayOnline
+    values the game loader reads, or ''. They are InstallFolder's 1000 (the viewer's folder) and polcore's class. The rest
+    of the launcher only looks at FINAL FANTASY XI's own folder, so a good game with a broken PlayOnline passed every check
+    and closed within seconds. Only reads, and only the 32-bit view. '' too when one of the languages is whole and the
+    game's own language is not known, because the loader then takes that one."""
+    if cfg.get("game_copy"):
+        return ""
+    reg = reg or registry()
+
+    def wrong(lang):
+        path = rf"SOFTWARE\{LANG_KEY[lang]}\InstallFolder"
+        viewer = reg.get(path, "1000")
+        where = rf"HKEY_LOCAL_MACHINE\{path}, value 1000"
+        if viewer is None or viewer == "":
+            return f"the PlayOnline folder is missing ({where})"
+        if not isinstance(viewer, str) or len(viewer) >= 260:
+            return f"the PlayOnline folder is not written as a folder's name ({where})"
+        if not os.path.isdir(viewer.replace("\\", os.sep)):
+            return f"the PlayOnline folder it names is not there: {viewer} ({where})"
+        path = rf"SOFTWARE\Classes\CLSID\{POLCORE_CLSID[lang]}\InprocServer32"
+        where = f"HKEY_LOCAL_MACHINE\\{path}"
+        dll = reg.get(path, "")
+        dll = dll.strip().strip('"') if isinstance(dll, str) else dll
+        if not dll or not isinstance(dll, str):
+            return f"{POLCORE_DLL[lang]}, a part of PlayOnline, is not registered ({where})"
+        # On Windows, a rooted path without a drive or a drive without a root is still relative.
+        drive, tail = ntpath.splitdrive(dll)
+        windows_path = drive and tail.startswith(("\\", "/"))
+        native_path = os.name != "nt" and os.path.isabs(dll)
+        if not (windows_path or native_path):
+            return f"the entry for {POLCORE_DLL[lang]}, a part of PlayOnline, is not a full path: {dll} ({where})"
+        if not os.path.isfile(dll.replace("\\", os.sep)):
+            return f"{POLCORE_DLL[lang]}, a part of PlayOnline, is not where it should be: {dll} ({where})"
+        return ""
+
+    lang = install_lang(cfg, reg)
+    if lang not in LANG_KEY:
+        if any(not wrong(each) for each in LANG_KEY):
+            return ""
+        lang = "US"
+    return wrong(lang)
 
 
 def register_import(reg_file, run=subprocess.run):

@@ -4,6 +4,239 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 
 ## Next update
 
+### Besieged
+• Defend Al Zahbi alongside the five Serpent Generals, rescue prisoners and recover the Astral Candescence in Mamook, Halvung or Arrapago Reef. The Siege Officer by the Whitegate entrance lets you adjust the next battle. Thanks Ranyxia.
+• Besieged is off until you turn it on in the launcher: RULES > Content & quests. In a world of level 75 the armies stay at that era's strength, and a knock-out while you defend the city does not count for Hardcore.
+
+### Four optional jobs
+• Two new switches in RULES > Optional jobs, both off by default: Scholar and Dancer, and Geomancer and Rune Fencer. They are fitted to the level 75 cap, and squadmates and bots can play them too. Thanks wildcabbagepatch.
+• With a switch on, Guslam in Upper Jeuno opens the jobs from level 30, and !af shows where you are with their armor. The (i) next to the switch says how to get everything. Era+ characters can play them too; Era keeps its 18 jobs.
+
+### A menu for PS2 players
+• Say !ps2 opens a menu you can use with a controller: call, dismiss and order your squad, see a mate's gear and levels, and join StinkShell. !xifo opens the same menu, on any client.
+• Gambits are in the menu too: pick a rule set for a mate, or turn on gambits for your own character. Your own stay off until you switch them on.
+• Pair companion app in the menu gives you the code for XIFO, for characters that live on The Hub.
+• The StinkShell part starts with your world by itself. Nothing is sent before you choose Join public chat.
+
+### Your squad from your phone
+• XIFO, Me > Squad: make a new squad mate, rename one, or change its main or support job while you play, on your PC or on The Hub. Your world checks every change, so a job you haven't unlocked is refused.
+• Gambits in XIFO work for Hub characters too, PS2 included, while you are logged in.
+
+### Squads and Gambits
+• Beastmaster squadmates bring their jug pets into an arena and out again, and a mate says ok to Call Beast only once its pet is out. An order given right as everyone arrives waits a moment instead of getting lost. Without a jug it uses its free supplies, when those are on. Thanks Josh.
+• Dragoons, Summoners and Puppetmasters bring their wyverns, spirits, avatars and automatons into an arena and out again too.
+• Soulsoother automatons cure someone they can reach, instead of holding out for someone too far away.
+• Squadmates put bolts with a crossbow and bullets with a gun, so the weapon no longer comes off.
+• A dual-wielding squadmate goes back to the saved weapon in each hand, and keeps its shield or hat on when a gear set's two-hander or cloak is missing.
+• !recruit conversion check no longer counts a squad put back from a backup twice, so it stops warning about more than 18.
+• A squadmate that shares its gil with you teleports you for free. Before, it took the fee and handed it straight back.
+• On a Randomized character, squadmates called as bots show the race and face they rolled, also after you pick another race.
+• A squadmate's spell list follows the job and level it has right now, also under level sync or before a job change.
+• A squadmate first called in a Spire no longer has that Spire as its Home Point. Ones that already do get their nation's town at their next log in.
+• A puller can start a fight with big monsters, such as Desert Dhalmels, instead of standing just outside its reach.
+• A Summoner mate you told to release stays without an avatar when your next order can't be done.
+• Squad jobs you change in XIFO stay changed: a Venture started right after uses the new jobs, and an alliance plan no longer puts the old ones back when you log in. A job lost before this update has to be picked once more.
+• Bots check their gear and scrolls a few at a time, so many of them together hold the world up less. Thanks Dexee.
+• Sleepga and Horde Lullaby are cast on adds again when the monster you fight is immune to that sleep. Immune monsters no longer count as adds to put to sleep.
+• Auto gear no longer picks a fishing rod, so a mate keeps its Phantom Tathlum. A rod you lock yourself stays.
+• A squadmate keeps its own Adventurer Coupon and no longer hands it to you.
+• A puller that can't reach a monster in time leaves it alone for two minutes and picks another.
+• Bots in a party join the next fight when their leader still faces the monster it just killed.
+• After a kill, bots go for a monster that is awake and attacking your party before one that was put to sleep, also when they hold a camp or follow a plan, and when you cast the Sleep yourself.
+• A healer set to Far looks for another spot at that distance when it can't reach the one who needs curing.
+• A Thief's Trick Attack goes to your party's tank when the tank is in place.
+• A Paladin's Cover no longer holds up a Thief bot's Trick Attack.
+• Monsters no longer notice your called bots for a moment while they change areas, when you set them to go unnoticed.
+• A puller stops chasing a monster another party got to first, and picks a new one.
+• The Squads menu shows a synced mate's real level, and the chat no longer announces a level cap that changed nothing.
+• A puller lets go of a monster it could not reach, so the camp goes on to the next one.
+• A follower beside its leader helps when a monster attacks the leader on the road.
+• A squadmate called with a full bag gets its saved outfit back: it moves one piece it isn't wearing to a wardrobe to make room.
+• Auto gear for Summoners counts the accuracy a piece gives the avatar.
+• Ask a Thief to Steal without a target, and it goes for the one awake monster attacking your party. With more than one, it still needs you to pick.
+• The merits window lists your squad in slot order and keeps the mate you picked when its job changes.
+• With Alliances on, a White Mage bot hunting on its own hits its monster again instead of only standing there.
+
+### Battles
+• An avatar called by an enemy uses its big attack once, not a second time when it changes target.
+• Dynamis-Bastok: four monsters by the bridge stand next to their statues, not far away or on another floor.
+• Dynamis: a squadmate whose clearance is back within the 30 seconds stays in, and nobody is handed a second hourglass while the old one can't be taken away.
+• Dragoon's Evasion (C-) and Parrying (C) follow the 75 era. At level 75 their caps go from 250 to 220 and from 240 to 225; your trained skill is kept. Dragoon monsters dodge a little less too. Thanks Dexee.
+
+### Quests and items
+• Dark Knight's Blade of Evil starts when you walk into Beadeaux from Pashhow Marshlands with a Dark Knight squadmate.
+• Iron, Steel and Silver characters get the second scroll for Teleport-Holla, Teleport-Vahzl and Teleport-Yhoat too, for the squad. Already finished the quest? It comes the next time you change areas.
+• Throwing away part of a stack throws away only that part.
+• Fouvia in Norg lists every wyvern in your squad, four to a page, with Next and Back.
+• Agado-Pugado in Rabao starts or repeats Trial by Wind for you during Carbuncle Debacle.
+• A Conquest guard who turns you down says why: your rank, too few points, or a requirement you don't meet. The Experience band menu is no longer cut off.
+• Bots in a city no longer look for a way to the city they are standing in.
+• Bot parties in the field leave a monster alone once a player has claimed it.
+• When Mog House Storage is full, the game is told again how much room it has.
+• Adding to a stack in Storage finishes properly, so the next move is not held up.
+• The pirate ship faces the right way when it comes up to the ferry.
+
+### Chocobo Raising
+• Raise your chocobo with Biscuit in XIFO: Play > Chocobo Raising. Feed it, plan its days, walk it, breed it and buy its food. It is the same bird as in the game.
+• In the game too: turn on the chocobo add-on in OPTIONS > Addons and type /chocobo.
+• The New 3DS companion shows your chocobo too: pair it, open Me and press B. It is there to look at only; care for your bird in XIFO or in the game.
+
+### Valkurm Dunes, the new default look
+• The launcher opens in Valkurm Dunes: real screenshots of the beach, the parties, the boat and the goblin train, with its own buttons and a goblin running along while your world loads. Its song is an instrumental of "{Raise} {please}", made for it by J-NULL and NØX.
+• Everyone gets it once with this update, also if you picked another theme. Want yours back? Pick it again in OPTIONS > Theme and it stays. Plume de Chocobo and, until 31 December, Starlight are there too.
+
+### Launcher and app
+• PLAY after START WORLD uses the Graphics page as it is now, and VanaCore follows the launcher's window mode and size.
+• Craftzilla in XIFO shows what still has to be sent and what waits for your world to start, and never sends the same crafts twice.
+• Installing vana-client shows how far it is, and says when it is done or what went wrong.
+• Map packs: an old, doubled list no longer gets in the way of the maps you pick.
+• 3DS setup tries an area again when its file came out incomplete, and keeps your old card if it still fails. When the first area can't start, it says why.
+• Tools: the XI Forever Character Editor installs its newest version, 2.0.12.
+• PLAY checks every custom item for missing data, not only some, and points you to Repair when one is broken.
+• An add-on texture pack no longer hides the name of the Spire item.
+• A new Normal character no longer starts as Era because you once began an Era character with the same name.
+• A world with Pankration switched off keeps Zandjarl's rings you already own: PLAY puts their item data back when an update left it out.
+• XIFO Hub on Android: a fix for Windowed going back to another mode at the next start.
+• XITrove: Stop stays in view during a long sale, and the count shows how many pieces are listed.
+• The Graphics page keeps a change you made when you close the launcher without pressing PLAY.
+• PLAY stops with a clear message when the Ashita profile would open PlayOnline, not the game.
+• When Ashita can't attach itself to the game, the launcher says so and what to try. Thanks Dexee.
+• If a game start fails at DirectX, the launcher also says when Shaders or DLSS 5 are on, so you know what to try first. Thanks Dexee.
+• Playing your own installed game? PLAY now says when PlayOnline's settings in Windows are broken and which one it is. Thanks Dexee.
+• Bundle logs also says which client you use, whose copy of the game it is, and whether Shaders and DLSS 5 are on. Your passwords stay out, as before.
+• Bundle logs also blanks the login in the launcher's own log, and names vana-client correctly.
+• Zones of expansions that are switched off no longer load with your world, so it uses less memory and processor time. Thanks Meli.
+• Coming home from a friend's world: your launcher checks that what comes back is the right character from the right visit, and an old copy never replaces a newer one.
+• 3DS setup puts one missing area file back by itself when it has a matching copy.
+• Display and controller settings that stand in the Ashita profile twice are both changed, so an old one no longer wins.
+• A game download stops and keeps what it has when the server sends the wrong piece.
+• After you stop hosting, PLAY checks that your whole world is back on this PC and finishes the change if it was cut short.
+• Coming home from a friend's world: when the last message gets lost, your launcher sends it once more, and a problem with one visit no longer stops the check of the others. A host that is busy is asked again too.
+• A linkshell you wear keeps working when gifts from a visit move it to another place in your bag.
+• Visiting another world never writes over your own Ashita profile, and your home address and login never end up in the visit's.
+• A tool download that was cut off continues where it stopped, and a wrong piece is never taken for the finished file.
+• A US game no longer opens the European PlayOnline because of an old setting.
+• Start GM game says on its own page what it is doing or what went wrong, and Linux names a display mode that would not start.
+• RULES has a switch for the Goblin Bounty Hunters. Thanks Meli.
+• The launcher looks for the running game in a lighter way, without starting a Windows tool every two seconds. Thanks Meli.
+• World Monitor knows the newest monsters.
+• XIFO: the tool gear page no longer mixes up two characters' gear.
+• XIFO: at skill 100, fishing and crafting no longer send you to a guild test that isn't there. Veteran (100) is the top rank.
+• Linux: an update is offered once both the launcher and the server are ready, not one before the other.
+• The Remapster maps go first when you turn them on, so another map pack no longer hides them.
+• 3DS setup notices when the game changed or an area is missing, before it writes to your card.
+• Linux: fullscreen uses the right size after you undock, and your main screen when you have two.
+• Linux: an AI model you already have is no longer offered as a new download when Ollama isn't running.
+• Linux: the AI model's status is read from the right folder, so it does not ask to download it again.
+
+### VanaSync 0.21.0
+• Boss Chronicles Vol. 01, J-NULL and NØX's own boss music: "The Tunnels Have Teeth" for Guivre, and "A Throne Built on Sorrow" and "When the Crown Breaks" for the Shadow Lord's two forms in nation mission 5-2. It starts as you enter the battlefield, and the in-game icon shows a skull.
+• It is off until you turn it on: VanaSync > Game Sync > Boss Encounter Melodies. You can also pick any track in your library, one for the whole fight or one for each form.
+• New Boss Victory Fanfare, off by default: a short fanfare after you win, 2.5 seconds later or as long as you like.
+• The album is in Playlist Mode here and in XIFO. Radio does not play it, so it stays a surprise.
+
+## v0.5.9 · 27 December 2026
+
+### Weather
+• The weather follows retail's calendar now, from the newest Phoenix update: the same weather at the same moment on every world.
+• /weather in the game and the Weather page in XIFO know that calendar, so their forecasts are exact. A percentage is the share of the day a weather takes, and "Right now" shows when it changes next. Update XIFO together with the launcher.
+
+### Squads and Gambits
+• Camp pulls: the puller looks for monsters that would link on the way home and leaves out those behind walls, and a New puller fetches its monster again when it gives up. The party kills the pulled monster first, then its links. Thanks wildcabbagepatch.
+• Gambits has new rules, Keep buffs up and Weaken enemy, and Regen and Curaga that fit the damage. Doom is removed first. Thanks wildcabbagepatch.
+• Healers no longer wait for each other, Cure to fit reaches as far as Cure does, and Protect and Shell wait for their highest tier. Thanks wildcabbagepatch.
+• In party chat you can ask a mate for an ability and then a spell, and for an add. Thanks wildcabbagepatch.
+• The Gambits window keeps your unsaved draft when you save another Rule Set, and Duplicate and Export take the gear along. Thanks wildcabbagepatch.
+• A mate uses a new spell or weapon skill at once, not up to half a minute later.
+• A mate finishes a long item, such as a Super Ether, before it sits down to rest. Thanks Josh.
+• A mate no longer keeps its main weapon in the off hand when its weapons change.
+• Corsair mates learn their rolls at the era's levels, so a Dragoon Die no longer holds up the dice after it. Thanks Rin and shamwow_guy.
+• A spell scroll the squad would not learn stays with you when you trade it. Thanks Jaymz.
+• A Dragoon squadmate's wyvern keeps its color and name. Thanks Yurial.
+• Deleted squad mates no longer take up places in the squad or get picked for alliances.
+• !squad gearcheck and !squad score tell you why a mate does or does not wear an item.
+• The squad profile shows which spells a mate really knows. Thanks Kupo Nut.
+• Bots tidy their bags in small steps, so a world with many bots stands still less. Thanks wildcabbagepatch.
+
+### Era+
+• Era+ characters can send their squads on Ventures, from the game and from XIFO.
+• In XIFO, Era+ characters can use the Market, and Craftzilla buys and sells on the auction house for them. Fishing and crafting there go at Era+'s 2x rate. Era characters stay as they were.
+
+### Travel window
+• Port, a travel window with a map, is part of the game now: RULES > Comforts > Port travel window, with a button in the Squads row and /port. It is off by default. If you had the separate FFXIPort, your settings and favorites carry over. Thanks wildcabbagepatch.
+
+### Treasure and quests
+• Treasure caskets: Choose hands out the right item, a reward is given once, and temporary items you could not carry stay until the casket is gone.
+• Treasure caskets follow XITrove's Auto-store drops. Thanks wildcabbagepatch.
+• Tradeable drops: Simurgh's Trotter Boots come as Strider Boots. Thanks Syfin.
+• The avatar trials and The Moonlit Path take your whispers only once you have your reward.
+• Lottery notorious monsters are rolled only when their placeholder is killed, as Phoenix has it.
+• New from Phoenix: the Bastok quest Bait and Switch.
+
+### Co-op and visiting
+• A visitor keeps the unlocks, linkpearls and squad supplies they came with.
+• After hosting stops, the launcher puts your own world's address back, also after a crash. This is behind some black screens and FFXI-3001 errors. If you still get one, send us the log bundle.
+• A Venture job change stays with the mate it was meant for.
+
+### VanaSync 0.19.1
+• New album The Dunes, six songs by J-NULL × NØX, and a new battle set, Vol. VI, The Linkshell Calls. Vol. XX has a bonus track, The First Experiment.
+• Songs are shown as Artist – Title | Album everywhere, with titles as JØ and NØX approved them. Your saved choices stay as they are. Thanks JØ and NØX.
+
+### XIFO 2.2.13
+• A new look for Home, Play, Market, Chat and Character, with new Play art.
+• Exact weather forecasts, and The Dunes and Vol. VI in VanaSync.
+• On Android the update button is at the top of Settings.
+• XIFO says when deliveries reach your world: at its next start.
+
+### Android (test)
+• My world on this phone has UnNamedKiller's XIFO Server 1.18: the phone's world stays at level 75 and Treasures of Aht Urhgan, and a rate saved on the Config tab shows on the Rules tab too. Thanks UnNamedKiller.
+
+### Launcher
+• World Monitor: the quest guide's item sources work with the new Phoenix data.
+• Fullscreen with empty Screen boxes follows the display you play on.
+• Your saved Hub character moves are checked with The Hub before they are brought in.
+• The launcher names a DirectX start failure, says why a mod update is not offered, and stops before the start when saved custom items need Repair.
+• Set up my 3DS says what is missing when it cannot read the game, and makes a broken area again.
+• The log bundle holds VanaCore's logs too, and says which client ran the game. Thanks wildcabbagepatch.
+• Linux: a changed game setting is no longer missed when the launcher renews the game's registry.
+• An update clears out server files that the new version no longer has.
+
+## v0.5.8 · 25 December 2026
+
+### XI: Forever Offline on Android (test)
+• XIFO Hub is the game itself on an Android phone or tablet. It plays on The Hub with touch controls or a controller, and needs no PC and no account. It is not the XIFO companion app.
+• Download it from the Android guide on the website (Downloads > Android test). The guide has the install steps and what the phone needs: a 64-bit ARM processor, Vulkan, Android 10 or newer and about 15 GB free.
+• Make a character on the phone, or bring one from your PC with Characters > Play on 3DS... Its code works on a phone too. Start with a character you can afford to lose.
+• The Squads menu with its Orders bar, Gambits and the Trove come along as add-ons: This phone > Add-ons > Get the add-on files.
+• This is a test. It has run on one phone so far, a Pixel 8, so tell us on Discord how it runs on yours.
+• Thanks to the XI on Anything project, which the app is built on.
+
+### A world of your own on your phone (Android, test)
+• XIFO Hub for Android has a new page under This phone: My world on this phone. It runs a whole XI: Forever Offline world on the phone itself, the way the launcher does on a PC, and PLAY ON THIS PHONE plays it in the same app. Once it is set up it needs no Hub and no Wi-Fi.
+• These pages are XIFO Server by UnNamedKiller, built into the app. Thank you, UnNamedKiller!
+• Setting up takes a few hours, once. The app gets Termux and builds the game server on the phone, so keep the phone plugged in. A phone with little memory may not manage the build.
+• A new world is for the phone alone. To let your PC or friends in, choose how players connect on the Players page and restart the world.
+• The phone builds released versions, the ones PC players have, so friends who join match. Testers can follow the newest work with a switch on the Updates page.
+• This is a test. Tell us on Discord how it goes on your phone.
+
+### Hub characters on your PC
+• Characters > Play on another device has a new button, My Hub characters. Type the backup code your New 3DS or Android phone shows, and this PC opens the same Hub characters. It asks for the code once.
+• PLAY ON THE HUB starts the game on The Hub from your PC. You pick the character on the game's own screen, and it stays on The Hub when you stop.
+• Move home to this PC takes a character out of The Hub for good and puts it into your own world, with its gear, its progress and its squad mates. It first lists what stays behind, such as things waiting in the auction house or the delivery box, and it keeps the character's file in your backups folder.
+• A Hardcore character keeps its mode and its marks. A move cannot be taken back once it is done, so read the list before you say yes.
+
+### New 3DS (test)
+• Characters > Play on another device has a new button, Set up my 3DS. It gets Python and the tools, makes the game data from the game on your PC, copies it to the 3DS's SD card and adds the newest XIFO-Hub. Thanks Inamul_Hasan, whose tools do the work.
+• XIFO-Hub can back up your Hub characters with a private code, shown as a QR code and as 56 characters. On another console or a new SD card, Welcome brings them back from it.
+• XIFO-Hub names a newer version when one is out, says why a Hub sign-in failed, and stays linked when The Hub changes its address.
+
+### PlayStation 2 (test)
+• The Hub can take real PlayStation 2 consoles: a PS2 with the Network Adaptor and a hard drive, and your own North American FINAL FANTASY XI, installed from your discs. There is nothing to install from us.
+• You change one network setting on the console, make a free PlayOnline ID at xiforever.com/ps2 and sign in. A freshly installed game is updated by PlayOnline itself, from our server.
+• The Hub opens to PS2 players once it runs this update. xiforever.com/ps2 shows live whether it is open, and the guide is in #ps2-guide on Discord and on the website.
+• This is a test. No real console has been through our door yet, so tell us on Discord how it goes.
+• The PS2 door is built on Project Crystal's open-source servers. Thank you to their team.
+
 ### Gathering
 • Gathering has skills now. Mining, logging, harvesting and excavation go from 0 to 100. Areas ask for a skill, more items join them as you improve, and tools only break when you find nothing. Characters you already play get a head start from their level. After AscensionXI's gathering, an idea from Kiko.
 • 14 more areas get gathering points with it, from Dangruf Wadi to Cape Teriggan.
@@ -12,6 +245,16 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Your skills and HELM points travel with your character. The Hub has gathering skills on, and you keep your own skill-up and cluster rates there, like your other rates.
 • On the auction house, a crystal cluster now costs a stack of its crystals plus 200 gil.
 
+### Comforts
+• Porter Moogles: the storage-slip moogles are in twelve towns, on by default. Buy a Moogle Storage Slip for 1,000 gil, trade it with gear the slip lists (artifact and relic armor, event items and more) to store the piece, and trade the slip alone to take one back. RULES > Bags & storage > Porter Moogles turns them off. Era Classic and Era worlds have them off, Era+ worlds on. Thanks Minx and Dexee.
+• With Short quest waits on, the ??? in Caedarva Mire gives a Lamian Fang Key once per Vana'diel day. Thanks Trinn, FalconX51 and Albe.
+• Switchstix: with Short quest waits on, the pause after a stage 2 or 3 relic weapon is an hour, and he tells you how long is left. Thanks Zellious and shamwow_guy.
+
+### Monsters and events
+• RULES > Notorious monsters has a new switch, WotG-era NMs in older areas. It adds the 111 notorious monsters that the November 2009 update put into older areas, such as Tococo in South Gustaberg, with the recipes their drops are for. It is off by default. Thanks SprinklesAK.
+• The New Year event is Phoenix's 2007 one now, by Kipling, in place of ours. From January 1 to January 15, Japan time, five Ovis sheep walk the fields, and the Wood Ovis gives fortunes, short blessings and New Year's Gifts. !newyear shows whether it is on.
+• With Monster respawn wait turned down, a lottery NM's placeholder comes back on that shorter wait after the NM is killed too. It kept the era wait, up to 16 minutes in dungeons. Thanks Blastinrails.
+
 ### Launcher
 • The character you played last has a card beside PLAY: one click and you are in. PLAY still shows all your characters. Thanks Kenny Wong, Jaymz and Leith Valkyrian.
 • START WORLD, a new button in every theme, starts your world without the game. Go in and out as you like; the world stays up until you press STOP. Thanks Dragus and Kenny Wong.
@@ -19,6 +262,13 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Stinkshell: /stink ignore works for people on the website, the app and Discord too, for example /stink ignore website: Name. Thanks Darkroot.
 • Text size: OPTIONS > Theme has a slider that makes the launcher's own text bigger, up to one and a half times. The window is made again when you let go. Thanks Quaiton.
 • On the Addons and Plugins pages an installed download says Up to date when it is, and its button reads Reinstall. One with something newer shows the version and Update. Journal's Apply era edits now tells you what it did. Thanks Grim.
+• A download that loses its connection waits and carries on by itself instead of ending the update. Thanks Scarlet.
+• A download cut off part-way is no longer called a wrong file and deleted: it carries on from where it stopped. Thanks Angus C.
+• Start GM game works next to a VanaCore game, and says so when your world is still starting. Thanks Dragus.
+• VanaSync 0.18.0 has a new album, Vana After Hours: 14 songs by NØX (ROOTS with JØ), in the Library, Playlist Mode and Radio. Three of its songs can be picked as the Ventures, Fishing and Mount Music themes. The themes you have stay until you change them.
+• VanaSync also has EMPTY MIRROR and EVERLIGHT from NØX's LP, a cover for every collection, and A Starlight to Remember in an album of its own, Holiday Specials. The Mount Music menu and the Fishing, Ventures and Mount Music rows of Track assignments list that slot's themes first. Thanks JØ and NØX.
+• Mods: the community list has Prestige by redhairss, which takes a level 75 job back to level 1 for a permanent bonus on every job. Like every mod the launcher installs, it works on this update once its author has marked a version for it.
+• Stinkshell 3.2 has a stability fix for the chat panel.
 
 ### Treasure and the auction house
 • Treasure caskets have Take all. Choose still opens the usual window. Thanks Rambo Commando and Nyssara Veylith.
@@ -34,6 +284,27 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • With squad chat on, a /tell to a squad mate is answered by that squad mate, with its own personality and what it remembers of you. The answer comes back as a tell. Thanks Crimson.
 • At the New Year and the Doll Festival, squad mates say their own festival line in party chat, and no longer a bot player's line in /say. Thanks Hasuko.
 • A wedding with a squad mate is no longer called off as it begins.
+• Restoring a squad backup keeps each New squadmate on the character it already had: no renamed double, and a full squad of 18 restores. A squad mate you delete leaves the launcher's Merits list. Thanks Hasuko.
+• Squad mates keep an Attack order in an area that has been busy for a long time. They drew their weapons and put them away at once, and only a restart helped. Thanks Hasuko and SprinklesAK.
+• A squad mate that levels up under Level Sync keeps the HP and MP of the synced level. Thanks Hasuko and SprinklesAK.
+• Gambits: a rule that names a weapon skill fires even when that weapon skill is not on the member's preferred list. Thanks SprinklesAK.
+• A New squadmate has the body size you picked in the squad menu (dismiss and call it once). Thanks Shadow73.
+• At a camp a player given the role Healer in Party roles counts for Healer MP, as a mate does (it was White Mage only). Thanks koaka_koala.
+• A squad mate under Manafont casts the spell you ask for in party chat, even with no MP left. Thanks Sethy.
+• Squad mates and bot players no longer stop short of a spot that lies a little above or below the ground, and after a stall they catch up smoothly instead of hopping ahead. Thanks SprinklesAK.
+
+### XIFO 2.2.12
+• XIFO opens without internet once you have opened it online: in the browser, and in the Windows and Linux apps. Settings > Use offline can save all the music too, and in the browser Install XIFO gives it its own icon and window.
+• VanaSync in the app has the new Vana After Hours album, EMPTY MIRROR and EVERLIGHT from NØX's LP, the 24 songs VanaSync plays in the game, and a cover for every collection.
+
+### Other fixes
+• Randomized: with Blue caskets hold everyday items off, a blue casket hands out its own temporary items again, and no longer the area's items as temporary ones. Thanks datadecay and Altair.
+• With Blue caskets hold everyday items off, the blue caskets XIFO adds to areas that had none (Palborough Mines, Giddeus, Ghelsba and more) hold temporary items too, like the game's own. Thanks Xombie.
+• A linkshell keeps its whole name. Names with p, F or V followed by a, b or c in certain places (LimbusCompany, Spartans) were cut short and showed a row of apostrophes. Thanks Hasuko.
+• The Pit: every choice in the pit shop registers, whatever the length of your name (the Pankrator's Ring and the skill rings could do nothing). Thanks Decimus.
+• Auction house: with Out of era items off, what only the past areas (Wings of the Goddess) and Abyssea drop is no longer stocked, such as the Ecphoria Ring. Thanks SynfulWrath.
+• A server that stops on an internal error now writes which error into its log and the log bundle. Thanks Shaarp.
+• The game servers no longer need a Windows key store for their random seed. If PLAY stopped at "Starting xi_connect" with exit code 0xE06D7363, try again with this update and tell us how it goes. Thanks Shaarp.
 
 ## v0.5.7 · 22 December 2026
 
