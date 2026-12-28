@@ -65,6 +65,11 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • A Thief mate uses Trick Attack on the first turn against a new monster.
 • A puller whose Provoke was refused steps closer and tries again.
 • Beastmaster mates and bots wait for Pet Food to be equipped before they use Reward.
+• A tank at camp waits for the monster being pulled, and helps at once when the monsters turn on your healer. Alliance members at a mark wait for the pull too.
+• Mates rest on the right floor when you move camp up or down, and stand up when you switch camp rest off.
+• A recruit keeps its own armor on when a replacement can't be given or equipped.
+• An avatar order that can't be done no longer cancels a release you just gave.
+• Gambits: rules that use an Anima bottle keep their enemy target when your bag has none left.
 • Squad menu and Squad EXP: an answer that arrives incomplete no longer replaces your squad list, and nothing is asked while you change zones.
 • With Alliances on, a White Mage bot hunting on its own hits its monster again instead of only standing there.
 
@@ -73,12 +78,15 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • An avatar called by an enemy uses its big attack once, not a second time when it changes target.
 • Dynamis-Bastok: four monsters by the bridge stand next to their statues, not far away or on another floor.
 • Dynamis: a squadmate whose clearance is back within the 30 seconds stays in, and nobody is handed a second hourglass while the old one can't be taken away.
+• Dynamis: throwing away an old hourglass no longer sends you out, and a warning from an earlier visit no longer cuts your 30 seconds short.
 • Dragoon's Evasion (C-) and Parrying (C) follow the 75 era. At level 75 their caps go from 250 to 220 and from 240 to 225; your trained skill is kept. Dragoon monsters dodge a little less too. Thanks Dexee.
 
 ### Quests and items
 • Mog House Storage: part of a stack goes onto the stack you pick, also when Storage is full.
 • Distant Beliefs: the sewer in Tavnazian Safehold opens at the first try, and every ladder in Phomiuna Aqueducts can be used.
 • Lioumere moves again when you fight it a second time.
+• Ryoma, Verctissa, Comitiolus, Magephaud and Stray Cloud in Norg talk about their quests first, not small talk.
+• Throwing away part of a stack while the recycle bin is full no longer leaves that stack stuck.
 • Eperdur in Northern San d'Oria starts and ends his quests at the first talk, without his greeting in the way.
 • A party of bots keeps the temporary items it finds in extra treasure caskets.
 • Dark Knight's Blade of Evil starts when you walk into Beadeaux from Pashhow Marshlands with a Dark Knight squadmate.
@@ -122,6 +130,10 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • After hosting, PLAY puts your world back to private even when the Co-op page could not open.
 • PlayStation controllers: switching between a direct connection and Steam Input keeps your button choices.
 • European and Japanese games: the launcher adds the PlayOnline language when your profile has none.
+• PLAY ERA uses the era's stack sizes in your game as well as in your world, and your normal setting stays as it was.
+• Port no longer reports a timeout when changing zones takes long, and its old version is replaced only once the new one is there.
+• 3DS setup checks the first area on your SD card and puts it right when it is wrong.
+• Automaton attachments can be searched by number, with their cost and the room left shown.
 • XIFO Hub on Android: after you bring a world over, PLAY asks which account is yours, so it can't start an empty one by mistake.
 • When Windows blocks the map server's port, PLAY says so before the world starts.
 • Autobox: both condition slots offer your own HP, MP and TP, and all eight mechanics. With two game windows open, MY AUTO off stays off in the window you switched it off in.
