@@ -95,18 +95,91 @@ def _run(cmd):
     # stopped at PLAY ("NoneType object has no attribute lower"). Only plain names are looked for in the output.
     return subprocess.run(cmd, capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW)
 
+def _windows_pids(image_name, kernel=None):
+    """The ids of the running copies of ONE program ([] when it does not run), or None when Windows could not say.
+    (2026-12-27) Asked inside the launcher (Windows' Toolhelp snapshot): tasklist.exe, started every 2 seconds while the
+    game runs, kept showing up in Task Manager.
+    PRIVACY: the snapshot names every program on the PC. Only the ids of the one asked for leave this function. Never
+    return, save, log or send the other names."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class Entry(ctypes.Structure):      # PROCESSENTRY32W
+            _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                        ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                        ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                        ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD), ("szExeFile", wintypes.WCHAR * 260)]
+
+        if kernel is None:
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+            kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+            kernel.Process32FirstW.argtypes = kernel.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+            kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        snap = kernel.CreateToolhelp32Snapshot(0x2, 0)       # TH32CS_SNAPPROCESS
+        if not snap or snap == wintypes.HANDLE(-1).value:
+            return None
+        try:
+            wanted, pids = f"{image_name}.exe".lower(), []
+            entry = Entry()
+            entry.dwSize = ctypes.sizeof(Entry)
+            more = kernel.Process32FirstW(snap, ctypes.byref(entry))
+            if not more:
+                return None
+            while more:
+                if entry.szExeFile.lower() == wanted:
+                    pids.append(int(entry.th32ProcessID))
+                more = kernel.Process32NextW(snap, ctypes.byref(entry))
+            # a list that broke off early is no answer: "the game is closed" would stop the servers
+            return pids if ctypes.get_last_error() == 18 else None      # ERROR_NO_MORE_FILES: the whole list was read
+        finally:
+            kernel.CloseHandle(snap)
+    except Exception:
+        return None
+
+
+def _windows_stop(pids, kernel=None):
+    """Force-stops these programs, as taskkill /F does. False when one of them could not be stopped."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        if kernel is None:
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            kernel.OpenProcess.restype = wintypes.HANDLE
+            kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+            kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+            kernel.WaitForSingleObject.restype = wintypes.DWORD
+            kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        stopped = True
+        for pid in pids:
+            handle = kernel.OpenProcess(0x1 | 0x100000, False, pid)      # PROCESS_TERMINATE | SYNCHRONIZE
+            if not handle:
+                stopped = stopped and ctypes.get_last_error() == 87      # ERROR_INVALID_PARAMETER: it has just closed
+                continue
+            try:
+                kernel.TerminateProcess(handle, 1)
+                stopped = kernel.WaitForSingleObject(handle, 3000) == 0 and stopped      # WAIT_OBJECT_0: it is gone
+            finally:
+                kernel.CloseHandle(handle)
+        return stopped
+    except Exception:
+        return False
+
+
 def is_running(image_name):
-    if not IS_WINDOWS:
-        import launcher_linux
-        return bool(launcher_linux.pids_named(image_name))
-    out = (_run(["tasklist", "/FI", f"IMAGENAME eq {image_name}.exe", "/NH"]).stdout or "").lower()
-    return f"{image_name.lower()}.exe" in out
+    return count_running(image_name) > 0
 
 def count_running(image_name):
     """How many copies of a program are running (two game windows = two xiloader)."""
     if not IS_WINDOWS:
         import launcher_linux
         return len(launcher_linux.pids_named(image_name))
+    pids = _windows_pids(image_name)
+    if pids is not None:
+        return len(pids)
+    # Windows gave no list: the old way
     out = (_run(["tasklist", "/FI", f"IMAGENAME eq {image_name}.exe", "/NH"]).stdout or "").lower()
     return out.count(f"{image_name.lower()}.exe")
 
@@ -115,7 +188,9 @@ def kill(image_name):
         import launcher_linux
         launcher_linux.stop_pids(launcher_linux.pids_named(image_name), grace=2.0)
         return
-    _run(["taskkill", "/F", "/IM", f"{image_name}.exe"])
+    pids = _windows_pids(image_name)
+    if pids is None or not _windows_stop(pids):      # no list, or one that would not stop: the old way
+        _run(["taskkill", "/F", "/IM", f"{image_name}.exe"])
 
 def kill_tree(proc):
     """Stops a process we started and everything it started. The packaged launcher runs its helpers (squad chat,

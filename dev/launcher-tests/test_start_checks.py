@@ -165,13 +165,14 @@ class StartTests(unittest.TestCase):
     def test_tasklist_output_that_could_not_be_read(self):
         class Nothing:
             stdout = None
-        real = core._run
+        real, real_pids = core._run, core._windows_pids
         core._run = lambda cmd: Nothing()
+        core._windows_pids = lambda name: None               # Windows gave no list: tasklist is asked
         try:
             self.assertFalse(core.is_running("xiloader"))                    # (R1PFake) was: NoneType has no attribute lower
             self.assertEqual(core.count_running("xiloader"), 0)
         finally:
-            core._run = real
+            core._run, core._windows_pids = real, real_pids
 
     def test_loader_log_of_this_start(self):
         logs = os.path.join(self.dir, "xiloader", "logs")
