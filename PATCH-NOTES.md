@@ -60,6 +60,12 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Squadmates look for a monster that is awake before one your Sleep or Lullaby is holding, also when they already had it as their target.
 • A mate that was knocked out while pulling starts afresh after Raise and rests first.
 • A squad member's skill caps count its merits: 292 / 292, with the split when you hover.
+• Spells your squad shares reach a mate as soon as its level allows them, also after Level Sync or when your own level goes up.
+• A melee mate set to Behind walks in until its weapon reaches the monster.
+• A Thief mate uses Trick Attack on the first turn against a new monster.
+• A puller whose Provoke was refused steps closer and tries again.
+• Beastmaster mates and bots wait for Pet Food to be equipped before they use Reward.
+• Squad menu and Squad EXP: an answer that arrives incomplete no longer replaces your squad list, and nothing is asked while you change zones.
 • With Alliances on, a White Mage bot hunting on its own hits its monster again instead of only standing there.
 
 ### Battles
@@ -70,6 +76,9 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Dragoon's Evasion (C-) and Parrying (C) follow the 75 era. At level 75 their caps go from 250 to 220 and from 240 to 225; your trained skill is kept. Dragoon monsters dodge a little less too. Thanks Dexee.
 
 ### Quests and items
+• Mog House Storage: part of a stack goes onto the stack you pick, also when Storage is full.
+• Distant Beliefs: the sewer in Tavnazian Safehold opens at the first try, and every ladder in Phomiuna Aqueducts can be used.
+• Lioumere moves again when you fight it a second time.
 • Eperdur in Northern San d'Oria starts and ends his quests at the first talk, without his greeting in the way.
 • A party of bots keeps the temporary items it finds in extra treasure caskets.
 • Dark Knight's Blade of Evil starts when you walk into Beadeaux from Pashhow Marshlands with a Dark Knight squadmate.
@@ -109,6 +118,11 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • The Graphics page keeps a change you made when you close the launcher without pressing PLAY.
 • PLAY stops with a clear message when the Ashita profile would open PlayOnline, not the game.
 • A game password that begins with a minus sign works, and new ones never start with it.
+• A visit to The Hub or a friend's world never uses your own profile's ports or saved login.
+• After hosting, PLAY puts your world back to private even when the Co-op page could not open.
+• PlayStation controllers: switching between a direct connection and Steam Input keeps your button choices.
+• European and Japanese games: the launcher adds the PlayOnline language when your profile has none.
+• XIFO Hub on Android: after you bring a world over, PLAY asks which account is yours, so it can't start an empty one by mistake.
 • When Windows blocks the map server's port, PLAY says so before the world starts.
 • Autobox: both condition slots offer your own HP, MP and TP, and all eight mechanics. With two game windows open, MY AUTO off stays off in the window you switched it off in.
 • Linux: the game starts from a second drive again, and the screen size is read once more right before it opens.
