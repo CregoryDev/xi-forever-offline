@@ -251,17 +251,22 @@ function M.bar()
         { title = 'Squad options', popW = 380, tip = 'Idle emotes, towns, mounts and squad chatter.' });
 end
 
--- one row of the options pop-out: a label and two choices; lit = the choice the server said (nil: not told, none lit)
+-- one row of the options pop-out: a label and two choices; lit = the choice the server said (nil: not told, none lit; 3: no
+-- choice with realistic travel, the first one holds and neither can be pressed)
 local function choiceRow(label, id, a, b, lit, tip)
     local imgui = K.imgui;
     K.dimText(label); imgui.SameLine(K.px(110), 0);
     for i, c in ipairs({ a, b }) do
         if i > 1 then imgui.SameLine(0, 4); end
-        if K.button(c[1], id .. i, 0, 0, (lit ~= nil and lit == c[3]) and 'on' or nil) then
+        if lit == 3 then
+            K.button(c[1], id .. i, 0, 0, 'busy');
+            K.tooltip('Not with realistic travel: they always ' .. (id == 'sqtown' and 'come into towns with you.' or 'ride along with you.')
+                .. '\nTo leave them behind, dismiss them. Call them again and they make their way to you.');
+        elseif K.button(c[1], id .. i, 0, 0, (lit ~= nil and lit == c[3]) and 'on' or nil) then
             K.enqueue('/say ' .. c[2]);
             if c[4] then c[4](); end
         end
-        K.tooltip(tip .. '\nIn a macro:  /say ' .. c[2]);
+        if lit ~= 3 then K.tooltip(tip .. '\nIn a macro:  /say ' .. c[2]); end
     end
 end
 

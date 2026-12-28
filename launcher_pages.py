@@ -506,11 +506,12 @@ class RulesPage(SettingsPage):
         missing = st.missing_keys(rates)
         self.missing.configure(text=f"{len(missing)} newer setting(s) are only on the classic list for now." if missing else "")
         # (2026-12-04, D10) with Squad bags the switches the server does not use are greyed (not hidden): their values stay
-        level3 = bool(rates.get("xitrove")) and bool(rates.get("xitrove_squad_bags"))
-        for key in getattr(st, "LEVEL3_UNUSED", ()):
+        # (2026-12-23) the call/death timer too, unless When you call is Timed
+        unused = st.unused_settings(rates)
+        for key in (*st.LEVEL3_UNUSED, "squad_call_cooldown"):
             control = self.controls.get(key)
-            if control is not None and hasattr(control, "set_enabled"):
-                control.set_enabled(not level3)
+            if control is not None:
+                control.set_enabled(key not in unused)
 
 
 def show_classic(app):

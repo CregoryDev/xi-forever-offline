@@ -1349,6 +1349,9 @@ RATE_FIELDS = [
     # (2026-12-14) the master switch of alliances, a test feature (server: squad.lua xi.squad.alliancesOn); off = the squad as
     # before them. An older server without the key ignores it
     ("main.SQUAD_ALLIANCES",            "main.lua", "SQUAD_ALLIANCES",             "Alliances (test): up to three parties (1 = on)", 0, 0, 1, "int"),
+    # (2026-12-23, the owner) how squadmates and bot players come when called (server: modules/custom/lua/call_timer.lua): at once,
+    # after the call/death timer (as before), or on foot from where they are. An older server without the key ignores it
+    ("main.SQUAD_TRAVEL",               "main.lua", "SQUAD_TRAVEL",                "Squadmates come when called (0 = no wait, 1 = timed, 2 = realistic)", 1, 0, 2, "int"),
     # (2026-12-27, Hurami: off by default) Ranyxia's Besieged (server: scripts/globals/siege.lua, xi.besieged.isOn); an older
     # server without the key ignores it
     ("main.BESIEGED",                   "main.lua", "BESIEGED",                    "Besieged: armies march on Al Zahbi (1 = on)", 0, 0, 1, "int"),
@@ -1853,6 +1856,8 @@ def load_rates(here):
             rates["squad_call_cooldown"] = clean_call_cooldown(saved["squad_call_cooldown"])
         if fallen_recall_was_on(saved):
             rates["squad_call_cooldown"] = 0     # (Q8) the comfort they had: no wait once the fight is over
+        if "main.SQUAD_TRAVEL" not in saved and "squad_call_cooldown" in rates and rates["squad_call_cooldown"] == 0:
+            rates["main.SQUAD_TRAVEL"] = 0       # (2026-12-23) a timer of 0 was "No wait" before it had a name
         if "full_bags" in saved:
             rates["full_bags"] = bool(saved["full_bags"])
         if "modern_stacks" in saved:
@@ -2007,7 +2012,7 @@ def apply_preset(rates, name):
     for key, default in (("crowds_chat", True), ("crowds_chat_amount", "normal"), ("crowds_chat_ai", True),
                          ("crowds_field", True), ("crowds_field_parties", 1),
                          ("bots", True), ("bots_roster", 300), ("bots_online", 180), ("bots_growth", "realistic"), ("buff_range", "retail"),
-                         ("squad_aggro", False), ("main.SQUAD_ALLIANCES", 0), ("squad_chat_written", False), ("squad_chat", True), ("bots_head_start", False), ("bots_head_start_done", False),
+                         ("squad_aggro", False), ("main.SQUAD_ALLIANCES", 0), ("main.SQUAD_TRAVEL", 1), ("squad_chat_written", False), ("squad_chat", True), ("bots_head_start", False), ("bots_head_start_done", False),
                          ("squad_call_cooldown", 5), ("full_bags", True), ("modern_stacks", True), ("spell_scrolls", False), ("squad_keep_gear", False), ("training_dummies", False), ("training_dummies_explicit", False), ("bots_pass_loot", True), ("squad_all_gear", False),
                          ("xitrove", False),      # (a preset never switches XITrove on or off: it keeps what this PC has)
                          ("xitrove_squad_bags", False),
