@@ -135,11 +135,11 @@ class ItemNames(unittest.TestCase):
         self.pack = Path(hd.dats_dir(self.ashita)) / "EraDATs"
         self.backup = self.kit / "backups/hd-hidden/EraDATs" / items.DAT_REL
 
-    def make(self, root, placeholder=None):
+    def make(self, root, placeholder=None, item_id=8110):
         size = 128
         data = bytearray(size * 4096)
         for it in items.ITEMS:
-            name = placeholder if placeholder and it["id"] == 8110 else it["name"]
+            name = placeholder if placeholder and it["id"] == item_id else it["name"]
             offset = (it["id"] - items.FIRST_ID) * size
             record = bytearray(size)
             struct.pack_into("<III", record, 0x1C, 1, 12, 0)
@@ -179,6 +179,34 @@ class ItemNames(unittest.TestCase):
         pack.write_bytes(b"bad")
         self.assertFalse(self.check_names())
         self.assertTrue(pack.exists())
+
+    def test_only_spire_label_is_a_dot(self):
+        game = self.make(self.game)
+        original = game.read_bytes()
+        pack = self.make(self.pack, ".", item_id=8113)
+        before = pack.read_bytes()
+        self.assertTrue(self.check_names())
+        self.assertFalse(pack.exists())
+        self.assertEqual(self.backup.read_bytes(), before)
+        self.assertEqual(game.read_bytes(), original)
+        self.assertFalse(self.check_names())
+
+    def test_keep_pack_if_base_spire_label_is_missing(self):
+        self.make(self.game, ".", item_id=8113)
+        pack = self.make(self.pack, ".")
+        self.assertFalse(self.check_names())
+        self.assertTrue(pack.exists())
+
+    def test_keep_pack_with_intentional_spire_override_and_an_older_dot(self):
+        self.make(self.game)
+        pack = self.make(self.pack, "Custom Spire", item_id=8113)
+        before = bytearray(pack.read_bytes())
+        other = self.make(self.kit / "old", ".").read_bytes()
+        start = (8110 - items.FIRST_ID) * 128
+        before[start:start + 128] = other[start:start + 128]
+        pack.write_bytes(before)
+        self.assertFalse(self.check_names())
+        self.assertEqual(pack.read_bytes(), before)
 
     def test_keep_pack_when_base_labels_unavailable(self):
         pack = self.make(self.pack, ".")

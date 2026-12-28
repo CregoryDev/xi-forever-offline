@@ -195,9 +195,9 @@ def ollama_list(exe, timeout=20):
     return code, text
 
 
-def ollama_models(run=None):
+def ollama_models(run=None, kit=None):
     """Installed model names, [] without Ollama, None when the installed Ollama cannot report its models."""
-    exe = find_ollama()
+    exe = find_ollama(kit)
     if not exe:
         return []
     if run is None:
@@ -217,7 +217,7 @@ def status(item, kit, ashita, state=None, server=None):
     """(installed, version text) from what this launcher recorded, else from the item's check file."""
     if item["source"]["type"] == "ollama_model":
         model = item["source"]["model"]
-        models = ollama_models()
+        models = ollama_models(kit=kit)
         if models is None:   # Linux: the launcher stops its own Ollama on exit, including an update restart
             return None, ""
         have = model in models or model + ":latest" in models
@@ -877,18 +877,18 @@ def import_gguf(gguf_path, name=None, log=print, run=None):
     return name
 
 
-def pull_model(model, log=print, popen=None, only_missing=False):
+def pull_model(model, log=print, popen=None, only_missing=False, kit=None):
     """ollama pull <model>, starting Ollama first when it is not running. Reports progress about every 20 seconds."""
     import subprocess
-    exe = find_ollama()
+    exe = find_ollama(kit)
     if not exe:
         raise RuntimeError("Ollama is not installed yet (install it first).")
-    models = ollama_models()
+    models = ollama_models(kit=kit)
     if models is None:
         subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW,
                          **({} if os.name == "nt" else {"start_new_session": True}))
         time.sleep(5)
-        models = ollama_models()
+        models = ollama_models(kit=kit)
         if models is None:
             raise RuntimeError("Ollama is not answering. Check that it is running and try again.")
         only_missing = True
@@ -1233,7 +1233,7 @@ def install(item, kit, ashita, fetch=_get, log=print, server=None, run=None, kee
 
 def _install(item, kit, ashita, fetch, log, server, run, started, remove_old=True):
     if item["source"]["type"] == "ollama_model":
-        pull_model(item["source"]["model"], log=log, only_missing=item.get("check_model_first", False))
+        pull_model(item["source"]["model"], log=log, only_missing=item.get("check_model_first", False), kit=kit)
         return item["source"]["model"]
     root = target_root(item, kit, ashita, server)
     if not root:

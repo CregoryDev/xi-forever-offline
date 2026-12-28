@@ -50,6 +50,8 @@ def left_out(rel):
     if any(p.startswith("world_monitor") for p in parts[:-1]):
         return True
     name = parts[-1]
+    if name in ("config.json", "vanacore.ini"):
+        return True
     return name.endswith(".zip") or (name.startswith("world_monitor") and not name.endswith(".log"))
 
 
@@ -179,11 +181,16 @@ def make_bundle(kit, server_dir, logs_dir=None, out_dir=None, now=None, ashita_d
         if crash:
             crash_notes.append(add_crash_file(archive, add, crash[0]))
         client_notes = []
+        starts = game_starts(logs_dir)
         if vanacore_dir:
-            starts = game_starts(logs_dir)
             client_notes = client_lines(kit, starts) + add_vanacore(archive, add, vanacore_dir)
+        elif starts and (any(client != "Ashita" for _, client in starts)
+                         or any(line in ("Client: VanaCore", "Client: vana-client") for line in setup or [])):
+            # The selected client can differ from the last start even without VanaCore installed.
+            client_notes.append(f"client: the last game start went through {starts[-1][1]}")
+            client_notes += [f"client: {when} {client}" for when, client in reversed(starts[-5:])]
         ashita_notes = add_ashita(archive, add, ashita_dir)
-        if vanacore_dir and starts and starts[-1][1] != "Ashita":
+        if starts and starts[-1][1] != "Ashita":
             ashita_notes.append("ashita: NOT from the last game start, which did not go through Ashita")
 
         # the logs folder, newest first, without World Monitor's caches
@@ -206,6 +213,8 @@ def make_bundle(kit, server_dir, logs_dir=None, out_dir=None, now=None, ashita_d
             except OSError as e:
                 log_notes.append(f"logs/{rel}: could not be read ({e.__class__.__name__})")
                 continue
+            if os.path.basename(rel).lower() in ("vanacore.log", "launcher.log"):
+                data = blank_login(data)
             if not add(archive, "logs/" + rel, data):
                 continue
             count += 1
@@ -235,7 +244,8 @@ def setup_lines(kit, cfg):
     it: config.json holds the database's password and the game login, and the others hold folder names."""
     import launcher_core as core
     dlss5 = core.dlss5_on(kit)
-    return ["Client: " + ("VanaCore" if str(cfg.get("game_client") or "").lower() == "vanacore" else "Ashita"),
+    client = {"vanacore": "VanaCore", "vana": "vana-client"}.get(str(cfg.get("game_client") or "").lower(), "Ashita")
+    return ["Client: " + client,
             "Game: " + ("downloaded by the launcher" if cfg.get("game_own_install") else
                         "the launcher's copy of an installed game" if cfg.get("game_copy") else "the player's own installed game"),
             "Shaders: " + (", ".join(core.shaders_on(kit)) or "off"),

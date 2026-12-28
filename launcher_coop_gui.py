@@ -1307,7 +1307,7 @@ class CoopTab(tk.Frame):
                            activebackground=PANEL, activeforeground=FG, font=BOLD, width=14, anchor="w", highlightthickness=0, bd=0).pack(side="left")
             kind = "leaving" if guest["state"] == "left" else ("playing" if guest["online"] else "resting")
             self.badge(line, kind, kind.upper()).pack(side="left", padx=4)
-            detail = "its launcher has not picked it up yet" if guest["state"] == "left" else f"arrived {guest['arrived'][:16]}"
+            detail = "waiting for confirmation from the visitor's launcher" if guest["state"] == "left" else f"arrived {guest['arrived'][:16]}"
             tk.Label(line, text=detail, bg=PANEL, fg=DIM, font=SMALL).pack(side="left", padx=6)
         active = any(g["state"] == "active" for g in rows)
         self.send_btn.configure(state="normal" if active else "disabled")
@@ -2296,7 +2296,11 @@ class CoopTab(tk.Frame):
         events = []
         for row in rows:
             if row["host"].get("arrived"):
-                events.append((row, co.keep_visit(self.cfg, self.kit, row, log=self.log)))
+                try:
+                    events.append((row, co.keep_visit(self.cfg, self.kit, row, log=self.log)))
+                except (co.CoopError, pp.PassportError, OSError):
+                    # A problem with one return must not stop the other visits being checked.
+                    self.log(f"Co-op could not refresh {row['name']}. Check the visit before trying Come Home again.")
         conn = self.connect()
         try:
             return events, pp.away_list(conn), pp.home_characters(conn)

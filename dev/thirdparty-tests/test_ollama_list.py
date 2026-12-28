@@ -111,6 +111,40 @@ class OllamaListTest(unittest.TestCase):
         finally:
             tp.ollama_list = real
 
+class LinuxKitModel(unittest.TestCase):
+    """The kit passed into status and install may differ from the running launcher."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.kit = folder.name
+        self.exe = Path(self.kit) / "ollama/bin/ollama"
+        self.exe.parent.mkdir(parents=True)
+        self.exe.touch()
+        self.enterContext(patch.object(tp, "PLATFORM", "linux"))
+        self.enterContext(patch.object(tp.shutil, "which", return_value=None))
+        self.enterContext(patch.object(tp, "_kit_dir", return_value=str(Path(self.kit) / "old")))
+        self.run = self.enterContext(patch.object(subprocess, "Popen"))
+        self.listed = self.enterContext(patch.object(tp, "ollama_list", return_value=ModelRestart.present))
+        self.enterContext(patch.object(tp.time, "sleep"))
+
+    def test_reads_the_same_kit_for_binary_and_model(self):
+        self.assertEqual(tp.find_ollama(self.kit), str(self.exe))
+        self.assertEqual(tp.status(ModelRestart.item, self.kit, ""), (True, "gemma4:12b"))
+        self.listed.assert_called_once_with(str(self.exe))
+        self.run.assert_not_called()
+
+    def test_service_restart_uses_that_copy_and_does_not_pull_again(self):
+        self.listed.side_effect = [(1, ""), ModelRestart.present]
+        tp.install(dict(ModelRestart.item, check_model_first=True), self.kit, "", log=lambda _: None)
+        self.assertEqual([c.args[0] for c in self.run.call_args_list], [[str(self.exe), "serve"]])
+        self.assertEqual([c.args[0] for c in self.listed.call_args_list], [str(self.exe)] * 2)
+
+    def test_installed_but_not_running_is_not_a_missing_model(self):
+        self.listed.return_value = (1, "")
+        self.assertEqual(tp.status(ModelRestart.item, self.kit, ""), (None, ""))
+        self.run.assert_not_called()
+
+
 class ModelRestart(unittest.TestCase):
     """No installed Ollama, network or game needed."""
     item = {"id": "aimodel", "source": {"type": "ollama_model", "model": "gemma4:12b"}}

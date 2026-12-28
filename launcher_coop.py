@@ -648,7 +648,7 @@ class Host:
             elif kind == "guest" and op == "go_home":
                 reply, out = self._go_home(guest, bool(request.get("force")))
             elif kind == "guest" and op == "confirm_home":
-                reply, out = self._confirm(guest), b""
+                reply, out = self._confirm(guest, request.get("generation")), b""
             else:
                 reply, out = {"ok": False, "code": "unknown", "error": "This version does not know that request."}, b""
         except pp.PassportError as e:
@@ -774,14 +774,16 @@ class Host:
             self.log(f"Co-op: {guest['name']} is on the way home.")
         return {"ok": True, "generation": generation}, data
 
-    def _confirm(self, guest):
+    def _confirm(self, guest, generation=None):
         if guest["state"] == "active":
             raise Refused("That character has not left yet.", "active")
         if guest["state"] == "left":
             with self.lock:
                 conn = self.connect()
                 try:
-                    pp.remove_guest(conn, guest["guest_id"])
+                    # Older visitors omit the generation. Protect even that lookup against a concurrent export.
+                    expected = guest["generation"] if generation is None else generation
+                    pp.remove_guest(conn, guest["guest_id"], expected_generation=expected)
                 finally:
                     conn.close()
             self.log(f"Co-op: {guest['name']} is home safely.")
@@ -1481,6 +1483,26 @@ def keep_visit(cfg, kit, row, log=print, post=None, connect=None, now=None):
     return result
 
 
+def _confirm_return(host, generation, post, already):
+    """After a successful import, retry only the receipt for the same offline visit."""
+    receipt = {"op": "confirm_home", "generation": generation}
+    try:
+        _guest_call(host, receipt, timeout=30, post=post)
+        return
+    except CoopError as problem:
+        transient = isinstance(problem, (Busy, Unreachable)) or (isinstance(problem, Refused) and problem.code == "busy")
+        if not transient or already or type(generation) is not int or generation <= 0:
+            raise
+        # A lost reply can mean that the host already processed the receipt.
+        status, _ = _guest_call(host, {"op": "status"}, timeout=5, post=post)
+        if status.get("state") in ("gone", "locker"):
+            return
+        if (status.get("state") != "left" or status.get("online") is not False
+                or type(status.get("generation")) is not int or status["generation"] != generation):
+            raise
+        _guest_call(host, receipt, timeout=5, post=post)
+
+
 def come_home(cfg, kit, charid, force=False, log=print, post=None, connect=None):
     """Fetches the character from the host and puts it back at home. Returns pp.come_home()'s result.
     Refused with code "online" (still in the game there) or "holdings" (things left in the auction house or delivery
@@ -1505,7 +1527,7 @@ def come_home(cfg, kit, charid, force=False, log=print, post=None, connect=None)
         except Exception:
             pass
     try:
-        _guest_call(host, {"op": "confirm_home", "generation": reply.get("generation")}, timeout=30, post=post)
+        _confirm_return(host, reply.get("generation"), post, result.get("already"))
     except CoopError:                         # the host keeps the spent copy until it hears; nothing is lost either way
         result.setdefault("notes", []).append("Your friend's launcher has not been told yet that the trip home is done.")
     _remove(checkpoint_file(kit, charid))

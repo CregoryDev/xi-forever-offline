@@ -94,9 +94,9 @@ class ThirdPartyTests(unittest.TestCase):
         self.assertEqual(tp.status(self.items["ashita"], self.kit, self.ash), (True, ref))
 
     def test_model_status_reads_ollama_list(self):
-        tp.ollama_models = lambda run=None: ["gemma4:12b", "mistral-nemo:latest"]
+        tp.ollama_models = lambda run=None, kit=None: ["gemma4:12b", "mistral-nemo:latest"]
         self.assertEqual(tp.status(self.items["aimodel"], self.kit, self.ash), (True, "gemma4:12b"))
-        tp.ollama_models = lambda run=None: []
+        tp.ollama_models = lambda run=None, kit=None: []
         self.assertEqual(tp.status(self.items["aimodel"], self.kit, self.ash)[0], False)
 
     def test_nothing_outside_its_folder(self):

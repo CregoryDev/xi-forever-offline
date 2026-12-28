@@ -171,7 +171,7 @@ def hide_blank_recollections(kit, game, ashita, log=print):
     if not ashita or not game:
         return None
     icb = _kit_module(kit, "install_crystalboy_items")
-    expected = {it["id"]: it["name"] for it in icb.ITEMS if it["id"] in (8110, 8111, 8112)}
+    expected = {it["id"]: it["name"] for it in icb.ITEMS if it["id"] in (8110, 8111, 8112, 8113)}
 
     def labels(path):
         try:
@@ -184,7 +184,7 @@ def hide_blank_recollections(kit, game, ashita, log=print):
         except (OSError, RuntimeError, ValueError):
             return {}
 
-    if len(expected) != 3 or labels(os.path.join(game, icb.DAT_REL)) != expected:
+    if len(expected) != 4 or labels(os.path.join(game, icb.DAT_REL)) != expected:
         return None
 
     def conflicts(path):

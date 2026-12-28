@@ -124,6 +124,40 @@ class VanaCoreBundle(unittest.TestCase):
         self.assertIn("vanacore/logs/13.log: only its last", about)
         self.assertIn("logs/launcher.log", files)
 
+    def test_vana_selection_is_not_ashita(self):
+        setup = reports.setup_lines(self.kit, {"game_client": "VANA", "game_pass": "secret"})
+        self.assertEqual(setup[0], "Client: vana-client")
+        self.assertNotIn("secret", str(setup))
+
+    def test_vana_without_a_vanacore_install(self):
+        self.starts(ASHITA, "  Game is running in vana-client. Closing it will stop the servers.\n")
+        about = self.bundle({"game_client": "vana"})[1]
+        self.assertIn("the last game start went through vana-client", about)
+        self.assertIn("ashita: NOT from the last game start", about)
+        self.assertNotIn("VanaCore is installed", about)
+
+    def test_ashita_fallback_and_no_vanacore_install(self):
+        self.starts(ASHITA)
+        setup = reports.setup_lines(self.kit, ON)
+        path, notes = reports.make_bundle(str(self.kit), str(self.kit / "server"), setup=setup)
+        with zipfile.ZipFile(path) as archive:
+            about = archive.read("about.txt").decode()
+        self.assertIn("Client: VanaCore", about)
+        self.assertIn("the last game start went through Ashita", about)
+        self.assertNotIn("VanaCore is installed", about)
+
+    def test_kit_side_client_logs_also_blank_login(self):
+        for name in ("logs/VanaCore.log", "logs/old/vanacore.log", "logs/launcher.log"):
+            self.put(name, b"test --user fixture --pass hidden end")
+        self.put("logs/old/vanacore.ini", b"private")
+        self.put("logs/config.json", b"private")
+        files, _ = self.bundle()
+        for name in ("logs/VanaCore.log", "logs/old/vanacore.log", "logs/launcher.log"):
+            self.assertEqual(files[name], b"test --user *** --pass *** end")
+            self.assertEqual((self.kit / name).read_bytes(), b"test --user fixture --pass hidden end")
+        self.assertNotIn("logs/old/vanacore.ini", files)
+        self.assertNotIn("logs/config.json", files)
+
     def test_login_is_blanked(self):
         out = reports.blank_login(b'run --user nick --pass "a b" --lang EU\npassword = hunter2\n{"password": "x y", "a": 1}\nbypass --passive 3')
         self.assertEqual(out, b'run --user *** --pass *** --lang EU\npassword = ***\n{"password": ***, "a": 1}\nbypass --passive 3')

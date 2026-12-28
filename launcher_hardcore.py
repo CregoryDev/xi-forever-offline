@@ -392,9 +392,13 @@ def world_lua(kit, is_open=False, world_name="", session=0):
             f"world = {_lua_string(world_name)} }}\n")
 
 
-def pending_lua(kit):
+def pending_lua(kit, *, normal_session=False):
     entries = [e for e in settings(kit)["pending"] if isinstance(e, dict) and NAME_RE.match(str(e.get("name", "")))
                and e.get("mode") in MODES]
+    # The server applies a name match before checking the session. A cancelled Era
+    # creation must not turn a new Normal character into Era on its first login.
+    if normal_session:
+        entries = [e for e in entries if e["mode"] != ERA]
     body = ", ".join(f"{{ name = {_lua_string(e['name'])}, mode = {int(e['mode'])}"
                      + (", perma = 1" if e.get("perma") else "") + (", rsquad = 1" if e.get("rsquad") else "")
                      + (", plus = 1" if e.get("plus") else "") + " }"
@@ -408,7 +412,7 @@ def _module_dir(server_dir):
     return os.path.join(server_dir, "modules", "custom", "lua")
 
 
-_SESSION = [0]       # the mode of the session PLAY last started (kept when the menu writes the files again mid-session)
+_SESSION = [0, False]  # mode and open-world flag for menu writes during PLAY
 
 
 def write_server_files(kit, server_dir, is_open=False, world_name="", session=None):
@@ -420,9 +424,10 @@ def write_server_files(kit, server_dir, is_open=False, world_name="", session=No
         session = _SESSION[0]
     else:
         _SESSION[0] = session
+    _SESSION[1] = is_open
     folder = _module_dir(server_dir)
     for name, text in (("hardcore_profiles.lua", profiles_lua(kit)), ("hardcore_world.lua", world_lua(kit, is_open, world_name, session)),
-                       ("hardcore_pending.lua", pending_lua(kit))):
+                       ("hardcore_pending.lua", pending_lua(kit, normal_session=not is_open and session == 0))):
         try:
             os.makedirs(folder, exist_ok=True)
             with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as handle:
@@ -451,7 +456,7 @@ def add_pending(kit, server_dir, name, mode, charid=None, perma=False, rsquad=Fa
     save_settings(kit, s)
     if server_dir:
         with open(os.path.join(_module_dir(server_dir), "hardcore_pending.lua"), "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(pending_lua(kit))
+            handle.write(pending_lua(kit, normal_session=not _SESSION[1] and _SESSION[0] == 0))
 
 
 def forget_pending(kit, names):

@@ -27,6 +27,12 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • A Summoner mate you told to release stays without an avatar when your next order can't be done.
 • Squad jobs you change in XIFO stay changed: a Venture started right after uses the new jobs, and an alliance plan no longer puts the old ones back when you log in. A job lost before this update has to be picked once more.
 • Bots check their gear and scrolls a few at a time, so many of them together hold the world up less. Thanks Dexee.
+• Sleepga and Horde Lullaby are cast on adds again when the monster you fight is immune to that sleep. Immune monsters no longer count as adds to put to sleep.
+• Auto gear no longer picks a fishing rod, so a mate keeps its Phantom Tathlum. A rod you lock yourself stays.
+• A squadmate keeps its own Adventurer Coupon and no longer hands it to you.
+• A puller that can't reach a monster in time leaves it alone for two minutes and picks another.
+• Bots in a party join the next fight when their leader still faces the monster it just killed.
+• The merits window lists your squad in slot order and keeps the mate you picked when its job changes.
 • With Alliances on, a White Mage bot hunting on its own hits its monster again instead of only standing there.
 
 ### Battles
@@ -41,6 +47,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Agado-Pugado in Rabao starts or repeats Trial by Wind for you during Carbuncle Debacle.
 • A Conquest guard who turns you down says why: your rank, too few points, or a requirement you don't meet. The Experience band menu is no longer cut off.
 • Bots in a city no longer look for a way to the city they are standing in.
+• When Mog House Storage is full, the game is told again how much room it has.
 
 ### Chocobo Raising
 • Raise your chocobo with Biscuit in XIFO: Play > Chocobo Raising. Feed it, plan its days, walk it, breed it and buy its food. It is the same bird as in the game.
@@ -55,6 +62,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • 3DS setup tries an area again when its file came out incomplete, and keeps your old card if it still fails. When the first area can't start, it says why.
 • Tools: the XI Forever Character Editor installs its newest version, 2.0.12.
 • PLAY checks every custom item for missing data, not only some, and points you to Repair when one is broken.
+• An add-on texture pack no longer hides the name of the Spire item.
+• A new Normal character no longer starts as Era because you once began an Era character with the same name.
 • A world with Pankration switched off keeps Zandjarl's rings you already own: PLAY puts their item data back when an update left it out.
 • XIFO Hub on Android: a fix for Windowed going back to another mode at the next start.
 • XITrove: Stop stays in view during a long sale, and the count shows how many pieces are listed.
@@ -64,8 +73,10 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • If a game start fails at DirectX, the launcher also says when Shaders or DLSS 5 are on, so you know what to try first. Thanks Dexee.
 • Playing your own installed game? PLAY now says when PlayOnline's settings in Windows are broken and which one it is. Thanks Dexee.
 • Bundle logs also says which client you use, whose copy of the game it is, and whether Shaders and DLSS 5 are on. Your passwords stay out, as before.
+• Bundle logs also blanks the login in the launcher's own log, and names vana-client correctly.
 • Zones of expansions that are switched off no longer load with your world, so it uses less memory and processor time. Thanks Meli.
 • After you stop hosting, PLAY checks that your whole world is back on this PC and finishes the change if it was cut short.
+• Coming home from a friend's world: when the last message gets lost, your launcher sends it once more, and a problem with one visit no longer stops the check of the others.
 • Visiting another world never writes over your own Ashita profile.
 • Start GM game says on its own page what it is doing or what went wrong, and Linux names a display mode that would not start.
 • RULES has a switch for the Goblin Bounty Hunters. Thanks Meli.
@@ -73,6 +84,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • World Monitor knows the newest monsters.
 • XIFO: the tool gear page no longer mixes up two characters' gear.
 • Linux: an update is offered once both the launcher and the server are ready, not one before the other.
+• Linux: the AI model's status is read from the right folder, so it does not ask to download it again.
 
 ### VanaSync 0.20.0
 • Boss Encounter Melodies: pick the music for the Shadow Lord (nation mission 5-2) and Guivre from any track in your library, one for the whole fight or one for each of the Shadow Lord's two forms. It starts as you enter the battlefield, and the in-game icon shows a skull.

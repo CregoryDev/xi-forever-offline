@@ -316,6 +316,20 @@ def merit_body_id(conn, charid, mate_id):
     return int(rows[0][0]) if len(rows) == 1 else None
 
 
+def merit_slots(conn, charid):
+    """Match active, unambiguous merit sheets to this owner's squad slots."""
+    if conn is None:
+        return {}
+    try:
+        rows = _all(conn, "SELECT MIN(b.body_charid), m.slot FROM squad_body b "
+                    "JOIN squad_mate m ON m.id = b.mate_id AND m.charid = b.owner_charid "
+                    "WHERE b.owner_charid = ? AND b.set_aside = 0 "
+                    "GROUP BY b.mate_id, m.slot HAVING COUNT(*) = 1", (charid,))
+        return {int(body): int(slot) for body, slot in rows}
+    except Exception:  # Older worlds can lack squad_body. Keep sheet order.
+        return {}
+
+
 def get_squad(conn, charid):
     mates = {}
     for r in _all(conn, "SELECT id, slot, name, race, face, mjob, sjob FROM squad_mate WHERE charid = ? ORDER BY slot", (charid,)):

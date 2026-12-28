@@ -1499,18 +1499,23 @@ def export_guest(conn, guest_id, final=False, versions=None, save_dir=None):
         cur.close()
 
 
-def remove_guest(conn, guest_id, forget=False):
+def remove_guest(conn, guest_id, forget=False, *, expected_generation=None):
     """The visitor is home (or the host says goodbye): its character and account are removed from this world.
     A visitor of an open world (kept) keeps its place instead: the character stays behind with its account closed, so
     its linkshells, auction listings, delivery box and name are there on the next visit. forget=True removes it anyway."""
     cur = conn.cursor()
     try:
-        row = _one(cur, "SELECT charid, accid, state, name, login, kept FROM coop_guest WHERE guest_id = ? FOR UPDATE", (guest_id,))
+        row = _one(cur, "SELECT charid, accid, state, name, login, kept, generation FROM coop_guest WHERE guest_id = ? FOR UPDATE", (guest_id,))
         if row is None:
             raise PassportError("That visitor is not in this world.")
         if row[2] == "gone" or (row[2] == "locker" and not forget):
             conn.rollback()
             return False
+        # A new final export may have replaced the one the visitor received.
+        # Compare under the same lock as cleanup, including a retried receipt.
+        if expected_generation is not None and (row[2] != "left" or type(expected_generation) is not int
+                                                or expected_generation <= 0 or int(row[6]) != expected_generation):
+            raise PassportError("This visit changed during the return. The host kept the character.")
         if is_online(cur, int(row[0])):
             raise PassportError(f"{row[3]} is in the game right now.")
         if int(row[5] or 0) and not forget:      # an open world keeps its place: the character stays, with its account closed
