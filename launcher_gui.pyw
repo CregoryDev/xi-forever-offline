@@ -1830,7 +1830,8 @@ class RatesTab(tk.Frame):
                        selectcolor=PANEL, activebackground=BG, activeforeground=FG).grid(row=R[0], column=0, columnspan=2, sticky="w", padx=6, pady=2)
         # (XITrove M3) off by default, and not part of the profiles (BOOL_KEYS): a shared set of rates never switches it on
         self.xitrove = tk.BooleanVar(value=bool(rates.get("xitrove", False)))
-        tk.Checkbutton(inner, text="XITrove (test): account storage for 1,000 item stacks, shared by your characters. Off = "
+        tk.Checkbutton(inner, text="XITrove: account storage for 1,200 to 3,000 item stacks (by nation rank), shared by your "
+                       "characters, with no limit for crafting materials and crystals. You can craft straight from it. Off = "
                        "nothing is deleted; stored items wait until it is on again. It is checked at every PLAY and stays "
                        "off when a check fails (the log says why). Use it on ONE PC per character; load the XITrove "
                        "add-on on the Addons page.",
