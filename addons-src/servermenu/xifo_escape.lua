@@ -1,9 +1,10 @@
 --[[
-xifo_escape - Escape closes the XI: Forever Offline windows (Squads menu, Gambits, Trove, Port).
+xifo_escape - Escape closes the XI: Forever Offline windows: the Squads menu, Gambits, Trove, Port, Craftzilla, Ventures,
+Chocobo Raising, Vana'diel Weather, Squad Trade and World monitor.
 Copyright (C) 2026 wildthing. SPDX-License-Identifier: GPL-3.0-only
 
-One file, kept as IDENTICAL copies in addons-src/servermenu/, addons-src/Gambits/, addons-src/XITrove/ and
-addons-src/Port/port/ (dev/escape-tests/test_escape.lua fails when they differ). Each add-on loads its own copy.
+One file, kept as IDENTICAL copies in the folder of each of those add-ons (Port: Port/port/;
+dev/escape-tests/test_escape.lua fails when they differ). Each add-on loads its own copy.
 
 The rules (owner 2026-12-28, asked for by DanosaurusRexx on Discord):
   - only the window that has the focus is closed, the one clicked last. After a click in the game world Escape is the

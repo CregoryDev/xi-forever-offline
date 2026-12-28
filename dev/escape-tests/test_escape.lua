@@ -1,5 +1,5 @@
--- Escape closes the windows (xifo_escape.lua): the rules by themselves, then the four real add-ons (Squads menu,
--- Gambits, Trove, Port) with a stand-in Ashita and ImGui. SIMULATION, not a gameplay test: whether the game itself
+-- Escape closes the windows (xifo_escape.lua): the rules by themselves, then the ten real add-ons
+-- with a stand-in Ashita and ImGui. SIMULATION, not a gameplay test: whether the game itself
 -- stays quiet when the key is stopped can only be seen in the game.
 --   luajit dev/escape-tests/test_escape.lua       (LuaJIT: Port and the key_state part need its bit and ffi)
 local HERE = (arg and arg[0] and arg[0]:match('^(.*)[/\\][^/\\]*$')) or '.'
@@ -12,9 +12,9 @@ local function slurp(p) local f = io.open(p, 'rb') if not f then return nil end 
 local say = print
 local haveFfi, ffi = pcall(require, 'ffi')
 
-section('one file, four identical copies')
+section('one file, ten identical copies')
 local first = slurp(SRC .. 'servermenu/xifo_escape.lua')
-for _, p in ipairs({ 'Gambits/', 'XITrove/', 'Port/port/' }) do
+for _, p in ipairs({ 'Gambits/', 'XITrove/', 'Port/port/', 'craftzilla/', 'venture/', 'chocobo/', 'weather/', 'squadtrade/', 'worldmonitor/' }) do
     check(first ~= nil and first == slurp(SRC .. p .. 'xifo_escape.lua'), p .. 'xifo_escape.lua is the same text')
 end
 
@@ -62,6 +62,7 @@ ashita = {
 -- (what Ashita's own 'common' library adds)
 function T(t) return t end
 function string.args(s) local out = {} for word in s:gmatch('%S+') do out[#out + 1] = word end return out end
+string.fmt = string.format
 function string.any(s, ...) for _, v in ipairs({ ... }) do if s == v then return true end end return false end
 setmetatable(_G, { __index = function(_, k) if type(k) == 'string' and k:match('^ImGui') then return 0 end return nil end })
 FLT_MAX = 3.4e38
@@ -161,7 +162,7 @@ check(choice('theme=squad\n') == true and choice('') == true, 'no such line: on'
 os.remove(tmp)
 check(E.read_choice(tmp) == true, 'no file: on')
 
--- ---------------------------------------------------------------- the four add-ons
+-- ---------------------------------------------------------------- the ten add-ons
 local base = {}
 for k in pairs(package.loaded) do base[k] = true end
 local basePath = package.path
@@ -172,6 +173,9 @@ local function load_addon(dir, file)
     package.preload.common = function() return {} end
     package.preload.imgui = function() return gui end
     package.preload.settings = function() return { load = function(d) return d end, save = function() end, register = function() end } end
+    package.preload.d3d8 = function() return { get_device = function() return nil end } end
+    package.preload.socket = function() return { tcp = function() return nil end, gettime = os.clock } end
+    package.preload.json = function() return { decode = function() return {} end, encode = function() return '{}' end } end
     package.preload.chat = function()
         local m = {} m.append = function() return m end
         return setmetatable({}, { __index = function() return function() return m end end })
@@ -207,6 +211,12 @@ for _, a in ipairs({
     { 'Gambits', 'Gambits.lua', '/gambits show', 'GambitsV2' },
     { 'XITrove', 'XITrove.lua', '/trove', '##XITrove' },
     { 'Port', 'Port.lua', '/port open', 'Port' },
+    { 'craftzilla', 'craftzilla.lua', '/craftzilla', 'xifo_craftzilla' },
+    { 'venture', 'venture.lua', '/venture', 'xifo_venture' },
+    { 'chocobo', 'chocobo.lua', '/chocobo', 'xifo_chocobo' },
+    { 'weather', 'weather.lua', '/weather', 'xifo_weather' },
+    { 'squadtrade', 'squadtrade.lua', '/squadtrade', 'squadtrade' },
+    { 'worldmonitor', 'worldmonitor.lua', '/wm', 'worldmonitor' },
 }) do
     local dir, file, command, part = a[1], a[2], a[3], a[4]
     section(dir)
@@ -238,6 +248,7 @@ for _, a in ipairs({
 
         check(key(DOWN) == true, dir .. ': with the focus the press is used')
         check(data(true) == true, dir .. ': ... and kept from the game') present()
+        open = opened(part) -- (World monitor makes a new one every frame)
         check(type(open) == 'table' and open[1] == false, dir .. ': the window closes') present()
         check(opened(part) == nil, dir .. ': ... and is not drawn any more')
         if draft then

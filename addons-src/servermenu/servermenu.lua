@@ -343,7 +343,7 @@ local S = {
             launcher_icons = 'true',
             mates_page = '6',       -- (1.75) mates on a page of the Squad tab: 5, 6 or all
             own_colors = 'false',   -- (1.66) "This window only": the menu keeps its own theme (not "..._theme": a test reads the file for "theme=")
-            escape_closes = 'true',   -- (1.94) Escape closes the window clicked last; Gambits, Trove and Port read this line too (xifo_escape.lua)
+            escape_closes = 'true',   -- (1.94) Escape closes the window clicked last; the other add-ons read this line too (xifo_escape.lua)
             theme = '' },   -- (1.27) classic | squad | crimson; '' = not decided yet (see the load event)
     cfgDirty = false, cfgSavedAt = -1000, buttonPos = nil, dragging = false, dragFrom = nil, dragMoved = false,
     -- (1.94) keys an add-on part adds to cfg (squadally: raidbar*, ally_advanced), each with the cap word it belongs to.
@@ -3598,7 +3598,7 @@ function X.optionsRow()
     local om = combo('smopmenu', X.opacityText('menu_opacity'), steps, 64);
     if om then setCfg('menu_opacity', om); end
     tooltip('How see-through the menu\'s background is');
-    -- (1.94, Discord DanosaurusRexx) one tick for all the windows: Gambits, Trove and Port read it from this menu's settings
+    -- (1.94, Discord DanosaurusRexx) one tick for all the windows: the other add-ons read it from this menu's settings
     X.fit(210, 16);
     local esc = S.cfg.escape_closes ~= 'false';
     if has('Checkbox') then
@@ -3607,7 +3607,7 @@ function X.optionsRow()
     elseif button((esc and '[x] ' or '[ ] ') .. 'Close windows with Escape', 'smescape', 0, 0, esc and 'selected' or nil) then
         setCfg('escape_closes', esc and 'false' or 'true');
     end
-    tooltip('Escape closes the window you clicked last: Squads, Gambits, Trove or Port. An open list closes first. After a click in the game world, Escape belongs to the game again.');
+    tooltip('Escape closes the window you clicked last: Squads, Gambits, Trove, Port, Craftzilla, Ventures, Chocobo Raising, Weather, Squad Trade or World monitor. An open list closes first. After a click in the game world, Escape belongs to the game again.');
     -- (1.82b) the launcher's Trove half (XITrove 0.6.0 or later loaded): on by default
     if X.troveLoaded() then
         X.fit(190, 16);
