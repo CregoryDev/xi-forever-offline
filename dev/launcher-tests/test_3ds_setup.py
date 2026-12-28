@@ -267,6 +267,32 @@ class MakeData(Folders):
                 with open(old, "rb") as handle:
                     self.assertEqual(handle.read(), b"previous card")
 
+    def test_worker_exit_and_first_failed_port_survive_repeated_errors(self):
+        maker = runpy.run_path(MAKE)
+        for code in (0, 7):
+            worker = mock.Mock()
+            worker.stdout = ["no control port on 54310\n", "no control port on 54311\n", "no control port on 54311\n"]
+            worker.returncode = worker.wait.return_value = code
+            with mock.patch.object(maker["subprocess"], "Popen", return_value=worker), \
+                    mock.patch.dict(maker["part"].__globals__, emit=mock.Mock()):
+                with self.assertRaises(maker["Failure"]) as outcome:
+                    maker["part"]("areas", self.tmp, zones="235", zones_out=Path(self.tmp))
+                reason = str(outcome.exception)
+                self.assertIn("port 54310", reason)
+                self.assertIn("3 failed", reason)
+                self.assertIn(f"exit code {code}", reason)
+
+    def test_first_area_never_asks_for_zero_windows(self):
+        maker = runpy.run_path(MAKE)
+        tool = mock.Mock()
+        tool.HERE = Path(self.tmp)
+        tool.dump_windows_default.return_value = 0
+        tool.compress_dat.return_value = Path(self.tmp) / "compress.dat"
+        args = maker["SimpleNamespace"](jobs=0, zones="235", zones_out=self.tmp, game=self.tmp, client="fixture")
+        maker["areas"](tool, args)
+        command = tool.run.call_args.args[0]
+        self.assertEqual(command[command.index("--windows") + 1], "1")
+
     def test_redo_targets_only_short_unshared_packs(self):
         maker = runpy.run_path(MAKE)
         shared = mock.Mock()

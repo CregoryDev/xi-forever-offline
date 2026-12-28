@@ -496,24 +496,28 @@ def apply_boot_lang(boot_ini, lang):
     went for the US PlayOnline and stopped with "polcore (US) file ... doesn't exist".) An EU or JP game is named to
     the loader (--lang on the boot file's command line) and to Ashita ([ashita.language] playonline), as the Linux
     launcher already does, so entries of another language can't be picked in its place. A US game: the boot file is
-    left alone, unless its command line still carries a --lang from another game. An unknown language (None) changes
+    left alone, unless its command or viewer still specifies another region. An unknown language (None) changes
     nothing. The first change keeps a copy of the boot file. Returns True when the file was changed."""
     import re
     if lang not in BOOT_LANG:
         return False
     with open(boot_ini, "r", encoding="utf-8-sig", newline="") as handle:
         text = handle.read()
-    line = re.search(r"(?m)^command[ \t]*=[ \t]*([^\r\n]*)", text)
-    had = bool(line and re.search(r"(?:^|\s)--lang\s+\S+", line.group(1)))
-    if lang == "US" and not had:
-        return False
+    flag = re.compile(r'"(?:\\.|[^"\\])*"|(?<!\S)--lang(?:[ \t]*=[ \t]*|[ \t]+)(?:"[^"]*"|(?!-)\S+)', re.I)
+    loader = re.compile(r"(?im)^([ \t]*command[ \t]*=[ \t]*)([^\r\n]*)")
+    viewer = re.compile(r"(?im)^([ \t]*playonline[ \t]*=[ \t]*)[123](?=[ \t]*(?:[;#]|\r?$))")
 
     def command(match):
-        rest = re.sub(r"\s*--lang\s+\S+", "", match.group(2)).strip()
+        # A quoted unrelated value containing --lang must stay byte-for-byte intact.
+        raw = match.group(2)
+        rest = flag.sub(lambda m: m.group() if m.group().startswith('"') else "", raw)
+        if rest == raw and lang == "US":
+            return match.group()
+        rest = rest.strip()
         return match.group(1) + (rest + (f" --lang {lang}" if lang != "US" else "")).strip()
 
-    new = re.sub(r"(?m)^(command[ \t]*=[ \t]*)([^\r\n]*)", command, text, count=1)
-    new = re.sub(r"(?m)^(playonline[ \t]*=[ \t]*)\d+", lambda m: m.group(1) + BOOT_LANG[lang], new, count=1)
+    new = loader.sub(command, text, count=1)
+    new = viewer.sub(lambda m: m.group(1) + BOOT_LANG[lang], new, count=1)
     if new == text:
         return False
     if not os.path.exists(boot_ini + BOOT_LANG_BACKUP):

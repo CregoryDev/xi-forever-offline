@@ -168,6 +168,41 @@ class HdPacks(unittest.TestCase):
         hd.write_overlays(self.ashita, ["Theirs", "Mine"])
         self.assertEqual(self.ini(), before)
 
+    def test_mixed_case_and_indented_overlays_are_a_single_list(self):
+        for nl in ("\n", "\r\n"):
+            with self.subTest(nl=repr(nl)):
+                with open(hd.ini_path(self.ashita), "w", newline="") as f:
+                    f.write(nl.join(["[settings]", "debug_log=true", "  [Overlays]", "0=Maps",
+                                    "  [cache]", "1=keep-me", "[OVERLAYS]", "0=Hidden", "  [other]", "2=keep-me"]))
+                self.assertEqual(hd.read_overlays(self.ashita), ["Maps"])
+                hd.set_on(self.ashita, "Icons", True)
+                self.assertEqual(hd.read_overlays(self.ashita), ["Maps", "Icons"])
+                saved = self.ini()
+                self.assertNotIn("0=Hidden", saved.splitlines())
+                self.assertIn("  [cache]" + nl + "1=keep-me", saved)
+                self.assertIn("  [other]" + nl + "2=keep-me", saved)
+                hd.write_overlays(self.ashita, ["Maps", "Icons"])
+                self.assertEqual(self.ini(), saved)
+
+    def test_indented_cache_does_not_supply_or_lose_map_entries(self):
+        with open(hd.ini_path(self.ashita), "w") as f:
+            f.write("[overlays]\n0=Maps\n  [cache]\n1=unrelated\n")
+        self.assertEqual(hd.read_overlays(self.ashita), ["Maps"])
+        hd.write_overlays(self.ashita, ["New"])
+        self.assertIn("1=unrelated", self.ini())
+
+    def test_failed_overlay_save_preserves_the_previous_list(self):
+        from unittest.mock import patch
+        hd.write_overlays(self.ashita, ["Maps"])
+        old = self.ini()
+        folder = os.path.dirname(hd.ini_path(self.ashita))
+        before = sorted(os.listdir(folder))
+        with patch.object(hd.os, "replace", side_effect=PermissionError("busy")):
+            with self.assertRaises(PermissionError):
+                hd.write_overlays(self.ashita, ["Icons"])
+        self.assertEqual(self.ini(), old)
+        self.assertEqual(sorted(os.listdir(folder)), before)
+
     def test_moved_kit_root_path_is_fixed(self):
         # (2026-11-23, Ryan) the kit moved: its old DATs folder in root_path is gone, so XIPivot loaded nothing
         with open(hd.ini_path(self.ashita), "w", newline="") as handle:

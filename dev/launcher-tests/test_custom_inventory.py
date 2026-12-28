@@ -208,6 +208,25 @@ class ItemNames(unittest.TestCase):
         self.assertFalse(self.check_names())
         self.assertEqual(pack.read_bytes(), before)
 
+    def test_preserve_other_custom_item_names_in_the_same_table(self):
+        self.make(self.game)
+        for item in range(8100, 8110):
+            with self.subTest(item=item):
+                pack = self.make(self.pack, "Edited name", item_id=item)
+                data = bytearray(pack.read_bytes())
+                old = self.make(self.kit / "old", ".", item_id=8113).read_bytes()
+                start = (8113 - items.FIRST_ID) * 128
+                data[start:start + 128] = old[start:start + 128]
+                pack.write_bytes(data)
+                self.assertFalse(self.check_names())
+                self.assertEqual(pack.read_bytes(), data)
+
+    def test_older_blank_slots_alone_do_not_trigger_a_whole_table_move(self):
+        self.make(self.game)
+        pack = self.make(self.pack, ".", item_id=8101)
+        self.assertFalse(self.check_names())
+        self.assertTrue(pack.exists())
+
     def test_keep_pack_when_base_labels_unavailable(self):
         pack = self.make(self.pack, ".")
         self.assertFalse(self.check_names())

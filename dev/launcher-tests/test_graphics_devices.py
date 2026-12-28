@@ -133,6 +133,18 @@ class Devices(unittest.TestCase):
             run.return_value.stdout = "eDP connected 1280x800+0+280\nDP disconnected"
             self.assertEqual(core.borderless_size((3200, 1080)), (1280, 800))
 
+    def test_padding_and_tabs_cannot_reuse_a_docked_resolution(self):
+        with mock.patch.object(core, "IS_LINUX", True), mock.patch.object(core.subprocess, "run") as run:
+            for line in ("  eDP-1 connected   primary  1280x800+0+0 (normal)", "eDP\tconnected\t1280x800+0+0"):
+                with self.subTest(line=line):
+                    run.return_value.stdout = line
+                    self.assertEqual(core.borderless_size((3840, 2160)), (1280, 800))
+
+    def test_disconnected_screen_cannot_borrow_next_lines_dimensions(self):
+        with mock.patch.object(core, "IS_LINUX", True), mock.patch.object(core.subprocess, "run") as run:
+            run.return_value.stdout = "eDP disconnected\n   3840x2160+0+0\nDP connected\n    9999x9999+0+0"
+            self.assertEqual(core.borderless_size((1280, 800)), (1280, 800))
+
     def test_out_of_range_numeric_text_does_not_abort_startup(self):
         for value in ("1e9999", "inf", "-inf"):
             self.assertEqual(core.clean_graphics({"screen_w": value})["screen_w"], core.GRAPHICS_DEFAULTS["screen_w"])

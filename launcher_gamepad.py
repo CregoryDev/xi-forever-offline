@@ -289,7 +289,8 @@ def search_on(values, boot_value):
         return values["enabled"]
     if values["applied"]:
         return True                                         # apply() gives it back to the game: search on (wanted)
-    return str(boot_value).strip() != "1"
+    # A hand-edited profile can have a comment after the disabled flag.
+    return re.fullmatch(r"1(?:[ \t]+[;#].*)?", str(boot_value).strip()) is None
 
 
 def stutter_ask(values, boot_value, connected):

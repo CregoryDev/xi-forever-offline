@@ -127,7 +127,7 @@ def usable_area(path):
 
 
 def areas(tool, a):
-    windows = tool.dump_windows_default()
+    windows = max(1, tool.dump_windows_default())
     if a.jobs:
         windows = max(1, min(windows, a.jobs))
     zones = Path(a.zones_out)
@@ -240,12 +240,16 @@ def part(name, source, **more):
         client_log = folder / "dumps/client.log"
         previous = log_stamp(client_log)
     unavailable = taken = None
+    failed_controls = 0
     child = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                              errors="replace", env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8"))
     for line in child.stdout:
         line = line.strip()
         if first:
-            unavailable = re.search(r"no control port on ([0-9]{1,5})\b", line, re.I) or unavailable
+            missing = re.search(r"no control port on ([0-9]{1,5})\b", line, re.I)
+            if missing:
+                unavailable = unavailable or missing
+                failed_controls += 1
             taken = re.search(r"the control port ([0-9]{1,5}) is taken\b", line, re.I) or taken
         if not line:
             continue
@@ -268,10 +272,11 @@ def part(name, source, **more):
     if (unavailable or taken) and (code or error or not usable_area(Path(more["zones_out"]) / f"z{FIRST_AREA}.xz3")):
         if not unavailable:
             raise Failure(f"Local control port {taken[1]} was unavailable before starting zone {FIRST_AREA}. "
-                          f"Check for another running 3DS setup. See {folder / 'setup.log'}.")
+                          f"Worker exit code {code}. Check for another running 3DS setup. See {folder / 'setup.log'}.")
         hint = startup_hint(client_log, previous, unavailable[1])
         raise Failure(f"The 3DS area maker could not reach the game client on local control port {unavailable[1]} "
-                      f"while testing zone {FIRST_AREA}. Conversion did not start. {hint} "
+                      f"while testing zone {FIRST_AREA}. {failed_controls} failed control connection(s). "
+                      f"Worker exit code {code}. Conversion did not start. {hint} "
                       f"Before retrying, check {client_log} and {folder / 'setup.log'}.")
     if code or error:
         raise Failure(error or f"{name} stopped ({child.returncode}).")

@@ -199,5 +199,42 @@ class ModelRestart(unittest.TestCase):
         self.assertEqual([c.args[0] for c in self.run.call_args_list], [["ollama", "pull", "gemma4:12b"]] * 2)
 
 
+class ModelOutput(unittest.TestCase):
+    """A successful process exit alone cannot tell us whether to pull a model."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.kit = folder.name
+        self.enterContext(patch.object(tp, "find_ollama", return_value="ollama"))
+        self.listed = self.enterContext(patch.object(tp, "ollama_list"))
+        self.run = self.enterContext(patch.object(subprocess, "Popen"))
+        self.run.return_value.stdout.read.return_value = b""
+        self.run.return_value.wait.return_value = 0
+        self.enterContext(patch.object(tp.time, "sleep"))
+
+    def test_successful_but_incomplete_output_is_unknown(self):
+        for text in ("", "\n", "Starting service\n", "NAME ID SIZE MODIFIED\ngemma4:12b"):
+            with self.subTest(output=text):
+                self.listed.return_value = (0, text)
+                self.assertEqual(tp.status(ModelRestart.item, self.kit, ""), (None, ""))
+        self.run.assert_not_called()
+
+    def test_leading_blank_lines_and_ansi_codes_do_not_hide_an_installed_model(self):
+        self.listed.return_value = (0, "\n\x1b[1mNAME\x1b[0m ID SIZE MODIFIED\n\x1b[32mgemma4:12b\x1b[0m abc 8GB today\n")
+        self.assertTrue(tp.status(ModelRestart.item, self.kit, "")[0])
+        tp.install(dict(ModelRestart.item, check_model_first=True), self.kit, "", log=lambda _: None)
+        self.run.assert_not_called()
+
+    def test_incomplete_output_never_triggers_an_automatic_pull(self):
+        self.listed.return_value = (0, "")
+        with self.assertRaisesRegex(RuntimeError, "not answering"):
+            tp.install(dict(ModelRestart.item, check_model_first=True), self.kit, "", log=lambda _: None)
+        self.assertEqual([c.args[0] for c in self.run.call_args_list], [["ollama", "serve"]])
+
+    def test_real_empty_header_is_still_a_missing_model(self):
+        self.listed.return_value = ModelRestart.empty
+        self.assertEqual(tp.status(ModelRestart.item, self.kit, ""), (False, ""))
+
+
 if __name__ == "__main__":
     unittest.main()

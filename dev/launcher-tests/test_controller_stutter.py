@@ -46,6 +46,15 @@ class Logic(unittest.TestCase):
         self.assertIsNone(g.read_input(self.ini, "gamepad.nothing"))
         self.assertIsNone(g.read_input(os.path.join(self.dir, "missing.ini"), g.STUTTER_KEY))
 
+    def test_disabled_scan_with_inline_comment_does_not_prompt(self):
+        for value in ("1 ; disabled", "1  # old pad"):
+            self.boot(value)
+            actual = g.read_input(self.ini, "gamepad.disableenumeration")
+            self.assertFalse(g.search_on({}, actual))
+            self.assertFalse(g.stutter_ask({}, actual, False))
+        for value in ("10", "1wrong", "", None):
+            self.assertTrue(g.search_on({}, value))
+
     def test_search_on(self):
         fresh = g.clean({})
         self.assertTrue(g.search_on(fresh, "0"))                 # a fresh install: the game's own setting, search on

@@ -201,7 +201,7 @@ def era_paths(kit):
 
 # ---------------------------------------------------------------- pivot.ini
 DEFAULT_INI = ("[settings]\ndebug_log=false\n\n[overlays]\n\n[cache]\nenabled=false\nmax_age=600\nsize=128\n")
-_SECTION = re.compile(r"(?ms)^\[overlays\][^\n]*\n(.*?)(?=^\[|\Z)")
+_SECTION = re.compile(r"(?ims)^[ \t]*\[overlays\][^\n]*\n(.*?)(?=^[ \t]*\[|\Z)")
 _ENTRY = re.compile(r"^[ \t]*(\d+)[ \t]*=[ \t]*(.*?)[ \t]*$")
 
 
@@ -229,6 +229,21 @@ def read_overlays(ashita):
         out.append(entries[n])
         n += 1
     return out
+
+
+def _save_ini(path, text):
+    """Keep the original profile intact if writing the replacement fails."""
+    target = os.path.realpath(path)
+    tmp = tempfile.NamedTemporaryFile("w", dir=os.path.dirname(target), encoding="utf-8", newline="", delete=False)
+    try:
+        with tmp:
+            tmp.write(text)
+        if os.path.isfile(target):
+            shutil.copymode(target, tmp.name)
+        os.replace(tmp.name, target)
+    finally:
+        if os.path.exists(tmp.name):
+            os.unlink(tmp.name)
 
 
 def write_overlays(ashita, names):
@@ -273,8 +288,7 @@ def write_overlays(ashita, names):
         body = "\n".join(kept) + ("\n" if kept else "") + lines + "\n"
         text = text[:section.start(1)] + body + text[section.end(1):]
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="") as handle:
-        handle.write(text.replace("\n", newline))
+    _save_ini(path, text.replace("\n", newline))
     try:
         fix_root(ashita)
     except OSError:
@@ -298,8 +312,7 @@ def fix_root(ashita):
     if not old or os.path.isdir(old) or not old.replace("\\", "/").rstrip("/").lower().endswith("polplugins/dats"):
         return False
     text = text[:m.start(2)] + dats_dir(ashita) + text[m.end(2):]
-    with open(ini_path(ashita), "w", encoding="utf-8", newline="") as handle:
-        handle.write(text)
+    _save_ini(ini_path(ashita), text)
     return True
 
 

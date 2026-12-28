@@ -2494,7 +2494,7 @@ def borderless_size(fallback):
             # Staggered displays can leave (0, 0) empty. Prefer the primary output
             # in that case, then another active display before the combined Tk size.
             fallback_output = None
-            for output in re.finditer(r"^\S+ connected (primary )?(\d+)x(\d+)([+-]\d+)([+-]\d+)(?:\s|$)",
+            for output in re.finditer(r"^[ \t]*\S+[ \t]+connected[ \t]+(primary[ \t]+)?(\d+)x(\d+)([+-]\d+)([+-]\d+)(?:\s|$)",
                                       info, re.MULTILINE):
                 size = int(output[2]), int(output[3])
                 if size[0] < 640 or size[1] < 480:

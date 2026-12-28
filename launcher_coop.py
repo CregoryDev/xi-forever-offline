@@ -1535,6 +1535,8 @@ def come_home(cfg, kit, charid, force=False, log=print, post=None, connect=None)
         copy_user_folder(cfg.get("ffxi_client_dir"), host.get("host_charid"), charid)
     except Exception:
         pass
+    if any("linkshell item(s) had no free bag slot" in note for note in result.get("notes", [])):
+        log("Some linkshell items could not fit. Keep the pre-return backup in backups/coop.")
     log(f"{result['name']} is home.")
     return result
 
@@ -2018,13 +2020,13 @@ def come_home_after_game(cfg, kit, charid, log=print, tries=8, wait=8, sleep=tim
         try:
             return come_home(cfg, kit, charid, log=log, post=post, connect=connect)
         except Refused as e:
-            if e.code == "online" and attempt + 1 < tries:
+            if e.code in ("online", "busy") and attempt + 1 < tries:
                 sleep(wait)
                 continue
             if e.code in ("holdings", "online"):
                 return e
             raise
-        except Unreachable:
+        except (Busy, Unreachable):
             if attempt + 1 < tries:
                 sleep(wait)
                 continue
@@ -2035,16 +2037,33 @@ def come_home_after_game(cfg, kit, charid, log=print, tries=8, wait=8, sleep=tim
 # ----- the visitor's game: boot file and macros -----
 def visit_command(command, address, login, password, fingerprint=None):
     """An Ashita boot 'command' line pointed at the friend's server with the visitor's login."""
-    parts = str(command or "").split()
-    out, skip = [], False
-    for part in parts:
-        if skip:
-            skip = False
+    # Preserve quotes around unrelated arguments. An old address or login must
+    # never be copied behind the temporary visit arguments.
+    text = str(command or "")
+    tokens = list(re.finditer(r'(?:[^\s"]+|"(?:\\.|[^"\\])*")+', text))
+    out, end = [], 0
+    for token in tokens:
+        if text[end:token.start()].strip():
+            raise CoopError("The home profile has unmatched quotes. Check the command before visiting.")
+        end = token.end()
+    if text[end:].strip():
+        raise CoopError("The home profile has an incomplete command. Check it before visiting.")
+    i = 0
+    while i < len(tokens):
+        part = tokens[i].group()
+        i += 1
+        flag, equal, value = part.partition("=")
+        if flag.strip('"').lower() not in ("--server", "--user", "--username", "--pass", "--password", "--fingerprint"):
+            out.append(part)
             continue
-        if part in ("--server", "--user", "--username", "--pass", "--password", "--fingerprint"):
-            skip = True
-            continue
-        out.append(part)
+        # Accept both --flag=value and hand-edited --flag = value forms.
+        if not equal and i < len(tokens) and tokens[i].group().startswith("="):
+            value = tokens[i].group()[1:]
+            i += 1
+        if not value:
+            if i == len(tokens) or tokens[i].group().startswith("--"):
+                raise CoopError("A home profile argument is missing its value.")
+            i += 1
     command = f"--server {address} --user {login} --pass {password}"
     if fingerprint and re.fullmatch(r"SHA256:[A-Za-z0-9+/]{20,64}", fingerprint):
         command += f" --fingerprint {fingerprint}"
@@ -2079,11 +2098,21 @@ def write_visit_boot(ashita_dir, base_boot, host):
         command = visit_command(match.group(2), host.get("game_address") or host["address"], host["login"], password, host.get("fingerprint"))
         return match.group(1) + command
 
-    text, count = re.subn(r"(?m)^(command\s*=\s*)(.*)$", swap, text, count=1)
+    text, count = re.subn(r"(?im)^([ \t]*command[ \t]*=[ \t]*)([^\r\n]*)", swap, text)
     if count == 0:
         raise CoopError("Your Ashita boot file has no 'command' line to point at your friend's world.")
-    with open(visit, "w", encoding="utf-8", newline="\r\n") as handle:
-        handle.write(text)
+    if count != 1:
+        raise CoopError("More than one command was found. Choose an unambiguous home profile before visiting.")
+    # A failed write or a busy destination must leave the previous profile intact.
+    import tempfile
+    handle = tempfile.NamedTemporaryFile("w", dir=boot_dir, encoding="utf-8", newline="\r\n", delete=False)
+    try:
+        with handle:
+            handle.write(text)
+        os.replace(handle.name, visit)
+    finally:
+        if os.path.exists(handle.name):
+            os.unlink(handle.name)
     return VISIT_BOOT
 
 

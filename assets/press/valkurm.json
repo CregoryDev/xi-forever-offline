@@ -1,7 +1,7 @@
 {
   "name": "Valkurm Dunes",
   "standard": true,
-  "about": "White sand, old parties and a goblin train outside Selbina. Seven views cut from real FINAL FANTASY XI screenshots. Credits in assets/press/valkurm-credits.txt. Its song is \"{Raise} {please}\" from The Dunes by J-NULL × NØX (JØ picked it, 2026-12-27), the same recording VanaSync plays. \"standard\": true makes it what players wear when nothing is picked on the Theme page (Hurami, 2026-12-27; Plume de Chocobo before that). No \"takeover\": a theme a player picked on purpose stays picked.",
+  "about": "White sand, old parties and a goblin train outside Selbina. Seven views cut from real FINAL FANTASY XI screenshots. Credits in assets/press/valkurm-credits.txt. Its song is \"{Raise} {please} (Launcher Instrumental)\" by J-NULL × NØX, made by JØ for this theme (2026-12-27) from the song on The Dunes. \"standard\": true makes it what players wear when nothing is picked on the Theme page (Hurami, 2026-12-27; Plume de Chocobo before that). No \"takeover\": a theme a player picked on purpose stays picked.",
   "colours": {
     "BG": "#081f29",
     "PANEL": "#10333e",

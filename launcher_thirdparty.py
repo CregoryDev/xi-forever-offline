@@ -210,7 +210,14 @@ def ollama_models(run=None, kit=None):
             return None
     if code != 0:
         return None
-    return [line.split()[0] for line in text.splitlines()[1:] if line.strip()]
+    # An empty or truncated success response is not evidence that a large model is absent.
+    text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text)
+    rows = [line.split() for line in text.splitlines() if line.strip()]
+    if not rows or [col.upper() for col in rows[0][:2]] != ["NAME", "ID"]:
+        return None
+    if any(len(row) < 2 for row in rows[1:]):
+        return None
+    return [row[0] for row in rows[1:]]
 
 
 def status(item, kit, ashita, state=None, server=None):
@@ -927,22 +934,35 @@ def _download_part(url, part, name, log, chunk):
     (the part is kept) when the connection closes before the size the server promised."""
     have = os.path.getsize(part) if os.path.exists(part) else 0
     with _open_url(url, 60, {"Range": f"bytes={have}-"} if have else None) as response:
-        if have and getattr(response, "status", 200) != 206:
-            have = 0
         promised = _promised_size(response)
-        total = have + (promised or 0)
+        if getattr(response, "status", 200) == 206:
+            # A proxy can return just one segment, or a range at the wrong offset.
+            header = (getattr(response, "headers", None) or {}).get("Content-Range", "")
+            match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", header, re.I)
+            if not match:
+                raise StoppedEarly("Missing or invalid Content-Range. The saved part is unchanged.")
+            start, end, total = map(int, match.groups())
+            if start != have or not start <= end < total or (promised is not None and promised != end - start + 1):
+                raise StoppedEarly("Unexpected download range. The saved part is unchanged.")
+            promised = end - start + 1
+        else:
+            have = 0
+            total = promised or 0
         mark, done = 0, have
         with open(part, "ab" if have else "wb") as handle:
             while True:
                 data = response.read(chunk)
                 if not data:
                     break
+                if promised is not None and done - have + len(data) > promised:
+                    handle.truncate(have)
+                    raise StoppedEarly("Received more bytes than the server promised.")
                 handle.write(data)
                 done += len(data)
                 if total and done * 10 // total > mark:
                     mark = done * 10 // total
                     log(f"   {name}: {done * 100 // total}% of {total / 2**20:.0f} MB")
-    if promised is not None and done - have < promised:
+    if total and done < total:
         raise StoppedEarly(f"the download stopped early: {done / 2**20:.0f} of {total / 2**20:.0f} MB arrived")
 
 

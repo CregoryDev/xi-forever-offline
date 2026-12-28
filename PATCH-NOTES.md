@@ -32,15 +32,21 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • A squadmate keeps its own Adventurer Coupon and no longer hands it to you.
 • A puller that can't reach a monster in time leaves it alone for two minutes and picks another.
 • Bots in a party join the next fight when their leader still faces the monster it just killed.
+• After a kill, bots go for a monster that is awake and attacking your party before one that was put to sleep.
+• A squadmate called with a full bag gets its saved outfit back: it moves one piece it isn't wearing to a wardrobe to make room.
+• Auto gear for Summoners counts the accuracy a piece gives the avatar.
+• Ask a Thief to Steal without a target, and it goes for the one awake monster attacking your party. With more than one, it still needs you to pick.
 • The merits window lists your squad in slot order and keeps the mate you picked when its job changes.
 • With Alliances on, a White Mage bot hunting on its own hits its monster again instead of only standing there.
 
 ### Battles
 • An avatar called by an enemy uses its big attack once, not a second time when it changes target.
 • Dynamis-Bastok: four monsters by the bridge stand next to their statues, not far away or on another floor.
+• Dynamis: a squadmate whose clearance is back within the 30 seconds stays in, and nobody is handed a second hourglass while the old one can't be taken away.
 • Dragoon's Evasion (C-) and Parrying (C) follow the 75 era. At level 75 their caps go from 250 to 220 and from 240 to 225; your trained skill is kept. Dragoon monsters dodge a little less too. Thanks Dexee.
 
 ### Quests and items
+• Dark Knight's Blade of Evil starts when you walk into Beadeaux from Pashhow Marshlands with a Dark Knight squadmate.
 • Iron, Steel and Silver characters get the second scroll for Teleport-Holla, Teleport-Vahzl and Teleport-Yhoat too, for the squad. Already finished the quest? It comes the next time you change areas.
 • Throwing away part of a stack throws away only that part.
 • Fouvia in Norg lists every wyvern in your squad, four to a page, with Next and Back.
@@ -55,7 +61,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • The New 3DS companion shows your chocobo too: pair it, open Me and press B. It is there to look at only; care for your bird in XIFO or in the game.
 
 ### Valkurm Dunes, the new default look
-• The launcher opens in Valkurm Dunes: real screenshots of the beach, the parties, the boat and the goblin train, with its own buttons and a goblin running along while your world loads. Its song is "{Raise} {please}" from The Dunes by J-NULL and NØX.
+• The launcher opens in Valkurm Dunes: real screenshots of the beach, the parties, the boat and the goblin train, with its own buttons and a goblin running along while your world loads. Its song is an instrumental of "{Raise} {please}", made for it by J-NULL and NØX.
 • Picked another theme? You keep it. Valkurm Dunes, Plume de Chocobo and, until 31 December, Starlight are all in OPTIONS > Theme.
 
 ### Launcher and app
@@ -80,8 +86,11 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Bundle logs also blanks the login in the launcher's own log, and names vana-client correctly.
 • Zones of expansions that are switched off no longer load with your world, so it uses less memory and processor time. Thanks Meli.
 • After you stop hosting, PLAY checks that your whole world is back on this PC and finishes the change if it was cut short.
-• Coming home from a friend's world: when the last message gets lost, your launcher sends it once more, and a problem with one visit no longer stops the check of the others.
-• Visiting another world never writes over your own Ashita profile.
+• Coming home from a friend's world: when the last message gets lost, your launcher sends it once more, and a problem with one visit no longer stops the check of the others. A host that is busy is asked again too.
+• A linkshell you wear keeps working when gifts from a visit move it to another place in your bag.
+• Visiting another world never writes over your own Ashita profile, and your home address and login never end up in the visit's.
+• A tool download that was cut off continues where it stopped, and a wrong piece is never taken for the finished file.
+• A US game no longer opens the European PlayOnline because of an old setting.
 • Start GM game says on its own page what it is doing or what went wrong, and Linux names a display mode that would not start.
 • RULES has a switch for the Goblin Bounty Hunters. Thanks Meli.
 • The launcher looks for the running game in a lighter way, without starting a Windows tool every two seconds. Thanks Meli.
@@ -89,6 +98,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • XIFO: the tool gear page no longer mixes up two characters' gear.
 • XIFO: at skill 100, fishing and crafting no longer send you to a guild test that isn't there. Veteran (100) is the top rank.
 • Linux: an update is offered once both the launcher and the server are ready, not one before the other.
+• Linux: fullscreen uses the right size after you undock.
 • Linux: the AI model's status is read from the right folder, so it does not ask to download it again.
 
 ### VanaSync 0.21.0

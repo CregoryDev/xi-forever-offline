@@ -1,0 +1,49 @@
+"""Local profile fixtures without starting the game or touching the registry."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import launcher_game as game
+
+
+class BootLanguage(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.boot = Path(tmp.name) / "boot.ini"
+        self.backup = Path(str(self.boot) + game.BOOT_LANG_BACKUP)
+
+    def check(self, source, expected, lang):
+        original = source.replace("\n", "\r\n").encode()
+        self.boot.write_bytes(original)
+        self.assertEqual(game.apply_boot_lang(str(self.boot), lang), source != expected)
+        self.assertEqual(self.boot.read_bytes(), expected.replace("\n", "\r\n").encode())
+        self.assertEqual(self.backup.exists(), source != expected)
+        if self.backup.exists():
+            self.assertEqual(self.backup.read_bytes(), original)
+        self.assertFalse(game.apply_boot_lang(str(self.boot), lang))
+
+    def test_us_corrects_stale_viewer_even_without_a_loader_flag(self):
+        self.check("command = --hide\nplayonline = 3\n", "command = --hide\nplayonline = 2\n", "US")
+
+    def test_us_removes_stale_equal_and_quoted_language(self):
+        self.check('command = --lang="JP" --hide\nplayonline = 1\n', "command = --hide\nplayonline = 2\n", "US")
+
+    def test_indented_case_variants_and_old_duplicate_language(self):
+        self.check("  Command = --hide --LANG US --lang=EU\n  PlayOnline = 2\n",
+                   "  Command = --hide --lang JP\n  PlayOnline = 1\n", "JP")
+
+    def test_quoted_unrelated_arguments_are_preserved(self):
+        self.check('command = --extra "keep --lang EU" --hide\nplayonline = 2\n',
+                   'command = --extra "keep --lang EU" --hide --lang JP\nplayonline = 1\n', "JP")
+
+    def test_unknown_language_and_correct_default_are_untouched(self):
+        text = "command = --hide\nplayonline = 2\n"
+        self.check(text, text, None)
+        self.check(text, text, "US")
+
+
+if __name__ == "__main__":
+    unittest.main()

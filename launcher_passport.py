@@ -1013,9 +1013,13 @@ def _put_back_kept(cur, charid, kept_items, kept_links, tables):
         names = ", ".join(f"`{c}`" for c in cols)
         cur.execute(f"INSERT INTO `char_inventory` (`charid`, {names}) VALUES (?, {', '.join('?' for _ in cols)})",
                     tuple([charid] + new))
-        if target == (location, slot):          # still where the worn-linkshell row points
+        if target == (location, slot) or location == target[0] == 0:
             for ecols, erow in kept_links:
                 if int(erow[ecols.index("slotid")]) == slot and int(erow[ecols.index("containerid")]) == location:
+                    # A returning gift can displace a worn pearl to a new inventory slot.
+                    # Never equip it from storage or leave the link pointing at the gift.
+                    erow = list(erow)
+                    erow[ecols.index("slotid")] = target[1]
                     enames = ", ".join(f"`{c}`" for c in ecols)
                     cur.execute(f"INSERT INTO `char_equip` (`charid`, {enames}) VALUES (?, {', '.join('?' for _ in ecols)})",
                                 tuple([charid] + list(erow)))
@@ -1234,6 +1238,8 @@ def come_home(conn, data, backup_dir=None, strict=False):
         doubles = []
         mates = _put_squad(cur, squad, charid, passport.get("squad"), keep_ids=True, notes=doubles) if took_squad else None
         notes = _replace_rows(cur, layout, charid, passport["tables"], accid=int(away[0]), mates=mates, squad_home=not took_squad) + doubles
+        if backup_path and any("linkshell item(s) had no free bag slot" in note for note in notes):
+            notes.append("Keep the pre-return backup in backups/coop. It contains the original linkshell items.")
         if freed:
             notes.append(f"{name_row[0]} came back from that world's jail and was put at its home point.")
         cur.execute("UPDATE coop_away SET state = 'home', generation = ?, updated = ? WHERE charid = ?",

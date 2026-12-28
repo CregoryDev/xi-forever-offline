@@ -158,6 +158,28 @@ class VanaCoreBundle(unittest.TestCase):
         self.assertNotIn("logs/old/vanacore.ini", files)
         self.assertNotIn("logs/config.json", files)
 
+    def test_noisy_map_log_keeps_the_latest_complete_lines(self):
+        rng = random.Random(17)
+        lines = [rng.randbytes(100).hex().encode() + b"\n" for _ in range(3000)]
+        raw = b"".join(lines) + b"LAST TIMEOUT\n"
+        self.put("server/log/map-server.log", raw)
+        with patch.object(reports, "ZIP_LIMIT", 180000):
+            files, about = self.bundle()
+        data = files["server-log/map-server.log"]
+        self.assertTrue(data.endswith(b"LAST TIMEOUT\n"))
+        self.assertTrue(raw.endswith(data))
+        self.assertLess(len(data), len(raw))
+        self.assertIn(data.splitlines()[0] + b"\n", lines)
+        self.assertIn("shortened", about)
+        self.assertEqual((self.kit / "server/log/map-server.log").read_bytes(), raw)
+
+    def test_single_huge_line_is_omitted_instead_of_sliced(self):
+        self.put("server/log/map-server.log", random.Random(33).randbytes(200000).hex().encode())
+        with patch.object(reports, "ZIP_LIMIT", 120000):
+            files, about = self.bundle()
+        self.assertNotIn("server-log/map-server.log", files)
+        self.assertIn("left out", about)
+
     def test_login_is_blanked(self):
         out = reports.blank_login(b'run --user nick --pass "a b" --lang EU\npassword = hunter2\n{"password": "x y", "a": 1}\nbypass --passive 3')
         self.assertEqual(out, b'run --user *** --pass *** --lang EU\npassword = ***\n{"password": ***, "a": 1}\nbypass --passive 3')

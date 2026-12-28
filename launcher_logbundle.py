@@ -162,6 +162,16 @@ def make_bundle(kit, server_dir, logs_dir=None, out_dir=None, now=None, ashita_d
     def add(archive, name, data):
         """Adds it when its packed size still fits; False when it does not."""
         packed = len(zlib.compress(data, 6)) + 128
+        if packed > room["left"] and name == "server-log/map-server.log":
+            # Keep the recent timeout window when the full noisy map log cannot fit.
+            # Leave some space for the client logs and start at a complete line.
+            budget = max(0, (room["left"] - 512) // 2)
+            if budget:
+                boundary = data.find(b"\n", max(0, len(data) - budget))
+                if 0 <= boundary < len(data) - 1:
+                    data = data[boundary + 1:]
+                    packed = len(zlib.compress(data, 6)) + 128
+                    notes.append(f"Map log shortened to the newest {len(data)} bytes to fit the report.")
         if packed > room["left"]:
             full_up.append(name)
             return False
@@ -280,8 +290,9 @@ def add_server_log(archive, add, server_dir):
         try:
             data, cut = tail(main, room)
             if add(archive, "server-log/map-server.log", data):
+                included = archive.getinfo("server-log/map-server.log").file_size
                 room -= len(data)
-                notes.append(f"server log: map-server.log, {'its last ' if cut else 'all '}{len(data) // 1024} KB")
+                notes.append(f"server log: map-server.log, {'its last ' if cut or included < len(data) else 'all '}{included // 1024} KB")
         except OSError as e:
             notes.append(f"server log: map-server.log could not be read ({e.__class__.__name__})")
     else:
