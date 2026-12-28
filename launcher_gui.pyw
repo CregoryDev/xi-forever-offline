@@ -5450,8 +5450,9 @@ class App(tk.Tk):
             self.say(f"DLSS 5: {e}")
         if self.graphics_tab is not None:
             self.graphics = self.graphics_tab.collect(at_play=True)
+            self.play_display_choices = self.graphics_tab.choices()
             try:
-                core.save_graphics(HERE, self.graphics_tab.choices())
+                core.save_graphics(HERE, self.play_display_choices)
             except OSError:
                 pass
             try:                               # (2026-11-23) draw distance: a block at the end of the start script
@@ -6344,6 +6345,13 @@ class App(tk.Tk):
     def start_game(self):
         """The game itself, into the world that is running (or START WORLD left waiting): returns when it has closed."""
         cfg = self.cfg
+        # World startup can take minutes. A handheld may have left the dock since PLAY.
+        # Recheck automatic resolution just before launch without touching Tk on the worker thread.
+        choices = getattr(self, "play_display_choices", None)
+        if choices and choices["screen_w"] == "" and core.IS_LINUX:
+            fallback = self.graphics["screen_w"], self.graphics["screen_h"]
+            size = core.borderless_size(fallback, fullscreen=choices["window_mode"] == 0)
+            self.graphics = core.display_graphics(choices, size)
         # (2026-12-20) the player's vana-client switch (launcher_vana.py): this start's own boot profile goes with it, so
         # the client signs in as the game would have (the player's own world, a visit's profile, the GM game's). Off, not
         # installed, or it could not start: the game starts as usual.
@@ -6428,8 +6436,9 @@ class App(tk.Tk):
         # PLAY can follow START WORLD by hours. Read the page on the UI thread before waking the worker.
         if getattr(self, "graphics_tab", None) is not None:
             self.graphics = self.graphics_tab.collect(at_play=True)
+            self.play_display_choices = self.graphics_tab.choices()
             try:
-                core.save_graphics(HERE, self.graphics_tab.choices())
+                core.save_graphics(HERE, self.play_display_choices)
             except OSError as problem:
                 self.say(f"Could not save the new graphics settings ({problem}).")
         self.autologin_slot, self.autologin_name = slot, name
@@ -6555,12 +6564,13 @@ class App(tk.Tk):
                      "through Ashita instead.")
             core.kill("VanaCore")
             vana = False
-        def through_ashita():
+        def through_ashita(boot, handoff):
             core.check_offline_boot(self.ashita, boot)
             self.say("Starting the game through Ashita...")
             launched_at = time.time()
-            subprocess.Popen([cli, boot], cwd=self.ashita, stdout=alog,
+            child = subprocess.Popen([cli, boot], cwd=self.ashita, stdout=alog,
                              stderr=subprocess.STDOUT, creationflags=core.NO_WINDOW)
+            handoff.parent = child.pid
             if not self.loader_started():
                 error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
                 if error:
@@ -6571,20 +6581,28 @@ class App(tk.Tk):
 
             return launched_at
 
-        def play():
+        def play(handoff=None):
             self.say("Game is running in your friend's world." if getattr(self, "visit_mode", False)
                      else "Game is running. Closing it leaves your world up." if getattr(self, "world_only", False)
                      else "Game is running. Closing it will stop the servers.")
             started = time.time()
             while core.is_running("xiloader"):
                 self.check()
+                if handoff:
+                    handoff.check()
                 time.sleep(2)
             self.say("Game closed.")
             return started
 
+        def ashita_play():
+            handoff = core.LoginHandoff()
+            with core.local_loader_profile(self.ashita, boot, cfg, handoff) as profile:
+                return through_ashita(profile, handoff), play(handoff)
+
         if not vana:
-            launched_at = through_ashita()
-        began = play()
+            launched_at, began = ashita_play()
+        else:
+            began = play()
         if vana:                # Ashita's Sandbox is no answer to a VanaCore start that closed early
             seconds = time.time() - began
             # (2026-12-18, Discord CoronaCyrus: "the launcher goes back to play and nothing happens") a loader that
@@ -6595,8 +6613,8 @@ class App(tk.Tk):
                 self.say("The game closed %d seconds after starting through VanaCore - starting it through Ashita "
                          "instead. OPTIONS > Downloads > VanaCore switches back to Ashita for good." % int(seconds))
                 core.kill("VanaCore")
-                launched_at = through_ashita()
-                self.explain_quick_close(play(), launched_at=launched_at)
+                launched_at, began = ashita_play()
+                self.explain_quick_close(began, launched_at=launched_at)
             elif seconds <= 75 and not self.stop_requested:
                 self.say("The game closed within about a minute of starting through VanaCore. logs\\vanacore.log and "
                          "VanaCore\\logs say why; OPTIONS > Downloads > VanaCore switches back to Ashita.")
@@ -6918,7 +6936,8 @@ class App(tk.Tk):
                 if error:
                     self.say(error + core.graphics_hint(HERE, error))
                     return
-            path, text = core.loader_log_since(began - 90, appdata)
+            # A quick retry may find a previous successful login. Never change Sandbox based on that session.
+            path, text = core.loader_log_since(launched_at if launched_at is not None else began - 90, appdata)
             if getattr(self, "pol_trouble", ""):
                 self.say_pol_trouble()
             ran = bool(core.ashita_session_log(self.ashita, launched_at))
@@ -6926,6 +6945,15 @@ class App(tk.Tk):
                 self.say(line)
             if path:
                 shutil.copyfile(path, os.path.join(LOGS, "xiloader-last.log"))
+            # A Steam base install can hand off to an outdated client and quit within seconds.
+            # Recheck the version at the next PLAY even if the player previously chose to play anyway.
+            if seconds <= 15 and core.game_gave_up(text) and self.cfg.get("ffxi_client_dir"):
+                import launcher_game as lg
+                build = lg.game_build(self.cfg["ffxi_client_dir"])
+                if lg.too_old(build):
+                    self.age_checked = False
+                    self.say(f"These game files are from {lg.build_text(build)}. This server needs "
+                             f"{lg.build_text(lg.MIN_GAME_BUILD)} or later. Press PLAY again to check for updates.")
             # (2026-11-22, Sunie, Ziegh, skibbity rizzard) Linux: the game checks its version file (patch.ver) against
             # the Interface values in the registry. PlayOnline keeps those right on Windows; in our Proton prefix they
             # are fixed placeholders, so a game updated after Square Enix's 2026-11-18 patch fails the check and closes
@@ -6968,34 +6996,35 @@ class App(tk.Tk):
                 self.say(f"PlayOnline language: {lang}.")
         except Exception as e:
             self.say(f"Could not set the PlayOnline language ({e}).")
-        launched_at = time.time()
-        self.game_proc = linux.start_game(HERE, cfg, self.ashita, boot, alog)
-        start, limit = time.time(), cfg.get("game_start_seconds", 300)     # the first start can download Proton's runtime
-        while not core.is_running("xiloader"):
-            self.check()
-            # Unlike umu, Wine can return from Ashita-cli before its child xiloader is visible.
-            exited = self.game_proc.poll() is not None and (not IS_MAC or time.time() - start > 15)
-            timed_out = time.time() - start > limit
-            if exited or timed_out:
-                error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
-                if error:
-                    raise RuntimeError(error + core.graphics_hint(HERE, error))
-            if exited:
-                if IS_MAC:
-                    raise RuntimeError("Ashita closed before xiloader started. See logs/ashita.log and logs/proton-setup.log.")
-                raise RuntimeError("The game closed before it started (Proton said it was done).\n\nAshita / Proton said:\n"
-                                   + core.tail(os.path.join(LOGS, "ashita.log"))
-                                   + "\n\nTurn on 'Write Proton logs' on SYSTEM > Linux and send logs/steam-*.log with the report.")
-            if timed_out:
-                raise RuntimeError(f"The game loader never started.\n\nAshita / {WINE_NAME} said:\n" + core.tail(os.path.join(LOGS, "ashita.log")))
-            self.say_status(f"Starting the game... {int(time.time() - start)} seconds")
-            time.sleep(1)
-        self.say("Game is running in your friend's world." if getattr(self, "visit_mode", False)
-                 else "Game is running. Closing it will stop the servers.")
-        began = time.time()
-        while linux.game_running(self.game_proc):
-            self.check()
-            time.sleep(2)
+        with core.local_loader_profile(self.ashita, boot, cfg) as profile:
+            launched_at = time.time()
+            self.game_proc = linux.start_game(HERE, cfg, self.ashita, profile, alog)
+            start, limit = time.time(), cfg.get("game_start_seconds", 300)     # the first start can download Proton's runtime
+            while not core.is_running("xiloader"):
+                self.check()
+                # Unlike umu, Wine can return from Ashita-cli before its child xiloader is visible.
+                exited = self.game_proc.poll() is not None and (not IS_MAC or time.time() - start > 15)
+                timed_out = time.time() - start > limit
+                if exited or timed_out:
+                    error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
+                    if error:
+                        raise RuntimeError(error + core.graphics_hint(HERE, error))
+                if exited:
+                    if IS_MAC:
+                        raise RuntimeError("Ashita closed before xiloader started. See logs/ashita.log and logs/proton-setup.log.")
+                    raise RuntimeError("The game closed before it started (Proton said it was done).\n\nAshita / Proton said:\n"
+                                       + core.tail(os.path.join(LOGS, "ashita.log"))
+                                       + "\n\nTurn on 'Write Proton logs' on SYSTEM > Linux and send logs/steam-*.log with the report.")
+                if timed_out:
+                    raise RuntimeError(f"The game loader never started.\n\nAshita / {WINE_NAME} said:\n" + core.tail(os.path.join(LOGS, "ashita.log")))
+                self.say_status(f"Starting the game... {int(time.time() - start)} seconds")
+                time.sleep(1)
+            self.say("Game is running in your friend's world." if getattr(self, "visit_mode", False)
+                     else "Game is running. Closing it will stop the servers.")
+            began = time.time()
+            while linux.game_running(self.game_proc):
+                self.check()
+                time.sleep(2)
         self.say("Game closed.")
         try:                                   # the loader's log is inside the game's Windows folder (Proton's prefix)
             import glob
@@ -7014,15 +7043,19 @@ class App(tk.Tk):
         if not loader:
             raise RuntimeError("xiloader.exe not found - did setup finish?")
         self.say("Starting the game...")
-        p = subprocess.Popen([loader, "--server", "127.0.0.1", "--user", cfg["game_user"], "--pass", cfg["game_pass"]],
-                             cwd=cfg["ffxi_client_dir"])
-        announced = False
-        while p.poll() is None:
-            self.check()
-            if not announced:
-                self.say("Game is running. Closing it will stop the servers.")
-                announced = True
-            time.sleep(2)
+        handoff = core.LoginHandoff()
+        with core.loader_password(os.path.dirname(loader), cfg["game_pass"], handoff) as login_args:
+            p = subprocess.Popen([loader, "--server", "127.0.0.1", "--user", cfg["game_user"]] + login_args,
+                                 cwd=cfg["ffxi_client_dir"])
+            handoff.pid = p.pid
+            announced = False
+            while p.poll() is None:
+                handoff.check()
+                self.check()
+                if not announced:
+                    self.say("Game is running. Closing it will stop the servers.")
+                    announced = True
+                time.sleep(2)
         self.say("Game closed.")
 
     def start_second(self):

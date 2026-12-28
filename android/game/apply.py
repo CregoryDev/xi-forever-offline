@@ -12,6 +12,7 @@ The checkout is ff-on-anything/xi-on-anything at REVISION, untouched. The overla
   - lets the packager take the app's version and assets;
   - makes the game check the server's key when the Hub page asks it to (XIFO_LOGIN_PIN);
   - keeps the window mode chosen in the game (Windowed) for the next start (patches/windowed.patch);
+  - respects the Soft Keyboard button chosen in Config > Gamepad at the next mobile start;
   - adds My world on this phone: UnNamedKiller's XIFO Server from android/server, whose pages run a whole world
     on the phone, with what ties it to the game in this app (xifoserver.py).
 Every changed file is checked against the version this overlay was written for, and every edit must match
@@ -51,6 +52,7 @@ STARTER = MAIN + "java/com/rubymatrix/xionanything/BuildActivity.java"
 PACKAGER = "tools/build_android_apk.py"
 LOGIN = "host/signin/lsb_login.c"
 DISPLAY = "host/modern.c"
+HOST = "host/host64.c"
 # git blob ids at REVISION
 BLOBS = {
     MANIFEST: "ffd33426bec13b72f9a1ab5a4996bedfaf86f46e",
@@ -59,6 +61,7 @@ BLOBS = {
     PACKAGER: "935b1608aa19d7e5f7a44368e22a2df11decca0b",
     LOGIN: "cdbc278c4f342afbff7bbf2d8474ff3a100bd3f4",
     DISPLAY: "bcf58956207a536cdddd676fd84402cb034a7b82",
+    HOST: "28a580f90a780d3a8fd5bb78aee560dc6bb89f4c",
 }
 JAVA = ("Json.java", "Pin.java", "HubException.java", "HubHttp.java", "HubApi.java", "BackupCode.java",
         "Fetch.java", "GameFiles.java", "Addons.java", "Vault.java", "Look.java", "LocalWorld.java", "HubActivity.java")
@@ -493,14 +496,25 @@ def display(s):
     """The game's settings file (0034: 1 is a window) could lose the window mode: when its last line had no line
     end, the mode was written behind that line, and the next start went back to the old one. Also, the file is
     now left as it was when it cannot be read or replaced."""
-    return patched(s, (HERE / "patches/windowed.patch").read_bytes().decode("utf-8").replace("\r\n", "\n"))
+    s = patched(s, (HERE / "patches/windowed.patch").read_bytes().decode("utf-8").replace("\r\n", "\n"))
+    # Only an edit of the keyboard row opts in. A stock map also has a button in this slot.
+    save = '\treg_set_string(PAD_KEY, "padsin000", s);\n'
+    return replace(s, save, save + '\tif (f == 25)\n'
+                   '\t\treg_set_string(PAD_KEY, "XifoSoftKeyboardSet", "1");\n')
+
+
+def keyboard(s):
+    """Keep the original mobile default until the player edits this binding in the game."""
+    read = '\tif (!reg_get_string(KEY, "padsin000", v, sizeof v))\n'
+    return replace(s, read, '\tif (reg_get_string(KEY, "XifoSoftKeyboardSet", v, sizeof v) && !strcmp(v, "1"))\n'
+                   '\t\treturn;\n' + read)
 
 
 def plan(root, cfg):
     """{path under root: bytes} for everything the overlay writes."""
     out = {}
     edits = {MANIFEST: manifest, ACTIVITY: activity, STARTER: starter, PACKAGER: lambda s: packager(s, cfg),
-             LOGIN: login, DISPLAY: display}
+             LOGIN: login, DISPLAY: display, HOST: keyboard}
     for name, edit in edits.items():
         data = (root / name).read_bytes()
         if blob(data) != BLOBS[name]:

@@ -86,7 +86,11 @@ def free_port(preferred=3306, tries=20):
 
 
 def new_password(length=16):
-    return secrets.token_urlsafe(length)[:length]
+    # xiloader treats a leading minus in a separate --pass value as another option.
+    value = secrets.token_urlsafe(length)[:length]
+    if value.startswith("-"):
+        return secrets.choice("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") + value[1:]
+    return value
 
 
 def valid_login(name):
@@ -104,6 +108,8 @@ def password_problem(password):
     """Why this password can't be used for the game login, or None."""
     if len(password or "") < 6:
         return "Use a password of at least 6 characters."
+    if password.startswith("-"):
+        return "The game password cannot start with a minus sign (-). You can use one later in the password."
     bad = sorted({c for c in password if c in PASSWORD_BAD_CHARS or not c.isprintable()})
     if bad:
         shown = " ".join("space" if c == " " else repr(c) if not c.isprintable() else c for c in bad)

@@ -27,7 +27,7 @@ KIT = HERE.parents[1]
 SOURCE = "android/server/"
 AUTHOR = "UnNamedKiller"
 VERSION, CODE = "1.18", 25      # XIFO Server's own version and versionCode (app/AndroidManifest.xml)
-REVISION = 2                    # raise with every change here to the phone setup script
+REVISION = 3                    # raise with every change here to the phone setup script
 TOOLS = CODE * 100 + REVISION   # what the phone tools call themselves: above every XIFO Server versionCode
 PACKAGE = "com/xifo/servercontrol/"
 PAGES = "com.xifo.servercontrol.MainActivity"
@@ -531,6 +531,36 @@ RULES_EDITS = (
 )
 
 
+def startup_checks(s):
+    """Require the same five programs and database for Start, status and Play."""
+    programs = "xi_connect xi_search xi_profile xi_world xi_map"
+    s = replace(s, 'missing=""\nfor s in xi_connect xi_search xi_world xi_map; do',
+                f'missing=""\nfor s in {programs}; do')
+    probe = '''missing_services() {
+    local name
+    for name in PROGRAMS; do
+        pgrep -x "$name" >/dev/null || printf ' %s' "$name"
+    done
+    db_running || printf ' database'
+}
+'''.replace("PROGRAMS", programs)
+    already = 'if pgrep -x xi_map >/dev/null; then\n    if [ "$bg" = 1 ]; then\n'
+    s = replace(s, already, probe + already + '''        dead=$(missing_services)
+        if [ -n "$dead" ]; then
+            echo "XIFO_FAILED the world is partly running. Missing:$dead. Check Logs, then stop and restart it."
+            exit 1
+        fi
+''')
+    s = replace(s, '''dead=""
+for s in xi_connect xi_world xi_map; do
+    pgrep -x "$s" >/dev/null || dead="$dead $s"
+done
+''', 'dead=$(missing_services)\n')
+    # The start can still finish after the UI stops polling. Leave the wake lock in place.
+    return replace(s, 'echo "XIFO_STARTED still loading after 150 seconds; check the logs"',
+                   'echo "Still loading after 150 seconds. Check status and Logs before playing."')
+
+
 def phone_setup(kit=KIT, edited=True):
     """The setup script the app carries: UnNamedKiller's template with its helper files put in, as his own packager
     (server/make_setup.py) does, then this app's changes. edited=False: exactly what XIFO Server VERSION carries."""
@@ -539,6 +569,7 @@ def phone_setup(kit=KIT, edited=True):
         if s.count(mark) != 1:
             raise ValueError(f"XIFO Server's setup template changed near {mark}")
     if edited:
+        s = startup_checks(s)
         s = replace(s, COMMON_OLD, COMMON_NEW)
         s = replace(s, SOURCE_OLD, SOURCE_NEW)
         s = replace(s, KIT_OLD, KIT_NEW)
@@ -560,6 +591,9 @@ def phone_setup(kit=KIT, edited=True):
         if edited and name == "xifo_rules.py":
             for old, new in RULES_EDITS:
                 part = replace(part, old, new)
+        if edited and name == "xifoctl.lua":
+            part = replace(part, "state = (all and any) and 'running'",
+                           "state = (all and any and os.getenv('XIFO_DB') == '1') and 'running'")
         s = s.replace(mark, part)
     if not edited and digest(s.encode("utf-8")) != SCRIPT_AS_SENT:
         raise ValueError("The setup script is not put together the way XIFO Server's own packager does it")

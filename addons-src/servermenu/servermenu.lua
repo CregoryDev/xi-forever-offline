@@ -4684,16 +4684,6 @@ end
 -- (1.23, 2026-11-19) the rules for your own character moved from the addon "Gambits" to "autobox" (the name Gambits
 -- now belongs to the squad Rule Set editor). autobox is not loaded at start: AUTO loads it, and /autobox commands are
 -- only sent while it is loaded (it keeps a flag file while it runs), so nobody sees a command error for it.
-local function autoboxLoaded()
-    local ok, found = pcall(function ()
-        local base = AshitaCore:GetInstallPath();
-        if not base:match('[/\\]$') then base = base .. '\\'; end
-        local f = io.open(base .. 'config\\addons\\Gambits\\autobox_loaded.flag', 'r');
-        if f then f:close(); return true; end
-        return false;
-    end);
-    return ok and found == true;
-end
 
 -- (1.26c, 2026-11-21: Altair's Monk used Boost by itself while MY AUTO showed OFF) autobox keeps its own master switch per
 -- character, across sessions, and MY AUTO switches it on. When the menu then wants it off again (MY AUTO off, Stop, or a new
@@ -4703,20 +4693,20 @@ end
 -- is logged in. It is dropped when you switch autobox yourself (/autobox on|off|toggle: your choice wins), when you switch
 -- MY AUTO on, or when autobox's own saved switch for the character is already off.
 -- autobox's flag file holds the time it was loaded; one older than this menu's own load is left over from an earlier game.
--- Known limit: both game windows share that flag file, so with the second window's autobox running the main window cannot
--- tell whether its own autobox runs.
-local function autoboxStamp()
+-- Both clients share an install. Only the active character's marker counts.
+local function autoboxLoaded(allowOld)
     local ok, stamp = pcall(function ()
-        local base = AshitaCore:GetInstallPath();
-        if not base:match('[/\\]$') then base = base .. '\\'; end
-        local f = io.open(base .. 'config\\addons\\Gambits\\autobox_loaded.flag', 'r');
+        local party = AshitaCore:GetMemoryManager():GetParty();
+        local stem = tostring(party:GetMemberName(0) or ''):gsub('[^%w_%-]', '_');
+        local identity = stem .. '_' .. tostring(party:GetMemberServerId(0));
+        local f = io.open(installPath() .. 'config/addons/Gambits/characters/' .. identity .. '/autobox_loaded.flag', 'r');
         if not f then return nil; end
         local text = f:read('*l');
         f:close();
         return tonumber(text);
     end);
     if not ok or not stamp then return nil; end
-    if S.menuLoadedAt and stamp < S.menuLoadedAt - 30 then return nil; end   -- (the start script loads its addons within seconds)
+    if not allowOld and S.menuLoadedAt and stamp < S.menuLoadedAt - 30 then return nil; end
     return stamp;
 end
 
@@ -4765,7 +4755,7 @@ end
 
 -- the kept /autobox off for this character, sent once autobox runs (and a character exists: before that autobox refuses it)
 local function sendOwedAutoboxOff(name)
-    if myAutoOn() or not owedAutoboxOff(name) or not autoboxStamp() then return; end
+    if myAutoOn() or not owedAutoboxOff(name) or not autoboxLoaded() then return; end
     owedAutoboxOff(name, false);
     if savedAutoboxOn() == false then return; end   -- already off (switched some other way): nothing to send
     enqueue('/autobox off', 0.5, name);
@@ -4872,13 +4862,13 @@ local function syncAutoFlag()
         -- Gambits keeps its per-character master switch across sessions, and the
         -- startup script's /autobox off runs before a character exists, where it
         -- is refused. Send it again now that there is one.
-        if autoboxLoaded() then
+        if autoboxLoaded(true) then   -- also try a running addon that predates a menu reload
             enqueue('/autobox off', 0.5, name)   -- (1.26c: for this character only)
             enqueue('/autobox off', 3.0, name)
         end
         -- (1.26c) the game was closed with MY AUTO on: keep the off for this character until autobox runs; if it runs
         -- now, the two lines above are that off
-        if autoboxStamp() then
+        if autoboxLoaded() then
             owedAutoboxOff(name, false)
         elseif lastSession == 'on' then
             owedAutoboxOff(name, true)
@@ -4934,8 +4924,8 @@ local function setMyAuto(on)
         enqueue('/ab job ' .. job .. ' report', 6.6);
         ask(7.0);
     else
-        if autoboxLoaded() then enqueue('/autobox off', 0, auto_flag_character()); end   -- (1.26c: for this character only)
-        if not autoboxStamp() then owedAutoboxOff(auto_flag_character(), true); end   -- (1.26c) autobox not running: send it when it is
+        if autoboxLoaded(true) then enqueue('/autobox off', 0, auto_flag_character()); end   -- (1.26c: for this character only)
+        if not autoboxLoaded() then owedAutoboxOff(auto_flag_character(), true); end   -- (1.26c) autobox not running: send it when it is
         enqueue('/ab combat autotarget off', 0.2);
         enqueue('/ab combat autoengage off', 0.4);
         enqueue('/ab combat approach off', 0.6);
@@ -8675,8 +8665,8 @@ end
 -- reach the chat log (text_in below):
 --   <slot>|<called 1/0>|<main level>|<sub level>|<c, d or m>|<skill id>.<value>.<cap>,...    one line per group
 --   <slot>|end
--- c = weapons and ranged, d = Guard, Evasion, Shield, Parrying, m = magic and instruments. The cap is the job's at its
--- level (the main job's, else the support job's); the value is the mate's own while it is out (gear included). While it
+-- c = weapons and ranged, d = Guard, Evasion, Shield, Parrying, m = magic and instruments. The server may send a fourth
+-- field with merit points already included in the cap. The live value includes gear. While the mate
 -- is away only the caps are shown: a Classic mate gets them when called, a New mate (a character) has skills of its own
 -- that rise as it fights, read once it is out. Asked when the view is shown, and again now and then while it is out.
 X.SKILL_NAMES = { [1] = 'Hand-to-Hand', [2] = 'Dagger', [3] = 'Sword', [4] = 'Great Sword', [5] = 'Axe', [6] = 'Great Axe',
@@ -8740,8 +8730,9 @@ function X.skillsLine(text)
     -- bytes): each line adds its skills to the group
     local g = f[5] or '?';
     local rows = inc.groups[g] or {};
-    for id, value, cap in (f[6] or ''):gmatch('(%d+)%.(%d+)%.(%d+)') do
-        rows[#rows + 1] = { tonumber(id), tonumber(value), tonumber(cap) };
+    for id, value, cap, bonus in (f[6] or ''):gmatch('(%d+)%.(%d+)%.(%d+)%.?(%d*)') do
+        rows[#rows + 1] = { tonumber(id), tonumber(value), tonumber(cap), tonumber(bonus) or 0 };
+        if rows[#rows][4] > 0 then inc.hasMerits = true; end
     end
     inc.groups[g] = rows;
 end
@@ -8770,7 +8761,8 @@ function X.skillsView(slot, d)
 
     local who = (d and d.hdr and d.hdr.name) or 'This mate';
     if data.called then
-        wrapped('Read from ' .. who .. ' while out: gear and bonuses included. The cap is the one of its job at its level.', C.faint);
+        local caps = data.hasMerits and 'Caps include skill merits. Hover for the breakdown.' or 'Caps are based on job and level.';
+        wrapped(who .. ' is out. Current skills include gear and bonuses. ' .. caps, C.faint);
     else
         wrapped(who .. ' is away. Only job skill caps are shown. Call this mate to see current skills, including gear bonuses.', C.faint);
     end
@@ -8807,9 +8799,12 @@ function X.skillsView(slot, d)
                     elseif value > cap then
                         why = string.format('%s %d: %d above the cap of %d (gear or a bonus).', name, value, value - cap, cap);
                     elseif value == cap then
-                        why = string.format('%s %d: at the cap of its job at this level.', name, value);
+                        why = string.format('%s %d is at the displayed cap.', name, value);
                     else
                         why = string.format('%s %d: %d below the cap of %d.', name, value, cap - value, cap);
+                    end
+                    if (r[4] or 0) > 0 then
+                        why = why .. string.format(' Cap = %d from job and level + %d from merits.', cap - r[4], r[4]);
                     end
                     tooltip(why);
                 end

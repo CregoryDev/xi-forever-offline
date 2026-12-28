@@ -392,6 +392,25 @@ def discord_socket_paths(env=None, exists=os.path.exists):
     return [path for path in found if exists(path)]
 
 
+def proton_game_share(kit, share_parent=False):
+    """Give pressure-vessel the resolved game directory on secondary Linux mounts.
+
+    A setup needing S: to start one level higher may opt in to sharing sibling folders with
+    proton_share_game_parent. Never expand to a mount root. Colons would add extra shares.
+    """
+    import posixpath
+    path = os.path.realpath(kit)
+    if ":" in path or "\n" in path or "\r" in path:
+        return None
+    below_drive = r"/(?:mnt/[^/]+|(?:run/)?media/[^/]+/[^/]+)/.+"
+    if not re.fullmatch(below_drive, path):
+        return None
+    parent = posixpath.dirname(path)
+    if share_parent is True and re.fullmatch(below_drive, parent) and not os.path.ismount(parent):
+        return parent
+    return path
+
+
 def game_env(kit, cfg, base=None):
     """The environment for umu: our prefix, our Proton, umu's runtime inside the install folder."""
     env = dict(os.environ if base is None else base)
@@ -427,6 +446,10 @@ def game_env(kit, cfg, base=None):
     # (2026-12-10, Zadagast) the Discord app's socket, visible inside the container (see DISCORD_SOCKET_DIRS); what is
     # shared already (the environment, or proton_env below) stays
     shared = [p for p in env.get("PRESSURE_VESSEL_FILESYSTEMS_RW", "").split(":") if p]
+    # Some Steam runtimes do not make STEAM_COMPAT_LIBRARY_PATHS visible to Wine.
+    game = proton_game_share(kit, cfg.get("proton_share_game_parent"))
+    if game and game not in shared:
+        shared.append(game)
     shared += [p for p in discord_socket_paths(env) if p not in shared]
     if shared:
         env["PRESSURE_VESSEL_FILESYSTEMS_RW"] = ":".join(shared)

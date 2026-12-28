@@ -242,7 +242,7 @@ check(not engineOn(W), 'and autobox must not run your rules then: engine ' .. (e
 d = freshDir()
 W = session(d); W.click('MY AUTO  OFF##myauto'); W.run(15)
 W = session(d, { crashed = true })
-check(slurp(d .. 'config/addons/Gambits/autobox_loaded.flag') ~= nil and not W.engine, '(setup) the game crashed with AUTO on: autobox\'s flag file is left over, autobox is not loaded')
+check(slurp(d .. 'config/addons/Gambits/characters/Altair_2000/autobox_loaded.flag') ~= nil and not W.engine, '(setup) the game crashed with AUTO on: autobox\'s flag file is left over, autobox is not loaded')
 W.type('/addon load autobox'); W.run(6)
 check(menuOff(W) and not engineOn(W), 'autobox loaded later by hand after that crash: your rules stay off (a left-over flag is not taken for a running autobox)')
 
@@ -413,11 +413,19 @@ W = session(d, { startupEngine = true }); W.run(4)
 check(engineOn(W) and not owed(d), 'the Dualbox character (no AUTO history) starts ON and the menu leaves it')
 d = freshDir()
 W = session(d); W.click('MY AUTO  OFF##myauto'); W.run(15)
-W = session(d, { onSelect = function() spit(d .. 'config/addons/Gambits/autobox_loaded.flag', tostring(G.osTime)) end })
-W.type('/addon load autobox'); W.run(6)
--- (reported, not counted) the second window's autobox writes the same flag file: the main window takes it for its own
-io.write('KNOWN LIMITATION (E4, not counted): second window\'s autobox running, main window loads autobox by hand after AUTO was left on: ',
-    engineOn(W) and 'your rules run while the menu shows OFF (not fixed)' or 'off', '\n')
+local second = d .. 'config/addons/Gambits/characters/Bertha_2001/autobox_loaded.flag'
+W = session(d, { onSelect = function()
+    own(d, 'Bertha', 2001, true)
+    spit(second, tostring(G.osTime))
+    spit(d .. 'config/addons/Gambits/autobox_loaded.flag', tostring(G.osTime))
+end })
+check(owed(d) and sentCount(W, '/autobox off') == 0, 'E4: another window cannot acknowledge a pending off')
+W.type('/addon load autobox')
+check(not engineOn(W), 'E4: the saved on never becomes active while waiting for a menu tick')
+W.run(6)
+check(menuOff(W) and not engineOn(W) and saved(d) == 'false' and not owed(d), 'E4: main rules stay off on a manual load')
+W.type('/addon unload autobox')
+check(slurp(second) and savedOf(d, 'Bertha', 2001) == 'true', 'E4: unloading main leaves the second window untouched')
 
 section('a command the player types pauses the engine; one another addon sends does not (issue #26)')
 d = freshDir()

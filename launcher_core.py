@@ -1,5 +1,6 @@
 """Logic for the XI: Forever Offline launcher (no GUI code here, so it can be tested on its own)."""
 import json, os, re, shutil, subprocess, sys
+from contextlib import contextmanager
 try:                                   # (2026-11-25) certificate checks that skip Windows' stale intermediates
     import launcher_tls
     launcher_tls.install()
@@ -95,7 +96,7 @@ def _run(cmd):
     # stopped at PLAY ("NoneType object has no attribute lower"). Only plain names are looked for in the output.
     return subprocess.run(cmd, capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW)
 
-def _windows_pids(image_name, kernel=None):
+def _windows_pids(image_name, kernel=None, *, parent=None):
     """The ids of the running copies of ONE program ([] when it does not run), or None when Windows could not say.
     (2026-12-27) Asked inside the launcher (Windows' Toolhelp snapshot): tasklist.exe, started every 2 seconds while the
     game runs, kept showing up in Task Manager.
@@ -128,7 +129,7 @@ def _windows_pids(image_name, kernel=None):
             if not more:
                 return None
             while more:
-                if entry.szExeFile.lower() == wanted:
+                if entry.szExeFile.lower() == wanted and (parent is None or entry.th32ParentProcessID == parent):
                     pids.append(int(entry.th32ProcessID))
                 more = kernel.Process32NextW(snap, ctypes.byref(entry))
             # a list that broke off early is no answer: "the game is closed" would stop the servers
@@ -531,7 +532,7 @@ def loader_log_since(since, appdata=None):
         names = [n for n in os.listdir(folder) if n.lower().startswith("xiloader-") and n.lower().endswith(".log")]
     except OSError:
         return "", ""
-    best, best_time = "", since - 5
+    best, best_time = "", since
     for name in names:
         path = os.path.join(folder, name)
         try:
@@ -738,6 +739,114 @@ def check_offline_boot(ashita_dir, boot):
     except OSError:
         raise RuntimeError("The selected Ashita boot profile is missing or unreadable. Check the offline profile in "
                            "Ashita's config/boot folder. Offline PLAY does not need a PlayOnline sign-in.") from None
+
+
+@contextmanager
+def _loader_file(folder, suffix, contents):
+    """Close before Ashita/xiloader reads the file on Windows. Clean up on cancellation and errors too."""
+    import tempfile
+    handle = tempfile.NamedTemporaryFile(dir=folder, prefix="xifo-", suffix=suffix, delete=False)
+    try:
+        with handle:
+            handle.write(contents)
+        yield handle.name
+    finally:
+        try:
+            os.remove(handle.name)
+        except FileNotFoundError:
+            pass  # Already removed after the loader confirmed it read this login.
+
+
+class LoginHandoff:
+    """Windows can identify our child in the loader log. A Wine PID need not match its host PID."""
+    path = None
+    pid = parent = None
+
+    def track(self, path):
+        import time
+        if IS_WINDOWS:
+            self.path = path
+            self.started = time.time()
+            self.deadline = time.monotonic() + 120
+
+    def check(self):
+        """Try early removal for two minutes. Missing evidence keeps normal exit/error cleanup."""
+        if not self.path:
+            return
+        import time
+        if time.monotonic() > self.deadline:
+            self.path = None
+            return
+        if not self.pid and self.parent:
+            children = _windows_pids("xiloader", parent=self.parent)
+            if children and len(children) == 1:
+                self.pid = children[0]
+        if not self.pid or not os.environ.get("APPDATA"):
+            return
+        try:
+            # Phoenix xiloader names logs by date, time and PID. This banner follows Config::load.
+            log, text = loader_log_since(self.started)
+            if (log and os.path.basename(log).lower().endswith(f"-{self.pid}.log")
+                    and os.path.getmtime(log) >= self.started
+                    and ("LandSandBoat Boot Loader" in text or "Profile loaded." in text)):
+                os.remove(self.path)
+                self.path = None
+        except OSError:
+            pass
+
+
+@contextmanager
+def loader_password(folder, password, handoff=None):
+    """The bundled loader supports a JSON password. Keep an existing account's value exactly as set."""
+    if not password.startswith("-"):
+        yield ["--pass", password]
+        return
+    import tempfile
+    # Keep the password out of the Ashita profile and out of the command line. On Windows use the user's
+    # local application data directory. On Wine the containing folder must be visible inside the prefix.
+    parent = (os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) if IS_WINDOWS else folder
+    with tempfile.TemporaryDirectory(dir=parent, prefix="xifo-login-") as private:
+        if os.name == "posix" and os.stat(private).st_mode & 0o077:
+            raise RuntimeError("The game folder cannot store a private login file.")
+        with _loader_file(private, ".json", json.dumps({"password": password}).encode("ascii")) as path:
+            if handoff is not None:
+                handoff.track(path)
+            yield ["--json", path]
+
+
+@contextmanager
+def local_loader_profile(ashita_dir, boot, cfg, handoff=None):
+    """Use a temporary copy only for a matching local setup profile. Never edit a saved login or a visit."""
+    password = cfg.get("game_pass") or ""
+    if boot != DEFAULT_BOOT or not password.startswith("-"):
+        yield boot
+        return
+    folder = os.path.join(ashita_dir, "config", "boot")
+    with open(os.path.join(folder, boot), "rb") as handle:
+        original = handle.read()
+    text = original.decode("utf-8", "surrogateescape")
+    sections = list(re.finditer(r"(?im)^[ \t]*\[ashita\.boot\][ \t]*\r?$", text.removeprefix("\ufeff")))
+    if len(sections) != 1:
+        yield boot
+        return
+    start = sections[0].end() + int(text.startswith("\ufeff"))
+    section = re.split(r"(?m)^[ \t]*\[", text[start:], maxsplit=1)[0]
+    prefix = "--server 127.0.0.1 --user " + str(cfg.get("game_user")) + " "
+    login = prefix + "--pass " + password
+    command = re.search(r"(?im)^[ \t]*command[ \t]*=[ \t]*(" + re.escape(login) + r")(?=\s|$)", section)
+    loader = re.search(r"(?im)^[ \t]*file[ \t]*=[ \t]*\.\\{1,2}bootloader\\{1,2}xiloader\.exe\s*$", section)
+    if not loader or not command or command[1] != login:
+        yield boot
+        return
+    with loader_password(folder, password, handoff) as (_, path):
+        # Forward slashes work on Windows without INI escaping. Wine maps the host root to Z:.
+        path = path.replace("\\", "/") if IS_WINDOWS else "Z:" + path
+        if any(c in path for c in '#;"\r\n'):
+            raise RuntimeError("Ashita cannot read this folder name. Use a game folder without quotes, # or ;.")
+        line = prefix + '--json "' + path + '"'
+        copy = text[:start + command.start(1)] + line + text[start + command.end(1):]
+        with _loader_file(folder, ".ini", copy.encode("utf-8", "surrogateescape")) as profile:
+            yield os.path.basename(profile)
 
 
 def sync_loader(cfg):
