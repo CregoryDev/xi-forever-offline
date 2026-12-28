@@ -2543,6 +2543,17 @@ def _section_bounds(lines):
     return start, end
 
 
+def _registry_lines(lines):
+    """All live registry entries, even if a merged profile repeats the section."""
+    active = False
+    for index, line in enumerate(lines):
+        section = re.match(r"^\s*\[(.+?)\]", line)
+        if section:
+            active = section[1].strip().lower() == REGISTRY_SECTION
+        elif active:
+            yield index
+
+
 def read_boot_graphics(ini_path):
     """What the boot file currently says (values it does not mention, or marks -1, fall back to the defaults)."""
     values = dict(GRAPHICS_DEFAULTS)
@@ -2555,7 +2566,8 @@ def read_boot_graphics(ini_path):
     if start is None:
         return values
     found = {}
-    for line in lines[start + 1:end]:
+    for index in _registry_lines(lines):
+        line = lines[index]
         m = re.match(r"^\s*(\d{4})\s*=\s*(-?\d+)", line)
         if m:
             found[m.group(1)] = int(m.group(2))
@@ -2596,16 +2608,18 @@ def apply_graphics(ini_path, values, game_dir=None):
     pending = {key: values[gid] for gid, (key, _d, _lo, _hi) in GRAPHICS_KEYS.items()}
     # An older profile can repeat a setting. Keep both first- and last-value readers in sync.
     selected = pending.copy()
-    for i in range(start + 1, end):
+    if shot_dir:
+        pending["0042"] = shot_dir
+    for i in _registry_lines(lines):
         m = re.match(r"^(\s*)(\d{4})(\s*=\s*)(-?\d+)(.*)$", lines[i])
         if m and m.group(2) in selected:
-            pending.pop(m.group(2), None)
+            if i < end:
+                pending.pop(m.group(2), None)
             lines[i] = f"{m.group(1)}{m.group(2)}{m.group(3)}{selected[m.group(2)]}{m.group(5)}"
         elif shot_dir and re.match(r"^\s*0042\s*=", lines[i]):
             lines[i] = f"0042 = {shot_dir}"
-            shot_dir = None
-    if shot_dir:
-        pending["0042"] = shot_dir
+            if i < end:
+                pending.pop("0042", None)
     insert_at = end
     while insert_at > start + 1 and not lines[insert_at - 1].strip():
         insert_at -= 1   # keep blank lines before the next section where they were

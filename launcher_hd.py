@@ -306,12 +306,27 @@ def fix_root(ashita):
     text = _read_ini(ashita)
     if not text:
         return False
-    m = _ROOT.search(text)
-    old = m.group(2).strip().strip('"') if m else ""
-    # only a kit's own DATs folder (…/polplugins/DATs) that is gone: a folder the player chose is not touched
-    if not old or os.path.isdir(old) or not old.replace("\\", "/").rstrip("/").lower().endswith("polplugins/dats"):
+    # A quoted Windows path can be followed by an inline note. Change only
+    # the stale setting, preserving its quotes, note and original newlines.
+    matches = list(_ROOT.finditer(text))
+    updates = []
+    for m in matches:
+        headers = re.findall(r"(?m)^[ \t]*\[([^]\r\n]+)\]", text[:m.start()])
+        if headers and headers[-1].strip().lower() != "settings":
+            continue
+        parsed = re.fullmatch(r'(?:"([^"]+)"|([^"]+?))(?:[ \t]+[;#].*)?', m[2])
+        if not parsed:
+            continue
+        field = 1 if parsed[1] else 2
+        old = parsed[field]
+        normalized = old.replace("\\", "/").rstrip("/").lower()
+        if os.path.isdir(old) or not normalized.endswith("/polplugins/dats"):
+            continue
+        updates.append((m.start(2) + parsed.start(field), m.start(2) + parsed.end(field)))
+    if not updates:
         return False
-    text = text[:m.start(2)] + dats_dir(ashita) + text[m.end(2):]
+    for start, end in reversed(updates):
+        text = text[:start] + dats_dir(ashita) + text[end:]
     _save_ini(ini_path(ashita), text)
     return True
 

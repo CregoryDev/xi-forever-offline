@@ -66,6 +66,24 @@ class Display(unittest.TestCase):
         self.current = core.clean_graphics({"window_mode": 3, "screen_w": 1920, "screen_h": 1080})
         write(self.ini, "[ffxi.registry]\n0001 = 800\n0002 = 600\n0034 = 1\n")
 
+    def test_old_dock_section_cannot_override_the_undocked_screen(self):
+        old = ("[ffxi.registry]\n0001=3840\n[plugin]\n0001=7\n"
+               " [FFXI.REGISTRY]\n0001=3840 ; dock\n0002=2160\n0034=3\n")
+        auto = dict(self.current, window_mode=0, screen_w="", screen_h="", menu_w="", menu_h="")
+        now = core.display_graphics(auto, (1280, 800))
+        for dual in (False, True):
+            Path(self.ini).write_text(old)
+            if dual:
+                second.write(self.ini, now, core)
+            else:
+                core.apply_graphics(self.ini, now)
+            text = Path(self.ini).read_text()
+            self.assertIn("0001=1280 ; dock\n0002=800\n0034=0", text)
+            self.assertIn("[plugin]\n0001=7", text)
+            self.assertNotIn("3840", text)
+            self.assertNotIn("2160", text)
+            self.assertEqual(core.read_boot_graphics(self.ini)["screen_h"], 800)
+
     def test_old_and_repeated_keys_cannot_undo_a_selection(self):
         for dual in (False, True):
             with self.subTest(dual=dual):

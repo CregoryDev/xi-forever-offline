@@ -2318,8 +2318,8 @@ class CoopTab(tk.Frame):
         self.show_places()
         for row, what in events:
             if what == "home":
-                messagebox.showinfo("Welcome home", f"{row['name']} was sent home from {row['host'].get('world', {}).get('name') or 'your friend'} "
-                                    "and is back with everything it earned.", parent=self)
+                report = row.get("return_report") or {"name": row["name"]}
+                self.welcome_home(report)
 
     def listed(self, rows):
         self.listing = False

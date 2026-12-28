@@ -739,11 +739,14 @@ def custom_inventory_problem(cfg, log=print, run=subprocess.run):
     try:
         # Check the indexed definitions first. Only scan inventory if some are unknown.
         # An interrupted import can leave the name present but the corresponding
-        # equipment row absent. Both tables are supplied by the same ring scripts.
+        # equipment row absent. Only rings have an automatic restore here.
+        # Report other owned wearables without touching the saved inventory.
+        wearables = PANKRATION_RINGS | {23867, 23868, 23869, 23875, 25723, 25725}
+
         def exists_for(column):
             return ("(b.itemid IS NOT NULL AND (b.itemid NOT IN (%s) OR EXISTS "
                     "(SELECT 1 FROM item_equipment e WHERE e.itemId = %s)))" %
-                    (",".join(map(str, sorted(PANKRATION_RINGS))), column))
+                    (",".join(map(str, sorted(wearables))), column))
 
         defined = ("SELECT b.itemid FROM item_basic b WHERE b.itemid IN (%s) AND " %
                    ",".join(map(str, sorted(known)))) + exists_for("b.itemid")

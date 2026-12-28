@@ -22,7 +22,8 @@ class CustomInventory(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.execute("CREATE TABLE item_basic (itemid INTEGER PRIMARY KEY)")
         self.db.execute("CREATE TABLE item_equipment (itemId INTEGER PRIMARY KEY)")
-        self.db.executemany("INSERT INTO item_equipment VALUES (?)", [(n,) for n in range(23876, 23891)])
+        self.wearables = (23867, 23868, 23869, 23875, 25723, 25725)
+        self.db.executemany("INSERT INTO item_equipment VALUES (?)", [(n,) for n in (*self.wearables, *range(23876, 23891))])
         self.db.execute("CREATE TABLE char_inventory (itemId INTEGER, location INTEGER, slot INTEGER)")
         self.ids = tuple(it["id"] for it in items.ITEMS) + (
             23030, 23031, 23032, 23033, 23867, 23868, 23869, 23875, *range(23876, 23891), 25723, 25725,
@@ -123,7 +124,7 @@ class CustomInventory(unittest.TestCase):
                 self.db.execute("DELETE FROM item_equipment WHERE itemId = 23880")
                 self.assertIsNone(check())
                 self.assertEqual(len(sourced), 4)
-                self.assertEqual(self.db.execute("SELECT count(*) FROM item_equipment").fetchone(), (15,))
+                self.assertEqual(self.db.execute("SELECT count(*) FROM item_equipment WHERE itemId BETWEEN 23876 AND 23890").fetchone(), (15,))
         self.assertEqual(self.db.execute("SELECT * FROM char_inventory").fetchall(), [(23880, 0, 3)])
 
     def test_equipment_only_gap_is_detected_even_with_all_basic_names_present(self):
@@ -136,6 +137,24 @@ class CustomInventory(unittest.TestCase):
             self.assertIn(str(n), self.check_inventory())
             self.assertEqual(self.db.total_changes, before)
             self.db.execute("DELETE FROM char_inventory")
+
+    def test_two_worn_custom_items_can_be_missing_even_with_all_basic_rows(self):
+        self.db.executemany("INSERT INTO item_basic VALUES (?)", [(n,) for n in self.ids])
+        for i in range(0, len(self.wearables), 2):
+            first, second = self.wearables[i:i+2]
+            self.db.execute("DELETE FROM char_inventory")
+            self.db.execute("DELETE FROM item_equipment WHERE itemId IN (?, ?)", (first, second))
+            self.assertIsNone(self.check_inventory())
+            self.db.executemany("INSERT INTO char_inventory VALUES (?, 0, ?)", [(first, 1), (second, 2)])
+            before = self.db.total_changes
+            with patch.object(setup, "restore_pankration_rings") as restore:
+                problem = self.check_inventory()
+                restore.assert_not_called()
+            self.assertIn(str(first), problem)
+            self.assertIn(str(second), problem)
+            self.assertEqual(self.db.total_changes, before)
+            self.db.executemany("INSERT INTO item_equipment VALUES (?)", [(first,), (second,)])
+            self.assertIsNone(self.check_inventory())
 
     def test_restore_pending_and_unavailable_database(self):
         self.assertIsNone(self.check_inventory(pending={}))

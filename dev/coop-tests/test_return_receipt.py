@@ -86,6 +86,34 @@ class ReturnTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), b"bad")
         self.assertFalse((self.path.parent / "guest-Aster-fixture-8.zip").exists())
 
+    def test_duplicate_guest_request_cannot_reopen_a_reserved_place(self):
+        db = Mock()
+        row = (12, 14, "locker", "visit", 7, "home", 31, "Aster", "{}", "")
+        with patch.object(pp, "world_identity", return_value={"id": "host"}), patch.object(pp, "_one", return_value=row):
+            for final in (True, False):
+                with self.assertRaisesRegex(pp.PassportError, "reserved place"):
+                    pp.export_guest(db, "fixture", final=final, save_dir=self.kit)
+        db.cursor.return_value.execute.assert_not_called()
+        db.commit.assert_not_called()
+        self.assertFalse(list(Path(self.kit).iterdir()))
+
+    def test_automatic_home_preserves_warnings_and_requests_the_right_visit(self):
+        self.row["nonce"] = "trip"
+        self.request.side_effect = [self.pending, self.final, self.done]
+        self.transfer.return_value["notes"] = ["Keep the pre-return backup."]
+        with patch.object(co, "_save_host"):
+            self.assertEqual(co.keep_visit({}, self.kit, self.row, connect=self.connect, log=self.log), "home")
+        self.assertEqual(self.transfer.call_args.kwargs["expected_visit"], (12, "trip", 7))
+        script = KIT / "launcher_coop_gui.py"
+        fn = next(n for n in ast.walk(ast.parse(script.read_text(encoding="utf8")))
+                  if isinstance(n, ast.FunctionDef) and n.name == "kept")
+        scope = {"co": co}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), str(script), "exec"), scope)
+        tab = Mock(kit=self.kit)
+        scope["kept"](tab, ([(self.row, "home")], [], []))
+        tab.welcome_home.assert_called_once_with(self.transfer.return_value)
+        self.assertEqual(tab.welcome_home.call_args.args[0]["notes"], ["Keep the pre-return backup."])
+
     def test_success_stays_one_roundtrip_each_way(self):
         self.assertEqual(self.home([self.final, self.done])["notes"], [])
         self.assertEqual(self.ops(), ["go_home", "confirm_home"])

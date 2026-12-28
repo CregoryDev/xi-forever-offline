@@ -76,6 +76,43 @@ class VisitorItems(unittest.TestCase):
     def variables(self, who):
         return dict(self.db.execute("SELECT varname,value FROM char_vars WHERE charid=?", (who,)))
 
+    def test_delayed_or_crossed_return_cannot_replace_inventory(self):
+        self.arrive()
+        data = self.return_file()
+        before = list(self.db.iterdump())
+        for expected in ((2, "trip", 2), (1, "other", 2), (1, "trip", 1), (1, "trip", True)):
+            with self.assertRaisesRegex(pp.PassportError, "different visit"):
+                pp.come_home(self.db, data, expected_visit=expected)
+            self.assertEqual(list(self.db.iterdump()), before)
+        with self.assertRaisesRegex(pp.PassportError, "different visit"):
+            pp.come_home(self.db, self.return_file("checkpoint"), expected_visit=(1, "trip", 2))
+        self.assertFalse(pp.come_home(self.db, data, expected_visit=(1, "trip", 2))["already"])
+        self.assertTrue(pp.come_home(self.db, data, expected_visit=(1, "trip", 2))["already"])
+        self.db.execute("UPDATE coop_away SET generation=3")
+        self.db.commit()
+        with self.assertRaisesRegex(pp.PassportError, "already came home"):
+            pp.come_home(self.db, data, expected_visit=(1, "trip", 2))
+
+    def test_return_file_older_than_trade_checkpoint_is_refused(self):
+        self.arrive()
+        self.db.execute("UPDATE coop_away SET generation=3")
+        self.db.commit()
+        before = list(self.db.iterdump())
+        with self.assertRaisesRegex(pp.PassportError, "predates"):
+            pp.come_home(self.db, self.return_file())
+        self.assertEqual(list(self.db.iterdump()), before)
+
+    def test_orphan_equipment_or_job_never_silently_drops(self):
+        self.arrive()
+        before = list(self.db.iterdump())
+        for table in ("squad_equip", "squad_job"):
+            original = pp.unpack(self.return_file())
+            block = original["squad"][table]
+            block["rows"][0][block["cols"].index("squad_id")] = 9876
+            with self.assertRaisesRegex(pp.PassportError, "matching mate"):
+                pp.come_home(self.db, pp.pack(original))
+            self.assertEqual(list(self.db.iterdump()), before)
+
     def test_entry_preserves_own_item_unlock_and_renumbers_only_mates(self):
         self.arrive()
         self.assertEqual(self.variables(2), {"SQUAD_ITEMU_4112":1, "SQUAD_AI_12":21, "[SqM]12:4148":3})

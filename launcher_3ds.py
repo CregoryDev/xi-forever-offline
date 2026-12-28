@@ -114,13 +114,23 @@ def content_hash(archive):
     return top, total.hexdigest()
 
 
+def _tool_sources(folder):
+    """Record the exact Python reader files after a verified tools extraction."""
+    root = Path(folder)
+    return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted((root / "tools").rglob("*.py")) if path.is_file()}
+
+
 def check_cached_tool(kit, name, script):
     """Reject a stale tool in a reused folder. Leave its files available for recovery."""
     folder = source_dir(kit, name)
     try:
         with open(os.path.join(folder, "BUILD_ID"), encoding="ascii") as handle:
             current = handle.read(128).strip() == SOURCES[name][0]
-    except (OSError, UnicodeError):
+        record = Path(folder) / "reader-files.json"
+        if current and record.exists():
+            current = json.loads(record.read_text(encoding="utf8")) == _tool_sources(folder)
+    except (OSError, ValueError):
         current = False
     if not current or not os.path.isfile(os.path.join(folder, "tools", script)):
         raise N3dsError(f"The cached 3DS tools in {os.path.basename(folder)} are incomplete or out of date. "
@@ -135,6 +145,9 @@ def get_source(kit, name, on_event, download=None):
     if os.path.isfile(mark):
         check_cached_tool(kit, name, "setup_3ds.py")
         return folder
+    if os.path.lexists(folder):
+        raise N3dsError("The cached 3DS tools lack a build record. Move the incomplete folder "
+                        + os.path.basename(folder) + " aside for backup and retry.")
     if download is None:
         import launcher_game
         download = launcher_game.download_to
@@ -150,8 +163,8 @@ def get_source(kit, name, on_event, download=None):
             top, found = content_hash(archive)
             if found != wanted:
                 raise N3dsError("The 3DS tools did not download whole, or are not the files this launcher knows. Nothing was unpacked.")
-            fresh = folder + ".new"
-            shutil.rmtree(fresh, ignore_errors=True)
+            import tempfile
+            fresh = tempfile.mkdtemp(prefix=os.path.basename(folder) + ".new-", dir=home(kit))
             for item in archive.infolist():      # without the long top folder: Windows' paths may not pass 260 letters
                 if not item.is_dir():
                     into = os.path.join(fresh, *item.filename[len(top):].split("/"))
@@ -162,10 +175,9 @@ def get_source(kit, name, on_event, download=None):
         raise N3dsError("The 3DS tools did not download whole. Press Set up to try again.") from None
     finally:
         os.remove(path)
-    shutil.rmtree(folder, ignore_errors=True)
-    os.replace(fresh, folder)
-    with open(mark, "w", encoding="ascii") as handle:
-        handle.write(commit + "\n")
+    (Path(fresh) / "reader-files.json").write_text(json.dumps(_tool_sources(fresh)), encoding="utf8")
+    (Path(fresh) / "BUILD_ID").write_text(commit + "\n", encoding="ascii")
+    os.rename(fresh, folder)
     return folder
 
 
@@ -266,6 +278,54 @@ def _check_pc_areas(kit, count):
                 raise N3dsError("The two cached copies of zone 235 disagree. Rebuild the 3DS data before copying.")
     except OSError as err:
         raise N3dsError(incomplete) from err
+
+
+def _recover_missing_start(kit, cfg, on_event):
+    """Recreate just one missing PC copy of Bastok Markets from two agreeing, independent files."""
+    receipt = _receipt(kit) or {}
+    if (not receipt.get("game_content") or receipt.get("stamp") != game_stamp(cfg)
+            or receipt["game_content"] != _game_content(cfg)):
+        return
+    card = Path(card_dir(kit)) / "3ds"
+    first = card / "xinet/zones/z235.xz3"
+    start = card / "xizone/zone.xz3"
+    if os.path.lexists(first) == os.path.lexists(start):
+        return
+    target, source = (first, start) if os.path.lexists(start) else (start, first)
+    original = Path(source_dir(kit, "data")) / "build/3ds/xinet/zones/z235.xz3"
+    try:
+        for entry in (source, target, original):
+            for folder in entry.parents:
+                if folder == Path(home(kit)):
+                    break
+                _plain(folder, True)
+        size = _plain(source).st_size
+        if size < 68 or _plain(original).st_size != size or source.samefile(original):
+            return
+        with source.open("rb") as a, original.open("rb") as b:
+            digest = hashlib.file_digest(a, "sha256").digest()
+            if digest != hashlib.file_digest(b, "sha256").digest():
+                return
+    except FileNotFoundError:
+        return
+    # A new file only. A previous or concurrently restored copy is never replaced.
+    import tempfile
+    with tempfile.TemporaryDirectory(dir=home(kit)) as stage:
+        candidate = Path(stage) / "z235.xz3"
+        shutil.copyfile(source, candidate)
+        with candidate.open("rb") as handle:
+            if hashlib.file_digest(handle, "sha256").digest() != digest:
+                raise N3dsError("Zone 235 changed during recovery. Check the PC setup folder.")
+        try:
+            if os.name == "nt":
+                os.rename(candidate, target)  # Windows refuses an existing destination.
+            else:
+                os.link(candidate, target)
+        except FileExistsError:
+            return
+        except OSError as exc:
+            raise N3dsError("Could not restore the missing PC copy of zone 235. Rebuild the PC data.") from exc
+    on_event({"t": "note", "text": "Recovered the missing local copy of zone 235 from matching PC data."})
 
 
 def complete_conversion(result):
@@ -526,6 +586,7 @@ def set_up(kit, cfg, root, on_event, procs=None):
     if not python:
         part("Installing Python")
         python = install_python()
+    _recover_missing_start(kit, cfg, on_event)
     if not data_ready(kit, cfg):
         part("Making the 3DS data")
         with Awake():

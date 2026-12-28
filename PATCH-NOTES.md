@@ -14,7 +14,13 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 
 ### A menu for PS2 players
 • Say !ps2 opens a menu you can use with a controller: call, dismiss and order your squad, see a mate's gear and levels, and join StinkShell. !xifo opens the same menu, on any client.
+• Gambits are in the menu too: pick a rule set for a mate, or turn on gambits for your own character. Your own stay off until you switch them on.
+• Pair companion app in the menu gives you the code for XIFO, for characters that live on The Hub.
 • The StinkShell part starts with your world by itself. Nothing is sent before you choose Join public chat.
+
+### Your squad from your phone
+• XIFO, Me > Squad: make a new squad mate, rename one, or change its main or support job while you play, on your PC or on The Hub. Your world checks every change, so a job you haven't unlocked is refused.
+• Gambits in XIFO work for Hub characters too, PS2 included, while you are logged in.
 
 ### Squads and Gambits
 • Beastmaster squadmates bring their jug pets into an arena and out again, and a mate says ok to Call Beast only once its pet is out. An order given right as everyone arrives waits a moment instead of getting lost. Without a jug it uses its free supplies, when those are on. Thanks Josh.
@@ -39,6 +45,9 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • After a kill, bots go for a monster that is awake and attacking your party before one that was put to sleep, also when they hold a camp or follow a plan, and when you cast the Sleep yourself.
 • A healer set to Far looks for another spot at that distance when it can't reach the one who needs curing.
 • A Thief's Trick Attack goes to your party's tank when the tank is in place.
+• A Paladin's Cover no longer holds up a Thief bot's Trick Attack.
+• Monsters no longer notice your called bots for a moment while they change areas, when you set them to go unnoticed.
+• A puller stops chasing a monster another party got to first, and picks a new one.
 • The Squads menu shows a synced mate's real level, and the chat no longer announces a level cap that changed nothing.
 • A puller lets go of a monster it could not reach, so the camp goes on to the next one.
 • A follower beside its leader helps when a monster attacks the leader on the road.
@@ -64,6 +73,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Bots in a city no longer look for a way to the city they are standing in.
 • Bot parties in the field leave a monster alone once a player has claimed it.
 • When Mog House Storage is full, the game is told again how much room it has.
+• Adding to a stack in Storage finishes properly, so the next move is not held up.
+• The pirate ship faces the right way when it comes up to the ferry.
 
 ### Chocobo Raising
 • Raise your chocobo with Biscuit in XIFO: Play > Chocobo Raising. Feed it, plan its days, walk it, breed it and buy its food. It is the same bird as in the game.
@@ -95,6 +106,10 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Bundle logs also says which client you use, whose copy of the game it is, and whether Shaders and DLSS 5 are on. Your passwords stay out, as before.
 • Bundle logs also blanks the login in the launcher's own log, and names vana-client correctly.
 • Zones of expansions that are switched off no longer load with your world, so it uses less memory and processor time. Thanks Meli.
+• Coming home from a friend's world: your launcher checks that what comes back is the right character from the right visit, and an old copy never replaces a newer one.
+• 3DS setup puts one missing area file back by itself when it has a matching copy.
+• Display and controller settings that stand in the Ashita profile twice are both changed, so an old one no longer wins.
+• A game download stops and keeps what it has when the server sends the wrong piece.
 • After you stop hosting, PLAY checks that your whole world is back on this PC and finishes the change if it was cut short.
 • Coming home from a friend's world: when the last message gets lost, your launcher sends it once more, and a problem with one visit no longer stops the check of the others. A host that is busy is asked again too.
 • A linkshell you wear keeps working when gifts from a visit move it to another place in your bag.

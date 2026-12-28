@@ -57,6 +57,18 @@ class BootLanguage(unittest.TestCase):
         self.assertEqual(launcher_linux.apply_boot_lang(self.boot, "JP"), "JP")
         self.assertEqual(self.boot.read_bytes(), b'command = --hide  --server test --lang JP\r\nplayonline = 1\r\n')
 
+    def test_only_live_sections_change_and_repeated_regions_agree(self):
+        foreign = "[plugin]\ncommand=help --lang US\nplayonline=2\n"
+        self.check(foreign + "[Ashita.Boot]\ncommand=--hide --lang US\ncommand=--hide --lang=EU\n"
+                   "[ashita.language]\nplayonline=2\nPlayOnline=3 ; old\n",
+                   foreign + "[Ashita.Boot]\ncommand=--hide --lang JP\ncommand=--hide --lang JP\n"
+                   "[ashita.language]\nplayonline=1\nPlayOnline=1 ; old\n", "JP")
+
+    def test_language_flag_precedes_notes_and_respects_quoted_hash(self):
+        self.check('[ashita.boot]\ncommand=--extra "a # b" --hide ; use --lang US\n[ASHITA.LANGUAGE]\nplayonline=1\n',
+                   '[ashita.boot]\ncommand=--extra "a # b" --hide --lang EU ; use --lang US\n[ASHITA.LANGUAGE]\nplayonline=3\n',
+                   "EU")
+
     def test_unknown_language_and_correct_default_are_untouched(self):
         text = "command = --hide\nplayonline = 2\n"
         self.check(text, text, None)

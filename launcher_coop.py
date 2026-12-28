@@ -1465,7 +1465,7 @@ def keep_visit(cfg, kit, row, log=print, post=None, connect=None, now=None):
         result = "gone"
     elif status.get("state") == "left":
         _save_host(cfg, charid, host, connect)
-        come_home(cfg, kit, charid, log=log, post=post, connect=connect)
+        row["return_report"] = come_home(cfg, kit, charid, log=log, post=post, connect=connect)
         return "home"
     elif now - host.get("checkpoint_at", 0) >= CHECKPOINT_SECONDS and \
             (status.get("online") or int(status.get("generation", 0)) > int(host.get("checkpoint_gen", 0)) or not host.get("checkpoint_at")):
@@ -1514,7 +1514,8 @@ def come_home(cfg, kit, charid, force=False, log=print, post=None, connect=None)
     conn = connect()
     try:
         try:                                  # (an open world's owner is a stranger: what it sends back is checked value by value)
-            result = pp.come_home(conn, data, backup_dir=os.path.join(kit, "backups", "coop"), strict=bool(host.get("open")))
+            result = pp.come_home(conn, data, backup_dir=os.path.join(kit, "backups", "coop"), strict=bool(host.get("open")),
+                                  expected_visit=(int(charid), row.get("nonce"), reply.get("generation")))
         except pp.BadPassport as e:
             host["bad_return"] = True
             pp.update_away(conn, charid, host=host)

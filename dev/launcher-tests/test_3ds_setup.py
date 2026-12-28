@@ -403,6 +403,23 @@ class Source(Folders):
         self.assertEqual(asked, ["https://codeload.github.com/hasanzainul10/xi-on-3dswitch/zip/" + "c" * 40])
         self.assertEqual(self.get(b"never read")[1], [])
 
+    def test_reader_changed_under_valid_build_id_is_refused(self):
+        blob = self.archive({"tools/setup_3ds.py": b"two", "a.txt": b"one"})
+        folder, _ = self.get(blob)
+        reader = Path(folder) / "tools/setup_3ds.py"
+        reader.write_bytes(b"old")
+        with self.assertRaisesRegex(n3ds.N3dsError, "out of date"):
+            self.get(blob)
+        self.assertEqual(reader.read_bytes(), b"old")
+
+    def test_an_unmarked_tools_directory_is_never_erased(self):
+        blob = self.archive({"tools/setup_3ds.py": b"two", "a.txt": b"one"})
+        folder, _ = self.get(blob)
+        (Path(folder) / "BUILD_ID").unlink()
+        with self.assertRaisesRegex(n3ds.N3dsError, "build record"):
+            self.get(blob)
+        self.assertEqual((Path(folder) / "a.txt").read_bytes(), b"one")
+
     def test_a_changed_broken_or_climbing_archive_leaves_nothing(self):
         link = zipfile.ZipInfo("xi-on-3dswitch-abc/a.txt")
         link.external_attr = (stat.S_IFLNK | 0o777) << 16
@@ -621,6 +638,33 @@ class SetUp(Folders):
             with self.assertRaisesRegex(n3ds.N3dsError, "game changed"):
                 n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
         self.assertFalse(n3ds.made_for(self.kit))
+        self.assertEqual(os.listdir(self.sd), [])
+
+    def test_missing_pc_copy_recovers_from_matching_converter_output_only(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        root = Path(n3ds.card_dir(self.kit)) / "3ds"
+        original = Path(n3ds.source_dir(self.kit, "data")) / "build/3ds/xinet/zones/z235.xz3"
+        original.parent.mkdir(parents=True)
+        original.write_bytes(b"z" * 200)
+        for missing in (root / "xinet/zones/z235.xz3", root / "xizone/zone.xz3"):
+            missing.unlink()
+            n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+            self.assertEqual(missing.read_bytes(), original.read_bytes())
+            self.assertFalse(missing.samefile(original))
+        self.assertEqual(len(self.made), 1)
+        self.assertEqual(os.listdir(self.sd), [])
+
+    def test_disagreeing_converter_and_card_copies_are_not_combined(self):
+        n3ds.set_up(self.kit, self.cfg, None, self.events.append)
+        root = Path(n3ds.card_dir(self.kit)) / "3ds"
+        original = Path(n3ds.source_dir(self.kit, "data")) / "build/3ds/xinet/zones/z235.xz3"
+        original.parent.mkdir(parents=True)
+        original.write_bytes(b"q" * 200)
+        target = root / "xinet/zones/z235.xz3"
+        target.unlink()
+        with self.assertRaisesRegex(n3ds.N3dsError, "incomplete"):
+            n3ds.set_up(self.kit, self.cfg, self.sd, self.events.append)
+        self.assertFalse(target.exists())
         self.assertEqual(os.listdir(self.sd), [])
 
     def test_damaged_pc_zone_cache_stops_before_normal_card_copy(self):

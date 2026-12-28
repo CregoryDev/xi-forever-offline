@@ -662,6 +662,14 @@ def _check_squad(passport, squad):
     if len(mates["rows"]) > MAX_MATES or len(set(slots)) != len(slots) or len(set(ids)) != len(ids) or \
             any(isinstance(v, bool) or not isinstance(v, int) or v < 1 for v in slots + ids) or any(v > 255 for v in slots):
         raise PassportError("That passport is damaged.")
+    # _put_squad can only remap rows belonging to an exported mate. Silently
+    # dropping an orphan here would erase that mate's worn gear or job levels.
+    known = set(ids)
+    for table in ("squad_job", "squad_equip"):
+        block = theirs[table]
+        owner = block["cols"].index("squad_id")
+        if any(type(row[owner]) is not int or row[owner] not in known for row in block["rows"]):
+            raise PassportError("Some squad jobs or gear have no matching mate. Keep the original file and export again.")
     if any(not isinstance(n, str) or not n.isalpha() or len(n) > 15 for n in names):
         raise PassportError("A squad mate in that passport has a name this world cannot use (letters only, 15 at most).")
 
@@ -1192,7 +1200,7 @@ def _keep_home_unlocks(passport, home, squad, strict):
             raise BadPassport("Keeping this character's gear would exceed the squad unlock limit.")
 
 
-def come_home(conn, data, backup_dir=None, strict=False):
+def come_home(conn, data, backup_dir=None, strict=False, expected_visit=None):
     """A character returns: its rows are replaced by the passport's and it is unlocked. Returns a dict for the player
     (name, what changed, notes). The same passport twice is harmless; a passport of another visit is refused.
     strict=True (the visit was to an open world, whose owner is a stranger): every value is checked first, and
@@ -1203,6 +1211,14 @@ def come_home(conn, data, backup_dir=None, strict=False):
     if passport.get("kind") not in ("return", "checkpoint") or home.get("world") != world["id"]:
         raise PassportError("That passport does not belong to a character of this world.")
     charid = int(home.get("charid", 0))
+    generation = passport.get("generation")
+    if expected_visit is not None:
+        # A delayed answer must never import another character or acknowledge a
+        # different saved generation. Check before changing even the schema.
+        requested, nonce, offered = expected_visit
+        if (passport["kind"] != "return" or charid != requested or nonce != passport.get("nonce")
+                or type(offered) is not int or type(generation) is not int or offered <= 0 or generation != offered):
+            raise PassportError("The host sent a different visit or return generation. Keep both copies and retry.")
     ensure_tables(conn)
     _finish_for(conn, passport)
     cur = conn.cursor()
@@ -1213,9 +1229,13 @@ def come_home(conn, data, backup_dir=None, strict=False):
         name_row = _one(cur, "SELECT charname FROM chars WHERE charid = ? FOR UPDATE", (charid,))
         if name_row is None:
             raise PassportError("That character does not exist here any more.")
+        if expected_visit is not None and away[2] != "away" and int(away[3]) != generation:
+            raise PassportError("This character already came home from a different generation. Keep both copies.")
         if away[2] != "away":
             conn.rollback()
             return {"name": name_row[0], "already": True, "changes": {}, "notes": [], "summary": passport["summary"]}
+        if passport["kind"] == "return" and (type(generation) is not int or generation < int(away[3])):
+            raise PassportError("This return predates the latest saved visit. Ask for a fresh return and keep both copies.")
         layout, squad = local_layout(cur), squad_layout(cur)
         _check_tables(passport, layout, squad, older=True)
         if strict:
@@ -1483,6 +1503,10 @@ def export_guest(conn, guest_id, final=False, versions=None, save_dir=None):
                         "FROM coop_guest WHERE guest_id = ? FOR UPDATE", (guest_id,))
         if row is None or row[2] == "gone":
             raise PassportError("That visitor is not in this world.")
+        if row[2] not in ("active", "left"):
+            # A delayed go_home can arrive after the receipt put this guest in
+            # a locker. Do not reopen a completed trip and strand it in Leaving.
+            raise PassportError("That visit has ended. The character's reserved place is unchanged.")
         if row[2] == "left":
             if not final:
                 raise PassportError("That visitor has already left.")

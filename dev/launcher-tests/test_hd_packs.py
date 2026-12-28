@@ -216,6 +216,23 @@ class HdPacks(unittest.TestCase):
             handle.write("[settings]\nroot_path=Q:\\my\\mods\n")       # a folder the player chose: never touched
         self.assertFalse(hd.fix_root(self.ashita))
 
+    def test_moved_map_root_keeps_comments_and_ignores_foreign_settings(self):
+        foreign = '[plugin]\r\nroot_path=Q:\\old\\polplugins\\DATs\r\n'
+        old = foreign + '[SETTINGS]\r\n root_path = "Q:\\Missing Files\\polplugins\\DATs" ; old kit\r\n[overlays]\r\n0=Remapster\r\n'
+        with open(hd.ini_path(self.ashita), "w", newline="") as handle:
+            handle.write(old)
+        self.assertTrue(hd.fix_root(self.ashita))
+        self.assertEqual(self.ini(), old.replace("Q:\\Missing Files\\polplugins\\DATs", hd.dats_dir(self.ashita)))
+        self.assertFalse(hd.fix_root(self.ashita))
+        self.assertEqual(hd.read_overlays(self.ashita), ["Remapster"])
+
+    def test_custom_map_root_with_similar_suffix_is_preserved(self):
+        old = "[settings]\nroot_path=Q:\\custompolplugins\\DATs\n"
+        with open(hd.ini_path(self.ashita), "w", newline="") as handle:
+            handle.write(old)
+        self.assertFalse(hd.fix_root(self.ashita))
+        self.assertEqual(self.ini(), old)
+
     def test_no_sample_no_ini_gets_a_plain_one(self):
         os.remove(os.path.join(self.ashita, "config", "pivot", "pivot.sample.ini"))
         hd.write_overlays(self.ashita, ["A"])
