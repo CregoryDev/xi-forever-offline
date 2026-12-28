@@ -55,15 +55,23 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Auto gear for Summoners counts the accuracy a piece gives the avatar.
 • Ask a Thief to Steal without a target, and it goes for the one awake monster attacking your party. With more than one, it still needs you to pick.
 • The merits window lists your squad in slot order and keeps the mate you picked when its job changes.
+• The merits window shows the new job's merits at once when a mate changes job or level.
+• A Steal without a named target ends for good when that monster stops being a fair one: claimed by others, asleep, or a second one attacking. The mate no longer goes back for it later.
+• Squadmates look for a monster that is awake before one your Sleep or Lullaby is holding, also when they already had it as their target.
+• A mate that was knocked out while pulling starts afresh after Raise and rests first.
+• A squad member's skill caps count its merits: 292 / 292, with the split when you hover.
 • With Alliances on, a White Mage bot hunting on its own hits its monster again instead of only standing there.
 
 ### Battles
+• New characters get experience from the rabbits, worms and other easy monsters outside the starter cities again, and /check names them right.
 • An avatar called by an enemy uses its big attack once, not a second time when it changes target.
 • Dynamis-Bastok: four monsters by the bridge stand next to their statues, not far away or on another floor.
 • Dynamis: a squadmate whose clearance is back within the 30 seconds stays in, and nobody is handed a second hourglass while the old one can't be taken away.
 • Dragoon's Evasion (C-) and Parrying (C) follow the 75 era. At level 75 their caps go from 250 to 220 and from 240 to 225; your trained skill is kept. Dragoon monsters dodge a little less too. Thanks Dexee.
 
 ### Quests and items
+• Eperdur in Northern San d'Oria starts and ends his quests at the first talk, without his greeting in the way.
+• A party of bots keeps the temporary items it finds in extra treasure caskets.
 • Dark Knight's Blade of Evil starts when you walk into Beadeaux from Pashhow Marshlands with a Dark Knight squadmate.
 • Iron, Steel and Silver characters get the second scroll for Teleport-Holla, Teleport-Vahzl and Teleport-Yhoat too, for the squad. Already finished the quest? It comes the next time you change areas.
 • Throwing away part of a stack throws away only that part.
@@ -100,6 +108,11 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • XITrove: Stop stays in view during a long sale, and the count shows how many pieces are listed.
 • The Graphics page keeps a change you made when you close the launcher without pressing PLAY.
 • PLAY stops with a clear message when the Ashita profile would open PlayOnline, not the game.
+• A game password that begins with a minus sign works, and new ones never start with it.
+• When Windows blocks the map server's port, PLAY says so before the world starts.
+• Autobox: both condition slots offer your own HP, MP and TP, and all eight mechanics. With two game windows open, MY AUTO off stays off in the window you switched it off in.
+• Linux: the game starts from a second drive again, and the screen size is read once more right before it opens.
+• XIFO Hub on Android: a Soft Keyboard button you pick stays picked, and the phone's world counts as ready only when all of it runs. Update the phone tools once.
 • When Ashita can't attach itself to the game, the launcher says so and what to try. Thanks Dexee.
 • If a game start fails at DirectX, the launcher also says when Shaders or DLSS 5 are on, so you know what to try first. Thanks Dexee.
 • Playing your own installed game? PLAY now says when PlayOnline's settings in Windows are broken and which one it is. Thanks Dexee.
