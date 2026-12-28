@@ -6530,6 +6530,7 @@ class App(tk.Tk):
             import launcher_game as lg
             if lg.start_switch(HERE, cfg, run_elevated, is_running=lambda: core.is_running("xiloader")):
                 self.say("Pointed PlayOnline at XI: Forever Offline's copy of the game (put back when the game closes).")
+        self.check_pol()
         # (2026-12-17, redhairss) the VanaCore switch (launcher_vanacore.py): off or not installed, and this is False
         vana = self.start_vanacore(boot)
         if vana and not self.loader_started():
@@ -6546,7 +6547,7 @@ class App(tk.Tk):
             if not self.loader_started():
                 error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
                 if error:
-                    raise RuntimeError(error)
+                    raise RuntimeError(error + core.graphics_hint(HERE, error))
                 raise RuntimeError("The game loader never started. If PlayOnline opened, close it without signing in. "
                                    "Check that the selected Ashita profile starts xiloader.exe.\n\nAshita said:\n"
                                    + core.tail(os.path.join(LOGS, "ashita.log")))
@@ -6868,6 +6869,23 @@ class App(tk.Tk):
         except Exception as e:
             self.say(f"Could not set the PlayOnline language ({e}).")
 
+    def check_pol(self):
+        """(2026-12-27, Dexee) A player's own installed game: a broken PlayOnline registration is named before the start.
+        PLAY goes on all the same. Not while Ashita's Sandbox answers the game's registry questions itself."""
+        self.pol_trouble = ""
+        try:
+            import launcher_game as lg
+            if not lg.windows_sandbox_wanted(HERE, self.cfg):
+                self.pol_trouble = lg.pol_trouble(self.cfg)
+        except Exception as e:
+            self.say(f"Could not check PlayOnline's settings in Windows ({e}).")
+        if self.pol_trouble:
+            self.say_pol_trouble()
+
+    def say_pol_trouble(self):
+        self.say(f"PlayOnline's settings in Windows look broken: {self.pol_trouble}. The game may close right after it "
+                 "starts. Installing PlayOnline again puts them right.")
+
     def explain_quick_close(self, began, appdata=None, launched_at=None):
         """(2026-11-22) A game that closes within a minute of starting says nothing about why: the loader's own log does.
         Its lines go into the launcher's log, and a copy of that log into the logs folder for a bug report."""
@@ -6881,10 +6899,13 @@ class App(tk.Tk):
             if launched_at is not None:
                 error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
                 if error:
-                    self.say(error)
+                    self.say(error + core.graphics_hint(HERE, error))
                     return
             path, text = core.loader_log_since(began - 90, appdata)
-            for line in core.why_game_closed(seconds, text, windows=linux is None):
+            if getattr(self, "pol_trouble", ""):
+                self.say_pol_trouble()
+            ran = bool(core.ashita_session_log(self.ashita, launched_at))
+            for line in core.why_game_closed(seconds, text, windows=linux is None, ashita_ran=ran):
                 self.say(line)
             if path:
                 shutil.copyfile(path, os.path.join(LOGS, "xiloader-last.log"))
@@ -6941,7 +6962,7 @@ class App(tk.Tk):
             if exited or timed_out:
                 error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
                 if error:
-                    raise RuntimeError(error)
+                    raise RuntimeError(error + core.graphics_hint(HERE, error))
             if exited:
                 if IS_MAC:
                     raise RuntimeError("Ashita closed before xiloader started. See logs/ashita.log and logs/proton-setup.log.")

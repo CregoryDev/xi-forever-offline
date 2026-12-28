@@ -512,10 +512,12 @@ def ashita_start_error(ashita_dir, launched_at, cli_log=None):
     return ashita_session_error(ashita_dir, launched_at) or ashita_attach_error(cli_log, launched_at)
 
 
-def ashita_session_error(ashita_dir, launched_at):
-    """ashita_start_error for Ashita's session log (Ashita/logs/<date> <time>.txt)."""
+def ashita_session_log(ashita_dir, launched_at):
+    """Ashita's newest session log (Ashita/logs/<date> <time>.txt) written since launched_at, or ''."""
+    if not ashita_dir or launched_at is None:
+        return ""
+    newest = None
     try:
-        newest = None
         with os.scandir(os.path.join(ashita_dir, "logs")) as entries:
             for entry in entries:
                 if not re.fullmatch(r"\d{2}_\d{2}_\d{4} \d{2}\.\d{2}\.\d{2}\.txt", entry.name, re.I):
@@ -525,9 +527,18 @@ def ashita_session_error(ashita_dir, launched_at):
                 written = entry.stat().st_mtime
                 if written >= launched_at:
                     newest = max(newest or (written, entry.path), (written, entry.path))
-        if newest is None:
-            return ""
-        with open(newest[1], "rb") as handle:
+    except OSError:
+        return ""
+    return newest[1] if newest else ""
+
+
+def ashita_session_error(ashita_dir, launched_at):
+    """ashita_start_error for Ashita's session log."""
+    path = ashita_session_log(ashita_dir, launched_at)
+    if not path:
+        return ""
+    try:
+        with open(path, "rb") as handle:
             handle.seek(max(0, handle.seek(0, os.SEEK_END) - 65536))
             tail = handle.read(65536).decode("utf-8", "replace")
     except OSError:
@@ -548,15 +559,19 @@ def ashita_session_error(ashita_dir, launched_at):
     return ""
 
 
-def why_game_closed(seconds, loader_log, windows=True):
+def why_game_closed(seconds, loader_log, windows=True, ashita_ran=False):
     """Lines for the launcher's log when the game closed soon after it started. Nothing on screen says why: the
     loader's window closes with it, and FINAL FANTASY XI itself gives up without a message. loader_log: xiloader's own
-    log of this start ('' when it wrote none)."""
+    log of this start ('' when it wrote none). ashita_ran: Ashita wrote a session log in this start, so the loader did run
+    and its runtime is there (Dexee, 2026-12-27: players were sent to the Visual C++ download for nothing)."""
     lines = [f"The game closed {int(seconds)} seconds after it started."]
     rows = [row.strip() for row in loader_log.splitlines() if row.strip()]
     said = [re.sub(r"^\[[^\]]*\]\s*", "", row) for row in rows]
     trouble = [row for row in said if any(mark in row.lower() for mark in LOADER_TROUBLE)]
-    if not rows:
+    if not rows and ashita_ran:
+        lines.append("Ashita was running inside the game loader (xiloader), and it closed before the loader wrote its own log. "
+                     "If it keeps happening, use SYSTEM > Logs > Bundle logs and send the zip with your report.")
+    elif not rows:
         lines.append("The game loader (xiloader) wrote no log of this start, so it stopped before it could do anything."
                      + (" The usual cause is an old or missing Microsoft Visual C++ runtime (x86): install "
                         "https://aka.ms/vc14/vc_redist.x86.exe and press PLAY again. An antivirus that removed or "
@@ -2757,6 +2772,36 @@ def gfx_guess_sources():
 
 def _off(path):
     return path + ".off"
+
+
+def shaders_on(here):
+    """The names of dgVoodoo's and ReShade's DLLs the Shaders page put beside the game loader and that are switched on."""
+    state = gfx_load(here)
+    return [n for n in state["installed"]["files"]
+            if n in GFX_HOOK_DLLS and state["target"] and os.path.isfile(os.path.join(state["target"], n))]
+
+
+def dlss5_on(here):
+    """None while DLSS 5 is not installed, else whether its switch is on (launcher_dlss5.py's dlss5.json)."""
+    try:
+        with open(os.path.join(here, "dlss5.json"), encoding="utf-8") as handle:
+            state = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return bool(state.get("enabled", True)) if isinstance(state, dict) and state else None
+
+
+def graphics_hint(here, error):
+    """(2026-12-27, Dexee) One more sentence for a start that failed at DirectX: the launcher's own graphics files that sit
+    beside the game loader, by page. They work for many players, so they are only named, never switched off."""
+    if "DirectX startup" not in error and "could not attach itself" not in error:
+        return ""
+    if dlss5_on(here) is not None:
+        return " DLSS 5 is installed here: if nothing else helps, try once without it (OPTIONS > DLSS 5, Remove)."
+    names = shaders_on(here)
+    if names:
+        return f" Shaders are on here ({', '.join(names)}): try once with them off (OPTIONS > Shaders)."
+    return ""
 
 
 def gfx_install(here, state, reset_settings=False):

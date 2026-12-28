@@ -589,11 +589,14 @@ def quote(value):
     return "'" + str(value).replace("\\", "\\\\").replace("'", "''") + "'"
 
 
+# (2026-12-27, Dexee) every new world: utf8mb4, on Windows too since now (Linux from the start). The server warns about
+# MariaDB's own default, latin1. A Windows world that is there already keeps what it has.
+DB_CHARSET = " CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci"
+
+
 def create_database(mariadb_dir, port, root_password, db_password, run=subprocess.run):
-    # Linux: utf8mb4 from the start (the server warns about latin1, MariaDB's own default; Windows installs unchanged)
-    charset = "" if IS_WINDOWS else " CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci"
     sql(mariadb_dir, port, "root", root_password,
-        f"CREATE DATABASE IF NOT EXISTS `{DB_NAME}`{charset}; "
+        f"CREATE DATABASE IF NOT EXISTS `{DB_NAME}`{DB_CHARSET}; "
         f"CREATE USER IF NOT EXISTS {quote(DB_USER)}@'localhost' IDENTIFIED BY {quote(db_password)}; "
         f"CREATE USER IF NOT EXISTS {quote(DB_USER)}@'127.0.0.1' IDENTIFIED BY {quote(db_password)}; "
         f"GRANT ALL PRIVILEGES ON `{DB_NAME}`.* TO {quote(DB_USER)}@'localhost'; "

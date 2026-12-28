@@ -1179,6 +1179,46 @@ def registered(cfg, reg=None):
     return _same(reg.get(r"SOFTWARE\PlayOnlineUS\InstallFolder", "0001"), ffxi) and _inside(main_dll, (ffxi,))
 
 
+def pol_trouble(cfg, reg=None):
+    """(2026-12-27, Dexee) A player who uses the installed game as it is (no copy): what is wrong with the two PlayOnline
+    values the game loader reads, or ''. They are InstallFolder's 1000 (the viewer's folder) and polcore's class. The rest
+    of the launcher only looks at FINAL FANTASY XI's own folder, so a good game with a broken PlayOnline passed every check
+    and closed within seconds. Only reads, and only the 32-bit view. '' too when one of the languages is whole and the
+    game's own language is not known, because the loader then takes that one."""
+    if cfg.get("game_copy"):
+        return ""
+    reg = reg or registry()
+
+    def wrong(lang):
+        path = rf"SOFTWARE\{LANG_KEY[lang]}\InstallFolder"
+        viewer = reg.get(path, "1000")
+        where = rf"HKEY_LOCAL_MACHINE\{path}, value 1000"
+        if viewer is None or viewer == "":
+            return f"the PlayOnline folder is missing ({where})"
+        if not isinstance(viewer, str) or len(viewer) >= 260:
+            return f"the PlayOnline folder is not written as a folder's name ({where})"
+        if not os.path.isdir(viewer.replace("\\", os.sep)):
+            return f"the PlayOnline folder it names is not there: {viewer} ({where})"
+        path = rf"SOFTWARE\Classes\CLSID\{POLCORE_CLSID[lang]}\InprocServer32"
+        where = f"HKEY_LOCAL_MACHINE\\{path}"
+        dll = reg.get(path, "")
+        dll = dll.strip().strip('"') if isinstance(dll, str) else dll
+        if not dll or not isinstance(dll, str):
+            return f"{POLCORE_DLL[lang]}, a part of PlayOnline, is not registered ({where})"
+        if not (ntpath.splitdrive(dll)[0] or os.path.isabs(dll)):
+            return f"the entry for {POLCORE_DLL[lang]}, a part of PlayOnline, is not a full path: {dll} ({where})"
+        if not os.path.isfile(dll.replace("\\", os.sep)):
+            return f"{POLCORE_DLL[lang]}, a part of PlayOnline, is not where it should be: {dll} ({where})"
+        return ""
+
+    lang = install_lang(cfg, reg)
+    if lang not in LANG_KEY:
+        if any(not wrong(each) for each in LANG_KEY):
+            return ""
+        lang = "US"
+    return wrong(lang)
+
+
 def register_import(reg_file, run=subprocess.run):
     """(elevated) reg import into the 32-bit view; writes <reg_file>.done with the exit code."""
     result = run(["reg", "import", reg_file, "/reg:32"], capture_output=True, text=True)

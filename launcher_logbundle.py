@@ -11,7 +11,8 @@ One button makes one zip a player can drop into Discord when a dev asks for thei
   ashita\crash\*.dmp             the newest crash dump anywhere in the Ashita folder, when there is one
   vanacore\logs\...              VanaCore's own newest logs, for a player who runs the game through it (a login in them is
                                  blanked). Never the rest of its folder: vanacore.ini holds the password
-  about.txt                      when the bundle was made, the version, Windows, and what was cut short
+  about.txt                      when the bundle was made, the version, Windows, the client, whose game, shaders and
+                                 DLSS 5 on or off, and what was cut short
 (2026-12-16, the user) no rates.json: the devs ask for it when they need it. Never config.json (the database password). The files go in as they are.
 The zip goes to <kit>\reports (the newest few are kept) and that folder opens with it selected.
 (2026-12-18, tealeah's 200 MB bundle) World Monitor keeps its caches in logs (map pictures, item icons, update backups):
@@ -144,9 +145,9 @@ def vanacore_folder(kit, cfg, logs_dir=None):
 
 
 def make_bundle(kit, server_dir, logs_dir=None, out_dir=None, now=None, ashita_dir=None, mariadb_dir=None,
-                vanacore_dir=None):
+                vanacore_dir=None, setup=None):
     """Makes the zip. Returns (path of the zip, [lines for about.txt]). vanacore_dir: see vanacore_folder; without it
-    the bundle is an Ashita player's."""
+    the bundle is an Ashita player's. setup: setup_lines(), for about.txt."""
     logs_dir = logs_dir or os.path.join(kit, "logs")
     out_dir = out_dir or reports_dir(kit)
     now = time.localtime() if now is None else now
@@ -220,12 +221,25 @@ def make_bundle(kit, server_dir, logs_dir=None, out_dir=None, now=None, ashita_d
                  "Made: " + time.strftime("%Y-%m-%d %H:%M:%S", now),
                  "Version: " + version_of(kit),
                  "System: " + platform.platform(),
+                 *(setup or []),
                  ""] + notes
         archive.writestr("about.txt", "\n".join(about) + "\n")
 
     os.replace(partial, path)
     prune(out_dir)
     return path, notes
+
+
+def setup_lines(kit, cfg):
+    """(2026-12-27, Dexee) What a client problem is asked about first, as plain words for about.txt. Never the files behind
+    it: config.json holds the database's password and the game login, and the others hold folder names."""
+    import launcher_core as core
+    dlss5 = core.dlss5_on(kit)
+    return ["Client: " + ("VanaCore" if str(cfg.get("game_client") or "").lower() == "vanacore" else "Ashita"),
+            "Game: " + ("downloaded by the launcher" if cfg.get("game_own_install") else
+                        "the launcher's copy of an installed game" if cfg.get("game_copy") else "the player's own installed game"),
+            "Shaders: " + (", ".join(core.shaders_on(kit)) or "off"),
+            "DLSS 5: " + ("not installed" if dlss5 is None else "on" if dlss5 else "installed, off")]
 
 
 def add_database_log(archive, add, mariadb_dir):

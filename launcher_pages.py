@@ -1272,7 +1272,8 @@ class LogsPage(w.ScrollPage):
                 done["result"] = lb.make_bundle(G.HERE, app.cfg.get("server_dir", os.path.join(G.HERE, "server")),
                                                 logs_dir=G.LOGS, ashita_dir=app.cfg.get("ashita_dir"),
                                                 mariadb_dir=app.cfg.get("mariadb_dir"),
-                                                vanacore_dir=lb.vanacore_folder(G.HERE, app.cfg, G.LOGS))
+                                                vanacore_dir=lb.vanacore_folder(G.HERE, app.cfg, G.LOGS),
+                                                setup=lb.setup_lines(G.HERE, app.cfg))
             except Exception as e:
                 done["error"] = e
 

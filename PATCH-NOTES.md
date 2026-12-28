@@ -55,6 +55,9 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • The Graphics page keeps a change you made when you close the launcher without pressing PLAY.
 • PLAY stops with a clear message when the Ashita profile would open PlayOnline, not the game.
 • When Ashita can't attach itself to the game, the launcher says so and what to try. Thanks Dexee.
+• If a game start fails at DirectX, the launcher also says when Shaders or DLSS 5 are on, so you know what to try first. Thanks Dexee.
+• Playing your own installed game? PLAY now says when PlayOnline's settings in Windows are broken and which one it is. Thanks Dexee.
+• Bundle logs also says which client you use, whose copy of the game it is, and whether Shaders and DLSS 5 are on. Your passwords stay out, as before.
 • Zones of expansions that are switched off no longer load with your world, so it uses less memory and processor time. Thanks Meli.
 • After you stop hosting, PLAY checks that your whole world is back on this PC and finishes the change if it was cut short.
 • Visiting another world never writes over your own Ashita profile.
