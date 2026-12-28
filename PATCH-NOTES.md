@@ -54,6 +54,10 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • In the game too: turn on the chocobo add-on in OPTIONS > Addons and type /chocobo.
 • The New 3DS companion shows your chocobo too: pair it, open Me and press B. It is there to look at only; care for your bird in XIFO or in the game.
 
+### Valkurm Dunes, the new default look
+• The launcher opens in Valkurm Dunes: real screenshots of the beach, the parties, the boat and the goblin train, with its own buttons and a goblin running along while your world loads. Its song is "{Raise} {please}" from The Dunes by J-NULL and NØX.
+• Picked another theme? You keep it. Valkurm Dunes, Plume de Chocobo and, until 31 December, Starlight are all in OPTIONS > Theme.
+
 ### Launcher and app
 • PLAY after START WORLD uses the Graphics page as it is now, and VanaCore follows the launcher's window mode and size.
 • Craftzilla in XIFO shows what still has to be sent and what waits for your world to start, and never sends the same crafts twice.
@@ -83,12 +87,15 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • The launcher looks for the running game in a lighter way, without starting a Windows tool every two seconds. Thanks Meli.
 • World Monitor knows the newest monsters.
 • XIFO: the tool gear page no longer mixes up two characters' gear.
+• XIFO: at skill 100, fishing and crafting no longer send you to a guild test that isn't there. Veteran (100) is the top rank.
 • Linux: an update is offered once both the launcher and the server are ready, not one before the other.
 • Linux: the AI model's status is read from the right folder, so it does not ask to download it again.
 
-### VanaSync 0.20.0
-• Boss Encounter Melodies: pick the music for the Shadow Lord (nation mission 5-2) and Guivre from any track in your library, one for the whole fight or one for each of the Shadow Lord's two forms. It starts as you enter the battlefield, and the in-game icon shows a skull.
-• It is off until you turn it on: VanaSync > Game Sync > Boss Encounter Melodies. J-NULL and NØX's own boss themes come later.
+### VanaSync 0.21.0
+• Boss Chronicles Vol. 01, J-NULL and NØX's own boss music: "The Tunnels Have Teeth" for Guivre, and "A Throne Built on Sorrow" and "When the Crown Breaks" for the Shadow Lord's two forms in nation mission 5-2. It starts as you enter the battlefield, and the in-game icon shows a skull.
+• It is off until you turn it on: VanaSync > Game Sync > Boss Encounter Melodies. You can also pick any track in your library, one for the whole fight or one for each form.
+• New Boss Victory Fanfare, off by default: a short fanfare after you win, 2.5 seconds later or as long as you like.
+• The album is in Playlist Mode here and in XIFO. Radio does not play it, so it stays a surprise.
 
 ## v0.5.9 · 27 December 2026
 

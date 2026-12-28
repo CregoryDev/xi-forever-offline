@@ -712,10 +712,14 @@ class PlayPage:
         scale = self.quick_scale()
         if scale >= 0.99 or pictures.get("normal") is None:
             return pictures
+        import io
         from PIL import Image, ImageTk
         out = {}
-        for key, ending in (("normal", ""), ("hover", "_hover"), ("off", "_off")):
-            with Image.open(os.path.join(G.ASSETS, "ui", "start_world" + ending + ".png")) as im:
+        # Preserve the active theme's artwork when the compact layout scales START WORLD.
+        for key, picture in pictures.items():
+            picture = picture or pictures["normal"]
+            data = picture.tk.call(str(picture), "data", "-format", "png")
+            with Image.open(io.BytesIO(data)) as im:
                 size = (round(im.width * scale), round(im.height * scale))
                 out[key] = ImageTk.PhotoImage(im.convert("RGBA").resize(size, Image.LANCZOS))
         self.app._images.extend(out.values())
@@ -867,15 +871,21 @@ class PlayPage:
                 else:
                     app.stop_btn.pack_forget()
                     app.play_btn.pack(side="left", padx=(0, 18), before=self.dual_spot())
+            # START WORLD enables PLAY and STOP immediately. Leave space for
+            # Valkurm's short finale before restoring the recent character.
+            progress = app.progress
+            bursting = (waiting and isinstance(progress, w.SceneLoader)
+                        and getattr(progress.journey, "bomber", None) is not None
+                        and progress.done and progress.index < progress.ARRIVAL_END)
             try:
-                self.show_quick(busy, waiting)
+                self.show_quick(busy, waiting and not bursting)
                 if self.ticks % 7 == 0 and self.quick is not None:
                     self.refresh_recent()
             except Exception:
                 if not getattr(self, "quick_failed", False):
                     self.quick_failed = True
                     log_problem("The character card beside PLAY could not be drawn")
-            busy = busy and not waiting
+            busy = busy and (not waiting or bursting)
             try:
                 updating = self.show_progress(running, busy)
             except Exception:

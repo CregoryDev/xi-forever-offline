@@ -6373,7 +6373,7 @@ class App(tk.Tk):
     def run_world_only(self):
         self.say("Another game client can log in at 127.0.0.1 with your game account "
                  f"({self.cfg.get('game_user', '')}).")
-        ready = "Your world is up. PLAY or your character's card goes in, STOP closes it."
+        ready = "The world is running without the game. PLAY or your character's card goes in, STOP closes it."
         self.world_game = False
         self.say(ready)
         self.world_waiting = True
