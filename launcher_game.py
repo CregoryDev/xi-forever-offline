@@ -529,19 +529,39 @@ def apply_boot_lang(boot_ini, lang):
     header = re.compile(r"(?im)^[ \t]*\[([^\]\r\n]+)\]")
     sections = {m[1].strip().lower() for m in header.finditer(text)}
     section, changed = "", []
+    viewer_start, viewer_key, saw_command = None, False, False
+    newline = "\r\n" if "\r\n" in text else "\n"
     for line in text.splitlines(keepends=True):
         marker = header.match(line)
         if marker:
             section = marker[1].strip().lower()
+            if section == "ashita.language" and viewer_start is None:
+                viewer_start = len(changed) + 1
         elif section == "ashita.boot" or (not section and "ashita.boot" not in sections):
+            if section and loader.match(line):
+                saw_command = True
             line = loader.sub(command, line)
         if section == "ashita.language" or (not section and "ashita.language" not in sections):
+            if section and re.match(r"(?i)^[ \t]*playonline[ \t]*=", line):
+                viewer_key = True
             line = viewer.sub(lambda m: m.group(1) + BOOT_LANG[lang], line)
         changed.append(line)
+    # Imported EU/JP profiles can lack the viewer key entirely. Setting --lang alone leaves
+    # Ashita free to open a different viewer. Leave custom values and unsectioned files alone.
+    if saw_command and lang != "US" and not viewer_key:
+        if viewer_start is None:
+            if not changed[-1].endswith(("\r", "\n")):
+                changed[-1] += newline
+            changed.append("[ashita.language]" + newline)
+            viewer_start = len(changed)
+        if not changed[viewer_start - 1].endswith(("\r", "\n")):
+            changed[viewer_start - 1] += newline
+        changed.insert(viewer_start, "playonline = " + BOOT_LANG[lang] + newline)
     new = "".join(changed)
     if new == text:
         return False
-    if not os.path.exists(boot_ini + BOOT_LANG_BACKUP):
+    # The generated Hub profile is disposable. A language backup would retain a visit ticket after logout.
+    if os.path.basename(boot_ini).lower() != "xiforever-coop.ini" and not os.path.exists(boot_ini + BOOT_LANG_BACKUP):
         shutil.copyfile(boot_ini, boot_ini + BOOT_LANG_BACKUP)
     with open(boot_ini, "w", encoding="utf-8", newline="") as handle:
         handle.write(new)

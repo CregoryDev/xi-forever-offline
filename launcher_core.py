@@ -723,13 +723,15 @@ def check_offline_boot(ashita_dir, boot):
                     in_boot = bool(re.match(r"^\[\s*ashita\.boot\s*\]", key, re.I))
                 elif in_boot and key.strip().lower() == "file":
                     # Some custom loaders are called bootloader\pol.exe. Leave those alone.
-                    target = value.partition(";")[0].strip().strip('"').strip()
+                    # Ashita accepts both kinds of inline note, including after quoted targets.
+                    marked = re.match(r'''^\s*(?:"([^"]*)"|'([^']*)'|([^;#]*))''', value)
+                    target = next((s.strip() for s in marked.groups() if s is not None), "")
                     if not target:
                         break
                     found = True
-                    parts = ntpath.normpath(target).lower().split("\\")
+                    parts = [s.rstrip(" .") for s in ntpath.normpath(target).lower().split("\\")]
                     viewer = len(parts) == 1 or parts[-2] == "playonlineviewer"
-                    if viewer and parts[-1] in ("pol.exe", "polboot.exe"):
+                    if viewer and parts[-1] in ("pol", "pol.exe", "polboot", "polboot.exe"):
                         raise RuntimeError("The selected Ashita boot profile points to PlayOnline. Offline PLAY needs "
                                            "xiloader.exe. Check the file setting under [ashita.boot] in the offline "
                                            "profile. Do not sign in or share the profile, which contains your login.")

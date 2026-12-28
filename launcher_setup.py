@@ -729,9 +729,10 @@ def custom_inventory_problem(cfg, log=print, run=subprocess.run):
         return None
     # Keep legacy cartridges too. A saved item can occupy a slot even if
     # it is no longer offered. Match the server's custom item_basic rows.
+    weapons = {23030, 23031, 23032, 23033}  # standalone weapons, Ferrywake and ForeverPole
     known = {
         *range(8100, 8114),             # Crystal Boy and cartridges through Spire Recollection
-        23030, 23031, 23032, 23033,     # standalone weapons, Ferrywake and ForeverPole
+        *weapons,
         23867, 23868, 23869, 23875,     # patch, jeans, gloves and whistle
         *PANKRATION_RINGS,              # Pankration skill and experience rings
         25723, 25725,                   # polo and beta shirt
@@ -747,12 +748,15 @@ def custom_inventory_problem(cfg, log=print, run=subprocess.run):
         # An interrupted import can leave the name present but the corresponding
         # equipment row absent. Only rings have an automatic restore here.
         # Report other owned wearables without touching the saved inventory.
-        wearables = PANKRATION_RINGS | {23867, 23868, 23869, 23875, 25723, 25725}
+        wearables = PANKRATION_RINGS | weapons | {23867, 23868, 23869, 23875, 25723, 25725}
 
         def exists_for(column):
+            # A weapon can have a name and equipment slot but still lack its weapon-specific row.
             return ("(b.itemid IS NOT NULL AND (b.itemid NOT IN (%s) OR EXISTS "
-                    "(SELECT 1 FROM item_equipment e WHERE e.itemId = %s)))" %
-                    (",".join(map(str, sorted(wearables))), column))
+                    "(SELECT 1 FROM item_equipment e WHERE e.itemId = %s)) "
+                    "AND (b.itemid NOT IN (%s) OR EXISTS "
+                    "(SELECT 1 FROM item_weapon w WHERE w.itemId = %s)))" %
+                    (",".join(map(str, sorted(wearables))), column, ",".join(map(str, sorted(weapons))), column))
 
         defined = ("SELECT b.itemid FROM item_basic b WHERE b.itemid IN (%s) AND " %
                    ",".join(map(str, sorted(known)))) + exists_for("b.itemid")

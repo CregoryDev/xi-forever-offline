@@ -2322,6 +2322,7 @@ class ControllerTab(tk.Frame):
         self.background = tk.BooleanVar(value=values["background"])
         self.invert = tk.BooleanVar(value=values["invert_camera"])
         self.chosen = dict(values["buttons"])          # slot -> button id the player changed
+        self.direct_only = dict(values["direct_only"])
         self.action_vars = {}
 
         def check(parent, text, var, command=None):
@@ -2346,7 +2347,7 @@ class ControllerTab(tk.Frame):
         box.pack(side="left", padx=6)
         box.bind("<<ComboboxSelected>>", self.kind_changed)
         check(left, "Use a controller (off: keyboard only, and no controller search, which can stutter)", self.enabled)
-        self.steam_box = check(left, "PlayStation pad through Steam Input or DS4Windows", self.steam, self.layout_changed)
+        self.steam_box = check(left, "PlayStation pad through Steam Input or DS4Windows", self.steam, self.steam_changed)
         check(left, "Confirm with the right face button (Nintendo's A, Japanese style)", self.confirm_right, self.layout_changed)
         check(left, "Vibration", self.vibration)
         check(left, "Controller works while the game is in the background", self.background)
@@ -2382,7 +2383,7 @@ class ControllerTab(tk.Frame):
                   "steam_input": self.steam.get(), "confirm_right": self.confirm_right.get(),
                   "vibration": self.vibration.get(), "background": self.background.get(),
                   "invert_camera": self.invert.get(), "buttons": dict(self.chosen), "applied": self.applied,
-                  "stutter_ask_off": self.stutter_ask_off}
+                  "direct_only": dict(self.direct_only), "stutter_ask_off": self.stutter_ask_off}
         return gp.clean(values)
 
     def kind_changed(self, _event=None):
@@ -2391,6 +2392,18 @@ class ControllerTab(tk.Frame):
         if kind not in ("ps4", "ps5"):
             self.steam.set(False)
         self.chosen = {}                                            # button numbers differ between pads
+        self.direct_only = {}
+        self.layout_changed()
+
+    def steam_changed(self):
+        # Translate before collect() validates button numbers against the new layout.
+        steam = self.steam.get()
+        if steam:
+            self.direct_only = {slot: n for slot, n in self.chosen.items() if n in (12, 13)}
+        self.chosen = gp.playstation_layout_buttons(self.chosen, steam)
+        if not steam:
+            self.chosen.update(getattr(self, "direct_only", {}))
+            self.direct_only = {}
         self.layout_changed()
 
     def layout_changed(self):
@@ -2408,13 +2421,16 @@ class ControllerTab(tk.Frame):
         if kind in ("switch", "switch2"):
             text = "Nintendo controllers need Steam Input (or BetterJoy for the Switch 1 Pro), which makes them act like an Xbox pad."
         elif kind in ("ps4", "ps5") and not values["steam_input"]:
-            text = "Plugged in directly, on Sony's own driver. If it goes through Steam or DS4Windows, tick that box above."
+            text = "For a direct USB or Bluetooth connection, leave the Steam Input box clear. Tick it only when Steam Input or DS4Windows presents the controller as an Xbox pad."
+        elif kind in ("ps4", "ps5"):
+            text = "Steam Input uses the Xbox layout. Direct PS and touchpad bindings are unavailable in this mode."
         else:
             text = "On the Steam Deck, keep Xbox: Steam Input makes its controls act like an Xbox pad."
         self.hint.configure(text=text)
         self.refresh()
 
     def button_changed(self, slot):
+        getattr(self, "direct_only", {}).pop(slot, None)
         wanted = self.action_vars[slot].get()
         button = next((b for b, n in self.names.items() if n == wanted), gp.NONE)
         if button == gp.default_buttons(self.collect()).get(slot, gp.NONE):
@@ -2423,6 +2439,7 @@ class ControllerTab(tk.Frame):
             self.chosen[slot] = button
 
     def reset_buttons(self):
+        self.direct_only = {}
         self.chosen = {}
         self.layout_changed()
 
@@ -6203,6 +6220,19 @@ class App(tk.Tk):
                     raise RuntimeError("Co-op could not verify the world's saved hosting address. "
                                        "Check the co-op settings and try PLAY again before joining.") from e
                 self.say(f"Co-op: could not set up hosting ({e}) - starting as a private world.")
+        elif os.path.isfile(os.path.join(HERE, "coop.json")):
+            # The optional Co-op tab can fail to load. A pending switch back to private still has to
+            # run before xi_map reads its routes. Never start a public world without its host service.
+            import launcher_coop as co
+            settings = co.load_settings(HERE)
+            if settings.get("enabled") and settings.get("hosting") and settings.get("address"):
+                raise RuntimeError("The Co-op page is unavailable. Reopen the launcher to verify hosting before PLAY.")
+            if settings.get("zoneip_set") or settings.get("zoneip_pending"):
+                try:
+                    co.prepare_world(cfg, HERE, settings, log=self.say)
+                except Exception as e:
+                    raise RuntimeError("Co-op could not restore the private zone address. Check the server folder "
+                                       "and retry PLAY before joining.") from e
 
         try:                               # (2026-11-30, Billy, Kroked) files an older server version left behind
             import launcher_update
@@ -6990,6 +7020,7 @@ class App(tk.Tk):
         self.logfiles.append(alog)
         boot = getattr(self, "launch_boot", None) or cfg.get("ashita_boot", core.DEFAULT_BOOT)
         self.launch_boot = None
+        core.check_offline_boot(self.ashita, boot)
         try:
             lang = linux.apply_boot_lang(os.path.join(self.ashita, "config", "boot", boot), linux.game_lang(cfg))
             if lang != "US":
@@ -7173,12 +7204,13 @@ class App(tk.Tk):
     def launch_extra(self, boot, log_name):
         """Opens one more game window with the given boot file, next to the one already running."""
         cli = os.path.join(self.ashita, "Ashita-cli.exe")
-        if linux is None:
-            core.check_offline_boot(self.ashita, boot)
+        core.check_offline_boot(self.ashita, boot)
         self.fix_shot_dir(boot)
         log = open(os.path.join(LOGS, log_name), "wb")
         try:
             if linux is not None:
+                path = os.path.join(self.ashita, "config", "boot", boot)
+                linux.apply_boot_lang(path, linux.game_lang(self.cfg))
                 process = linux.start_game(HERE, self.cfg, self.ashita, boot, log)
             else:
                 self.apply_game_lang(boot)
