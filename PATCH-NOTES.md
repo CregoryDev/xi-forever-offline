@@ -76,6 +76,13 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Called mates are ignored by monsters and pass on drops from the moment they appear, if you set them that way. A bot you release loses both.
 • Gambits: the weapon skill list is read again when a mate changes job or level, or when another mate takes its slot.
 • The merits window stays with the mate you picked when your squad changes, and never spends points on another one.
+• A mate that wears your linkpearl shows in the Linkshell menu again after you call it back or it changes zones.
+• Give a mate a pearl from another linkshell and it puts on that one, also when you wear both.
+• A Thief mate told to Steal stays on the monster it set out for, and stops when that monster is gone.
+• Mates leave a sleeping monster for the awake one your plan picked, and leave links alone while the puller is still bringing them in.
+• A puller that was held up on the way out no longer runs after its old target. It waits until your healer is ready.
+• Gambits: type part of a name to find a spell, ability or weapon skill. Press Enter when one is left.
+• A mate's skill list no longer shows two caps after you lower a merit, and never shows the skills of the mate that had the slot before.
 • Squad menu and Squad EXP: an answer that arrives incomplete no longer replaces your squad list, and nothing is asked while you change zones.
 • With Alliances on, a White Mage bot hunting on its own hits its monster again instead of only standing there.
 
@@ -96,6 +103,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Dodmos in Kazham, Rahi Fohlatti in Rabao and Lacia in Mhaura offer or replace the mini tuning fork at the first talk.
 • Class Reunion, Carbuncle Debacle and Tuning Out: the people you need in Windurst answer at the first talk.
 • The Moonlit Path: picking a reward you can't have no longer uses up your Whisper of the Moon.
+• The Holy Crest, Knight Stalker and A Boy's Dream: the people you need in San d'Oria and the Bostaunieux Oubliette answer at the first talk.
+• Admiral's Shield and other shields that only Paladins and Dark Knights can wear here no longer list Warrior in the game's item text.
 • Throwing away part of a stack while the recycle bin is full no longer leaves that stack stuck.
 • Eperdur in Northern San d'Oria starts and ends his quests at the first talk, without his greeting in the way.
 • A party of bots keeps the temporary items it finds in extra treasure caskets.
@@ -145,9 +154,14 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • 3DS setup checks the first area on your SD card and puts it right when it is wrong.
 • Updating the launcher's copy of your game, or running setup again, keeps the macros, screenshots and PlayOnline login of that copy.
 • XITrove waits while you change zones, and checks which world you are in before it sends a deposit.
+• PLAY looks at your game's version again when Steam updated it or you picked another folder, and a game update that was cut off is offered again.
+• An HD pack that stops halfway through installing keeps the files you had.
+• PLAY no longer stops for a port Windows lists as reserved when the port works.
+• Port copes with two zone changes right after each other.
 • Linux: setup finds a game whose main file has its name in small letters, and games on more kinds of drives.
 • Linux: Start GM game and a visit to a friend's world use the right size after you undock.
 • XIFO Hub on Android: Interface Shape works at the first change, and PLAY waits until every part of the phone's world runs. Update the phone tools once.
+• XIFO Hub on Android: the menus keep their size when the screen size changes, and a Soft Keyboard button you set in an older version stays.
 • Automaton attachments can be searched by number, with their cost and the room left shown.
 • XIFO Hub on Android: after you bring a world over, PLAY asks which account is yours, so it can't start an empty one by mistake.
 • When Windows blocks the map server's port, PLAY says so before the world starts.
