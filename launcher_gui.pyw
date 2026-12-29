@@ -1830,10 +1830,11 @@ class RatesTab(tk.Frame):
                        selectcolor=PANEL, activebackground=BG, activeforeground=FG).grid(row=R[0], column=0, columnspan=2, sticky="w", padx=6, pady=2)
         # (XITrove M3) off by default, and not part of the profiles (BOOL_KEYS): a shared set of rates never switches it on
         self.xitrove = tk.BooleanVar(value=bool(rates.get("xitrove", False)))
-        tk.Checkbutton(inner, text="XITrove (test): account storage for 1,000 item stacks, shared by your characters. Off = "
+        tk.Checkbutton(inner, text="Trove: account storage for 1,200 to 3,000 item stacks (by nation rank), shared by your "
+                       "characters, with no limit for crafting materials and crystals. You can craft straight from it. Off = "
                        "nothing is deleted; stored items wait until it is on again. It is checked at every PLAY and stays "
-                       "off when a check fails (the log says why). Use it on ONE PC per character; load the XITrove "
-                       "add-on on the Addons page.",
+                       "off when a check fails (the log says why). Use it on ONE PC per character; its add-on "
+                       "(XITrove on the Addons page) loads with the game.",
                        variable=self.xitrove, bg=BG, fg=FG, selectcolor=PANEL, activebackground=BG, activeforeground=FG,
                        wraplength=520, justify="left").grid(row=R[44], column=0, columnspan=2, sticky="w", padx=6, pady=2)
         # (2026-12-03 evening) level 3, squad bags for the whole world: not released, so no box here; the new Rules page
@@ -3576,11 +3577,11 @@ class UpdatesTab(tk.Frame):
             "Start the world over",
             "This erases EVERYTHING in your world: all your characters, their items and gil, your squad mates, the bot "
             "players, the auction house, linkshells, mail and Hardcore records. Characters away visiting another world "
-            "are erased too. If this world has used XITrove, everything stored in the trove and in squad mates' bags "
+            "are erased too. If this world has used Trove, everything stored in the trove and in squad mates' bags "
             "is erased as well.\n\nKept: your game logins (you sign in as before), the launcher's settings, add-ons and "
             "the character backup files.\n\nA full copy of the old world is saved first (backups\\world, "
-            "db-before-erase-...; for a world that has used XITrove: backups\\db-before-erase-....sql, which only "
-            "XITrove's restore puts back).\n\nType ERASE to start over:", parent=self)
+            "db-before-erase-...; for a world that has used Trove: backups\\db-before-erase-....sql, which only "
+            "Trove's restore puts back).\n\nType ERASE to start over:", parent=self)
         if (typed or "").strip() != "ERASE":
             if typed is not None:
                 messagebox.showinfo("Start the world over", "Nothing was erased (you need to type ERASE).", parent=self)
@@ -5928,7 +5929,7 @@ class App(tk.Tk):
             import launcher_trove
             gate = launcher_trove.gate_before_database(cfg, HERE)
         except Exception as e:
-            self.say(f"XITrove's check before the database start could not be made ({e}).")
+            self.say(f"Trove's check before the database start could not be made ({e}).")
             return
         if not gate["start"]:
             raise RuntimeError(gate["message"])
@@ -5942,7 +5943,7 @@ class App(tk.Tk):
             import launcher_trove
             gate = launcher_trove.start_gate(cfg, HERE, self.rates, log=self.say)
         except Exception as e:
-            self.say(f"XITrove could not be checked ({e}) - it stays off for this session.")
+            self.say(f"Trove could not be checked ({e}) - it stays off for this session.")
             return
         if not gate["start"]:
             raise RuntimeError(gate["message"])
@@ -6266,7 +6267,7 @@ class App(tk.Tk):
             launcher_trove.sync_addon(getattr(self, "scripts", None), self.ashita,
                                       bool(self.rates.get("xitrove")) and getattr(self, "xitrove_ok", False) is True, log=self.say)
         except Exception as e:
-            self.say(f"XITrove: the add-on's load line could not be checked ({e}).")
+            self.say(f"Trove: the add-on's load line could not be checked ({e}).")
         if self.rates.get("bots_head_start") and not self.rates.get("bots_head_start_done"):
             # the one-time bot head start went into bots_config.lua: the server keeps it from here, the switch goes away
             self.rates["bots_head_start"], self.rates["bots_head_start_done"] = False, True
