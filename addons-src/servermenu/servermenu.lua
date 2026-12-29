@@ -864,8 +864,12 @@ local function pump(t)
     end
     local holding = X.probing();
     local pick, refresh, clicked = nil, nil, nil;
+    -- while text is in the chat line, a command of the game or an add-on (/ab, /addon, /autobox) waits by itself. An order said
+    -- in party chat (/p) keeps its place: what you clicked after it goes after it
+    local writing = typing(chatManager());
     for i, item in ipairs(S.queue) do
-        if item.at <= t and not (holding and item.command:find('^/say !') ~= nil) then
+        local waits = writing and not item.command:find('^/say ') and not item.command:find('^/p ');
+        if item.at <= t and not waits and not (holding and item.command:find('^/say !') ~= nil) then
             if item.click and (clicked == nil or item.click < S.queue[clicked].click) then clicked = i; end
             if not pick and not isRefresh(item.command) then pick = i; end
             if not pick then refresh = refresh or i; end
@@ -902,7 +906,9 @@ local function pump(t)
     local typed = chatLine and not (S.channel and S.queue[pick].command:find('^/say !'));
     if typed and t - (S.otherSayAt or -1000) < SAY_GAP then return; end
     local chat = chatManager();
-    if chat == nil or typing(chat) then return; end
+    -- a typed line waits while the chat line is open; one that goes as the packet leaves your text alone
+    local asPacket = packet or (chatLine and not typed);
+    if chat == nil or (typing(chat) and not asPacket) then return; end
     local first = table.remove(S.queue, pick);
     -- (1.83c, plans1) a line that is made as it leaves (a row of a plan's list named by its number then, an order's echo):
     -- onLeave(item) -> the line to send, nil to send it as it is, false to drop it
@@ -945,7 +951,7 @@ local function pump(t)
     end
     -- (1.83a, plans1) a line that was to go as the packet and could not: it waits its turn as a typed chat line (put back at the
     -- front; the menu types from now on until the server says chan again)
-    if packet then
+    if packet or (asPacket and typing(chat)) then
         S.channel = false;
         table.insert(S.queue, 1, first);
         return;
