@@ -2,7 +2,7 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
-## Next update
+## v0.5.10 · 28 December 2026
 
 ### Besieged
 • Defend Al Zahbi alongside the five Serpent Generals, rescue prisoners and recover the Astral Candescence in Mamook, Halvung or Arrapago Reef. The Siege Officer by the Whitegate entrance lets you adjust the next battle. Thanks Ranyxia.
