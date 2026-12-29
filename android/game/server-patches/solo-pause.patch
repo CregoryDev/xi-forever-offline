@@ -314,7 +314,7 @@ index 7e66f84488..fe88dcb9b2 100644
  
      return 0;
 diff --git a/src/map/map_engine.cpp b/src/map/map_engine.cpp
-index eeeb2722b9..160e0ea7b8 100644
+index a336851faf..f273696863 100644
 --- a/src/map/map_engine.cpp
 +++ b/src/map/map_engine.cpp
 @@ -20,6 +20,8 @@
@@ -324,10 +324,10 @@ index eeeb2722b9..160e0ea7b8 100644
 +#include "map_session.h"
 +#include "common/pause_admission.h"
  
- #include "common/debug.h"
- #include "common/huffman.h"
-@@ -73,8 +75,15 @@
- #include "utils/zoneutils.h"
+ #include "map_progress.h"
+
+@@ -78,8 +80,15 @@
+ #include <magic_enum/magic_enum.hpp>
  
  #include <cstdlib>
 +#include <filesystem>
@@ -342,7 +342,7 @@ index eeeb2722b9..160e0ea7b8 100644
  #ifdef _WIN32
  #include <io.h>
  #endif
-@@ -90,6 +99,23 @@ MapEngine::MapEngine(Application& application, MapConfig& config)
+@@ -95,6 +104,23 @@ MapEngine::MapEngine(Application& application, MapConfig& config)
  
  MapEngine::~MapEngine()
  {
@@ -366,8 +366,8 @@ index eeeb2722b9..160e0ea7b8 100644
      networking_->sessions().shutdown();
      itemutils::FreeItemList();
      battleutils::FreeWeaponSkillsList();
-@@ -296,6 +322,10 @@ auto MapEngine::init() -> Task<void>
-         scheduler_.postToWorkerThread(watchdogWatcher());
+@@ -327,6 +353,10 @@ auto MapEngine::init() -> Task<void>
+         scheduler_.postToWorkerThread(sampleProgress());
      }
  
 +#ifndef _WIN32
@@ -377,10 +377,33 @@ index eeeb2722b9..160e0ea7b8 100644
      // If this was a "--rebuild-navmeshes" run, we're using xi_map more like a tool. So, bail
      // out now.
      if (config_.rebuildNavmeshes)
-@@ -325,7 +355,13 @@ auto MapEngine::watchdogUpdater() -> Task<void>
-         // will kill the server from a worker thread.
+@@ -351,7 +381,7 @@ auto MapEngine::init() -> Task<void>
+ // normal work that resumed while the watchdog was flushing the log.
+ auto MapEngine::sampleProgress() -> Task<void>
+ {
+-    map_progress::Sampler sampler{ timer::now(), {} };
++    map_progress::Sampler sampler{ timer::clock::now(), {} };
+     while (!scheduler_.closeRequested())
+     {
+         co_await scheduler_.yieldFor(1s);
+@@ -360,7 +390,12 @@ auto MapEngine::sampleProgress() -> Task<void>
+             co_return;
+         }
+
+-        const auto now       = timer::now();
++        const auto now       = timer::clock::now();
++        if (scheduler_.isSimulationPaused())
++        {
++            sampler = { now, {} };
++            continue;
++        }
+         const auto heartbeat = watchdogLastUpdate_.load();
+         const auto previous  = sampler.previous;
+         if (heartbeat != timer::time_point{} && sampler.due(now, heartbeat))
+@@ -384,7 +419,13 @@ auto MapEngine::watchdogUpdater() -> Task<void>
          // We do this because if the main thread is blocked severely enough to trigger the watchdog,
          // your server is degraded - likely beyond repair.
+         map_progress::mark(map_progress::Step::Heartbeat);
 -        watchdogLastUpdate_ = timer::now();
 +        watchdogLastUpdate_ = timer::clock::now();
 +        if (scheduler_.isSimulationPaused())
@@ -392,7 +415,7 @@ index eeeb2722b9..160e0ea7b8 100644
          co_await scheduler_.yieldFor(kMainThreadBacklogThreshold);
      }
  }
-@@ -342,13 +378,20 @@ auto MapEngine::watchdogWatcher() -> Task<void>
+@@ -401,13 +442,20 @@ auto MapEngine::watchdogWatcher() -> Task<void>
  
      const auto periodMs = (period > 0) ? std::chrono::milliseconds(period) : 2000ms;
  
@@ -415,7 +438,7 @@ index eeeb2722b9..160e0ea7b8 100644
          {
              if (debug::isRunningUnderDebugger())
              {
-@@ -494,3 +537,265 @@ auto MapEngine::config() const -> MapConfig&
+@@ -558,3 +606,265 @@ auto MapEngine::config() const -> MapConfig&
  {
      return config_;
  }
@@ -682,7 +705,7 @@ index eeeb2722b9..160e0ea7b8 100644
 +}
 +#endif
 diff --git a/src/map/map_engine.h b/src/map/map_engine.h
-index 51d174b097..1ed225734c 100644
+index 9bee0ab4b8..e563f14deb 100644
 --- a/src/map/map_engine.h
 +++ b/src/map/map_engine.h
 @@ -26,6 +26,14 @@
@@ -700,7 +723,7 @@ index 51d174b097..1ed225734c 100644
  #include "map_config.h"
  #include "zone.h"
  
-@@ -71,6 +79,16 @@ public:
+@@ -72,6 +80,16 @@ public:
  
      auto persistSweep() -> Task<void>;
  
@@ -717,7 +740,7 @@ index 51d174b097..1ed225734c 100644
      //
      // Commands callbacks
      //
-@@ -109,4 +127,16 @@ private:
+@@ -110,4 +128,16 @@ private:
      std::unique_ptr<IPCClient>     ipcClient_;
      std::atomic<timer::time_point> watchdogLastUpdate_;
      MapConfig&                     config_;
@@ -735,10 +758,10 @@ index 51d174b097..1ed225734c 100644
 +#endif
  };
 diff --git a/src/map/map_networking.cpp b/src/map/map_networking.cpp
-index 22c0839bbf..1eaec6db21 100644
+index 98a9904762..dd338c4868 100644
 --- a/src/map/map_networking.cpp
 +++ b/src/map/map_networking.cpp
-@@ -128,6 +128,12 @@ void MapNetworking::handle_incoming_packet(ByteSpan buffer, const IPP& ipp)
+@@ -135,6 +135,12 @@ void MapNetworking::handle_incoming_packet(ByteSpan buffer, const IPP& ipp)
  {
      TracyZoneScoped;
  
@@ -752,10 +775,10 @@ index 22c0839bbf..1eaec6db21 100644
      MapSession* PSession = mapSessions_.getSessionByIPP(ipp);
  
 diff --git a/src/map/map_session_container.cpp b/src/map/map_session_container.cpp
-index 4edc4e9331..8160f7d741 100644
+index 41ae0f304c..860fa85bee 100644
 --- a/src/map/map_session_container.cpp
 +++ b/src/map/map_session_container.cpp
-@@ -57,6 +57,11 @@ auto MapSessionContainer::createPendingSession(uint32 charId) -> MapSession*
+@@ -58,6 +58,11 @@ auto MapSessionContainer::createPendingSession(uint32 charId) -> MapSession*
  {
      TracyZoneScoped;
  
@@ -767,7 +790,7 @@ index 4edc4e9331..8160f7d741 100644
      ShowDebugFmt("Creating pending session for character id {}", charId);
  
      const auto rset = db::preparedStmt("SELECT charid FROM accounts_sessions WHERE charid = ? LIMIT 1", charId);
-@@ -319,6 +324,54 @@ void MapSessionContainer::cleanupSessions(IPP mapIPP)
+@@ -356,6 +361,54 @@ void MapSessionContainer::cleanupSessions(IPP mapIPP)
          });
  }
  
@@ -823,11 +846,11 @@ index 4edc4e9331..8160f7d741 100644
  {
      TracyZoneScoped;
 diff --git a/src/map/map_session_container.h b/src/map/map_session_container.h
-index 3803c09517..103d9c8a1d 100644
+index 430a0898e5..a7532910bf 100644
 --- a/src/map/map_session_container.h
 +++ b/src/map/map_session_container.h
-@@ -47,6 +47,8 @@ public:
-     auto getSessionByCharName(const std::string& name) -> MapSession*;
+@@ -49,6 +49,8 @@ public:
+     auto getSessionsByIP(uint32 ip) -> std::vector<MapSession*>;
  
      void cleanupSessions(IPP mapIPP);
 +    void tapAllSessions();
@@ -836,18 +859,18 @@ index 3803c09517..103d9c8a1d 100644
  
      void destroySession(IPP ipp);
 diff --git a/src/map/zone.cpp b/src/map/zone.cpp
-index 2032184c66..fc398fc09e 100644
+index c5010849f8..4a672a9924 100644
 --- a/src/map/zone.cpp
 +++ b/src/map/zone.cpp
-@@ -846,6 +846,11 @@ void CZone::UpdateWeather()
-         [this, duration = std::chrono::duration_cast<earth_time::duration>(WeatherNextUpdate)]() -> Task<void>
-         {
-             co_await scheduler_.yieldFor(duration);
-+            co_await scheduler_.waitWhileSimulationPaused();
-+            if (scheduler_.closeRequested())
-+            {
-+                co_return;
-+            }
-             if (!this->weather().isStatic())
-             {
-                 this->UpdateWeather();
+@@ -799,6 +799,11 @@ auto CZone::followWeather(const xi::weather::WeatherSchedule& schedule) -> Task<
+     while (!scheduler_.closeRequested())
+     {
+         co_await scheduler_.yieldFor(schedule.untilNext(earth_time::now()));
++        co_await scheduler_.waitWhileSimulationPaused();
++        if (scheduler_.closeRequested())
++        {
++            co_return;
++        }
+
+         const auto& change = schedule.at(xi::weather::cycleMinute(earth_time::now()));
+         if (change != weather_.latest())

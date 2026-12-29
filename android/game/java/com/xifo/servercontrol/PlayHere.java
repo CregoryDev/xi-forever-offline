@@ -37,6 +37,7 @@ final class PlayHere {
     static final String HOST = "127.0.0.1";
     /** The account PLAY signs in with, and the same name again once that account is known to be the player's. */
     static final String ACCOUNT = "play_account", READY = "play_account_ready";
+    private static final String IMPORTED = "play_imported_players";
     static final String LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
     private final MainActivity a;
@@ -65,7 +66,7 @@ final class PlayHere {
         account.setPadding(0, a.dp(6), 0, a.dp(2));
         account.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (!busy) {
+                if (!busy && !a.importing) {
                     askAccount(false);
                 }
             }
@@ -101,9 +102,11 @@ final class PlayHere {
     void update() {
         boolean running = "running".equals(a.state);
         String name = prefs().getString(ACCOUNT, "");
-        play.setEnabled(running && !a.mapStarting && !busy && !a.serverBusy && !a.updating);
+        play.setEnabled(running && !a.mapStarting && !busy && !a.serverBusy && !a.updating && !a.importing);
         play.setAlpha(play.isEnabled() ? 1f : 0.4f);
-        if (busy) {
+        if (a.importing) {
+            note.setText("Wait for the world import to finish.");
+        } else if (busy) {
             note.setText("One moment\u2026");
         } else if (a.mapStarting) {
             note.setText("The map server is loading the world's areas. Play will be available when it is ready.");
@@ -124,7 +127,7 @@ final class PlayHere {
     }
 
     private void start() {
-        if (busy) {
+        if (busy || a.importing) {
             return;
         }
         if (GameSession.blockNewGame(a))
@@ -151,19 +154,46 @@ final class PlayHere {
         }
     }
 
+    // Import can replace the DB before failing or outlive this Activity. Persist
+    // the reset before handing off to Termux, even if no result ever comes back.
+    boolean beforeImport() {
+        if (busy || a.importing) {
+            a.toast("Wait for the current operation to finish before importing.");
+            return false;
+        }
+        if (!prefs().edit().remove(ACCOUNT).remove(READY).putString(IMPORTED, "yes").commit()) {
+            a.toast("Could not reset the selected account. Check free space before importing.");
+            return false;
+        }
+        return true;
+    }
+
+    // The new world can have a different owner for the very same login.
+    void imported(boolean hasPlayers) {
+        prefs().edit().remove(ACCOUNT).remove(READY).putString(IMPORTED, hasPlayers ? "yes" : "").apply();
+        update();
+    }
+
+    private boolean choosingAfterImport() {
+        return "yes".equals(prefs().getString(IMPORTED, ""));
+    }
+
     // ----- the account -----
     private void askAccount(final boolean thenPlay) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(a.dp(22), a.dp(8), a.dp(22), 0);
-        box.addView(a.text("The account you play with on this phone. If this world has no account of that name, "
+        box.addView(a.text(choosingAfterImport()
+                ? "Enter the account name shown under Players for the character you brought over. "
+                + "A new account starts without your characters or squad."
+                : "The account you play with on this phone. If this world has no account of that name, "
                 + "it is made when you play.", 14, MainActivity.MUTED, false));
         box.addView(a.space(10));
         final EditText name = a.edit("3-16 letters and numbers", InputType.TYPE_CLASS_TEXT);
         name.setSingleLine(true);
         name.setFilters(new InputFilter[] { new InputFilter.LengthFilter(16) });
         String now = prefs().getString(ACCOUNT, "");
-        name.setText(now.isEmpty() ? "player" : now);
+        name.setText(now.isEmpty() && !choosingAfterImport() ? "player" : now);
         box.addView(name);
         box.addView(a.space(8));
         box.addView(a.text("The app gives this account a new password each time you play here, so nothing has to "
@@ -188,6 +218,7 @@ final class PlayHere {
 
     /** The name is kept at once when the account is this player's already; else the world is asked who has it. */
     private void choose(final String login, final boolean thenPlay) {
+        if (a.importing) return;
         if (login.equalsIgnoreCase(prefs().getString(READY, ""))) {
             keep(login, true, thenPlay);
             return;
@@ -211,6 +242,19 @@ final class PlayHere {
                         confirmExisting(item.optString("login"), item.optInt("characters"), thenPlay);
                         return;
                     }
+                }
+                if (choosingAfterImport()) {
+                    a.styled(a.dialog()
+                            .setTitle("Create a new account?")
+                            .setMessage("No imported account matches " + login + ". Check the login under Players "
+                                    + "to use your existing characters and squad.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Create " + login, new DialogInterface.OnClickListener() {
+                                public void onClick(DialogInterface d, int which) {
+                                    keep(login, false, thenPlay);
+                                }
+                            }).show());
+                    return;
                 }
                 keep(login, false, thenPlay);      // no player has it: it is made at the first play
             }
@@ -237,7 +281,8 @@ final class PlayHere {
     }
 
     private void keep(String login, boolean ready, boolean thenPlay) {
-        SharedPreferences.Editor e = prefs().edit().putString(ACCOUNT, login);
+        if (a.importing) return;
+        SharedPreferences.Editor e = prefs().edit().putString(ACCOUNT, login).remove(IMPORTED);
         if (ready) {
             e.putString(READY, login);
         } else {
