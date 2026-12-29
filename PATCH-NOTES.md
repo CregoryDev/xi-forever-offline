@@ -70,6 +70,12 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • A recruit keeps its own armor on when a replacement can't be given or equipped.
 • An avatar order that can't be done no longer cancels a release you just gave.
 • Gambits: rules that use an Anima bottle keep their enemy target when your bag has none left.
+• Trade a mate several copies of a new spell and the squad uses one. The others stay with you.
+• A Thief mate lines up again when the tank moves, so Trick Attack goes to the tank.
+• A Beastmaster's pet that couldn't take an order is asked again a second later, not after ten.
+• Called mates are ignored by monsters and pass on drops from the moment they appear, if you set them that way. A bot you release loses both.
+• Gambits: the weapon skill list is read again when a mate changes job or level, or when another mate takes its slot.
+• The merits window stays with the mate you picked when your squad changes, and never spends points on another one.
 • Squad menu and Squad EXP: an answer that arrives incomplete no longer replaces your squad list, and nothing is asked while you change zones.
 • With Alliances on, a White Mage bot hunting on its own hits its monster again instead of only standing there.
 
@@ -86,6 +92,10 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Distant Beliefs: the sewer in Tavnazian Safehold opens at the first try, and every ladder in Phomiuna Aqueducts can be used.
 • Lioumere moves again when you fight it a second time.
 • Ryoma, Verctissa, Comitiolus, Magephaud and Stray Cloud in Norg talk about their quests first, not small talk.
+• 20 in Pirate Years: Kagetora and Ensetsu in Port Bastok give you the next lead at the first talk.
+• Dodmos in Kazham, Rahi Fohlatti in Rabao and Lacia in Mhaura offer or replace the mini tuning fork at the first talk.
+• Class Reunion, Carbuncle Debacle and Tuning Out: the people you need in Windurst answer at the first talk.
+• The Moonlit Path: picking a reward you can't have no longer uses up your Whisper of the Moon.
 • Throwing away part of a stack while the recycle bin is full no longer leaves that stack stuck.
 • Eperdur in Northern San d'Oria starts and ends his quests at the first talk, without his greeting in the way.
 • A party of bots keeps the temporary items it finds in extra treasure caskets.
@@ -133,6 +143,11 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • PLAY ERA uses the era's stack sizes in your game as well as in your world, and your normal setting stays as it was.
 • Port no longer reports a timeout when changing zones takes long, and its old version is replaced only once the new one is there.
 • 3DS setup checks the first area on your SD card and puts it right when it is wrong.
+• Updating the launcher's copy of your game, or running setup again, keeps the macros, screenshots and PlayOnline login of that copy.
+• XITrove waits while you change zones, and checks which world you are in before it sends a deposit.
+• Linux: setup finds a game whose main file has its name in small letters, and games on more kinds of drives.
+• Linux: Start GM game and a visit to a friend's world use the right size after you undock.
+• XIFO Hub on Android: Interface Shape works at the first change, and PLAY waits until every part of the phone's world runs. Update the phone tools once.
 • Automaton attachments can be searched by number, with their cost and the room left shown.
 • XIFO Hub on Android: after you bring a world over, PLAY asks which account is yours, so it can't start an empty one by mistake.
 • When Windows blocks the map server's port, PLAY says so before the world starts.
