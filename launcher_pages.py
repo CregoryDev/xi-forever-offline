@@ -1588,20 +1588,28 @@ class CharactersPage(w.ScrollPage):
         import launcher_trove as trove
         cfg, coop = self.app.cfg, self.coop
 
-        def work():
+        def work(other_world=False):
             try:
                 if path.lower().endswith(".gz"):
                     return ("ok", keep.restore_world_copy(cfg, G.HERE, path, backup_first, log=coop.log))
-                return ("ok", trove.restore_backup_file(cfg, path, G.HERE, backup_first, log=coop.log))
+                return ("ok", trove.restore_backup_file(cfg, path, G.HERE, backup_first, log=coop.log, other_world=other_world))
             except keep.KeepError as e:
                 return ("no", str(e))
-            except (trove.TroveRefusal, RuntimeError) as e:
+            except trove.TroveRefusal as e:
+                return ("other" if e.code == trove.OTHER_WORLD and not other_world else "no", str(e))
+            except RuntimeError as e:
                 return ("no", str(e))
             except Exception as e:
                 return ("no", f"The restore stopped: {type(e).__name__}: {e}")
 
         def done(result):
             kind, value = result
+            if kind == "other":                 # (2026-12-29) a backup from before a reinstall: only after a second yes
+                if messagebox.askyesno(title, value + "\n\nReplace the world you have now?", icon="warning", default="no", parent=self):
+                    coop.job(lambda: work(True), done, f"Restoring your world from {name}. This can take several minutes...")
+                else:
+                    coop.note("Nothing was restored. Your world was not changed.")
+                return
             if kind != "ok":
                 coop.note(value)
                 messagebox.showwarning(title, value, parent=self)
@@ -1615,6 +1623,7 @@ class CharactersPage(w.ScrollPage):
                 pass
             if value["saved"]:
                 text += f" Your world from before is saved as {os.path.basename(value['saved'])}."
+            text += "".join(" " + note for note in (value["out"] or {}).get("notes", ()))
             coop.note(text)
             if value["kept"]:
                 text += "\n\nThe copy the restore kept of your world from before was not removed: " + value["kept"]
