@@ -2,16 +2,18 @@
 local file = assert(io.open('addons-src/servermenu/servermenu.lua', 'rb'))
 local source = file:read('*a')
 file:close()
-local first = assert(source:find('function X.skillsLine(text)', 1, true))
+local first = assert(source:find('function X.skillsMateKey(slot)', 1, true))
 local last = assert(source:find('function X.foodView(slot, d)', first, true))
 local X = {
     SKILL_NAMES = { [3] = 'Sword' }, SKILL_GROUPS = { { 'c', 'Combat' } },
-    skillsMateKey = function() return 'active', true end,
+    SKILLS_RETRY = 10, SKILLS_REFRESH = 20, fit = function() end,
     textW = function() return 20 end, hovered = function() return true end,
 }
 local function ignore() end
 local labels, tips, bars, header
+local asks = 0
 local env = setmetatable({
+    enqueue = function() asks = asks + 1 end, dimText = ignore,
     X = X, S = { queue = { 1 } }, C = {}, U = { push = ignore, pop = ignore },
     now = function() return 5 end, button = ignore, gap = ignore, colorText = ignore,
     contentWidth = function() return 480 end, px = function(n) return n end,
@@ -46,4 +48,28 @@ draw('1|0|75|60|c|3.276.276')
 assert(labels[2] == 'cap 276' and #bars == 0)
 draw('1|1|75|60|c|3.16.0')
 assert(labels[2] == '16' and #bars == 0)
-print('10 profile checks passed')
+local mate = {slot=1, name='Adele', main='PLD', mainLevel=75, sub='WAR', subLevel=37, out=true}
+env.S.mates, env.S.queue = {mate}, {}
+X.skillsAsk(1)
+draw('1|1|75|37|c|3.292.292.16')
+assert(labels[2] == '292 / 292' and asks == 1)
+X.skillsLine('1|1|75|37|c|3.292.292.16') -- missing end, then a retry after refund
+X.skillsAsk(1)
+draw('1|1|75|37|c|3.290.290.14')
+assert(#labels == 2 and labels[2] == '290 / 290', 'a retry cannot show both the old and refunded merit caps')
+assert(tips[1]:find('14 from merits', 1, true))
+mate.name = 'Celia' -- same job, same level, different recruit in this slot
+labels = {}
+X.skillsView(1, {})
+assert(#labels == 0 and asks == 3, 'a slot replacement needs a new sheet')
+X.skillsView(1, {})
+assert(asks == 3, 'a pending request is not duplicated every frame')
+draw('1|1|75|37|c|3.276.276')
+assert(labels[2] == '276 / 276' and not header:find('merits', 1, true))
+mate.out = false
+labels = {}
+X.skillsView(1, {})
+assert(#labels == 0 and asks == 4, 'dismissal hides the previous called value')
+draw('1|0|75|37|c|3.276.276')
+assert(labels[2] == 'cap 276' and #bars == 0)
+print('18 profile checks passed')

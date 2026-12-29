@@ -8684,7 +8684,7 @@ X.SKILLS_RETRY, X.SKILLS_REFRESH = 10, 20;   -- seconds: asked again without an 
 function X.skillsMateKey(slot)
     for _, m in ipairs(S.mates or {}) do
         if m.slot == slot then
-            return string.format('%s|%s%s|%s%s', m.out and 1 or 0, tostring(m.main), tostring(m.mainLevel), tostring(m.sub), tostring(m.subLevel)), m.out == true;
+            return string.format('%s|%s|%s%s|%s%s', tostring(m.name), m.out and 1 or 0, tostring(m.main), tostring(m.mainLevel), tostring(m.sub), tostring(m.subLevel)), m.out == true;
         end
     end
     return '?', false;
@@ -8693,6 +8693,8 @@ end
 function X.skillsAsk(slot)
     X.skills = X.skills or {};
     local k = X.skills;
+    -- An unfinished reply belongs to the last request, even on a manual reload.
+    if k.incoming then k.incoming[slot] = nil; end
     enqueue(string.format('/say !squad sheet %d skills', slot), 0);
     k.askedSlot, k.lastAsk = slot, now();
     k.askedKey = k.askedKey or {};
@@ -8721,7 +8723,7 @@ function X.skillsLine(text)
     end
     local inc = k.incoming[slot];
     if inc == nil then
-        inc = { slot = slot, groups = {} };
+        inc = { slot = slot, groups = {}, key = (k.askedKey or {})[slot] or X.skillsMateKey(slot) };
         k.incoming[slot] = inc;
     end
     inc.called = f[2] == '1';
@@ -8742,8 +8744,9 @@ function X.skillsView(slot, d)
     local k = X.skills;
     local data = k.bySlot and k.bySlot[slot] or nil;
     local key, out = X.skillsMateKey(slot);
+    if data and data.key ~= key then data = nil; end
     if data == nil then
-        if k.askedSlot ~= slot or now() - (k.lastAsk or -1000) > X.SKILLS_RETRY then X.skillsAsk(slot); end
+        if k.askedSlot ~= slot or (k.askedKey or {})[slot] ~= key or now() - (k.lastAsk or -1000) > X.SKILLS_RETRY then X.skillsAsk(slot); end
         dimText(now() - (k.lastAsk or -1000) < 6 and 'Asking the server...' or 'No answer from the server yet.');
         X.fit(64, 10);
         if button('Reload', 'skreload0' .. tostring(slot), 64, 0) then X.skillsAsk(slot); end

@@ -81,5 +81,57 @@ s.sync.onZoneComplete({}, 5000)
 s.step(11000)
 s.step(11300)
 check(s.sent == 2 and s.warnings == 0, 'an already pending post-zone refresh supersedes a stale timeout')
+-- In Ashita struct.unpack reads the leave type. Standalone LuaJIT has no struct.
+local nativeStruct = struct
+struct = struct or { unpack = function(fmt, data, at)
+    assert(fmt == 'b')
+    return string.byte(data, at)
+end }
+local function packet(s, id, flag, at)
+    s.z.onPacket({ id = id, data = string.rep('\0', 4) .. string.char(flag) }, at)
+end
+local function entered()
+    local a = session()
+    packet(a, 0x000B, 0, 50)
+    packet(a, 0x000A, 0, 100)
+    a.zone = 101
+    a.step(120)
+    return a
+end
+
+s = entered()
+s.step(11000)
+packet(s, 0x001D, 1, 13100)
+packet(s, 0x001D, 1, 13800) -- an unrelated inventory update
+s.step(14150)
+check(not s.z.inProgress(), 'inventory changes cannot keep restarting the download settle timer')
+s.step(14300)
+check(s.sent == 2 and s.warnings == 0, 'one new sync follows the first complete download')
+
+s = entered()
+packet(s, 0x001D, 1, 13000)
+packet(s, 0x000B, 0, 13200) -- leave again before the first arrival settles
+s.step(17000)
+s.step(17800)
+check(s.z.inProgress() and s.sent == 1, 'the first download cannot release a second departure')
+packet(s, 0x000A, 0, 18000)
+s.zone = 102
+s.step(18100)
+packet(s, 0x001D, 0, 19300)
+s.step(22000)
+check(s.z.inProgress() and s.sent == 1, 'a partial inventory is not ready')
+packet(s, 0x001D, 1, 27000)
+s.step(28100)
+s.step(28300)
+check(s.sent == 2 and s.z.status().completed == 1 and s.warnings == 0, 'only the final destination earns a sync')
+
+s = entered()
+s.step(16000)
+packet(s, 0x000B, 0, 59000)
+s.step(60200)
+check(s.z.inProgress(), 'a later departure has its own fallback budget')
+s.step(119200)
+check(not s.z.inProgress() and s.z.status().last.viaFallback, 'the new fallback only releases the wait')
+struct = nativeStruct
 print(string.format('%d passed, %d failed', checks - failed, failed))
 os.exit(failed == 0 and 0 or 1)

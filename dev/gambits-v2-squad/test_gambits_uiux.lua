@@ -2063,5 +2063,59 @@ do
     check(balanced(g), 'without savenow1: balanced')
     S.server.caps, S.planInfo = nil, nil
 end
+section('weapon skill and spell choices when a second overlay covers the lower rows')
+do
+    local function choose(kind, id, query, enter)
+        local g = fakeGui({ hover = true, combos = { [id] = true } })
+        local r = rule('SELF', 'TP_GTE', '1000', nil, nil, kind, kind == 'ws' and 'BEST' or 'CURE')
+        setup(g, 2, { num = 3, job = 'RDM', name = 'Skills', flags = 'o', rules = { r } })
+        S.server.caps = { savenow1 = true, ws1 = true }
+        S.ws.list = { { name = 'Tachi_Enpi' }, { name = 'Tachi_Kaiten' }, { name = 'Atonement' } }
+        local entered, closed = false, false
+        local input = g.InputText
+        g.InputText = function(key, buf, len, flags)
+            if key == 'Find##gsq-search' then
+                buf[1], entered = query, flags == 32
+                return enter
+            end
+            return input(key, buf, len)
+        end
+        g.CloseCurrentPopup = function() closed = true end
+        M.draw()
+        check(entered and balanced(g), 'input has EnterReturnsTrue and the popup is balanced for ' .. id)
+        return r.name, g, closed
+    end
+    local name, g, closed = choose('ws', '##gsq-ws', 'kAiTen', true)
+    check(name == 'TACHI_KAITEN' and closed, 'Enter chooses a unique skill behind an overlay')
+    check(hasLabel(g, 'Kaiten') and not hasLabel(g, 'Enpi'), 'filter brings the match to the first row')
+    name, g, closed = choose('ws', '##gsq-ws', 'Tachi', true)
+    check(name == 'BEST' and not closed, 'Enter on an ambiguous match does not change the action')
+    name, g, closed = choose('ws', '##gsq-ws', '[', true)
+    check(name == 'BEST' and not closed and hasText(g, 'No matches'), 'no match and punctuation are safe')
+    name, g, closed = choose('ws', '##gsq-ws', 'atonement', false)
+    check(name == 'BEST' and not closed, 'typing alone cannot select a skill')
+    name, g, closed = choose('spell', '##gsq-name', 'cure', false)
+    check(hasLabel(g, 'Cure') and not hasLabel(g, 'Protect##'), 'spell names use the same literal filter')
+end
+section('combat flags and personal weapon skill help')
+do
+    for _, plans in ipairs({true, false}) do
+        for _, who in ipairs({'me','mate'}) do
+            local g = fakeGui({hover = true})
+            local r = rule('SELF', 'TP_GTE', '1000', nil, nil, 'ws', 'BEST')
+            local m = setup(g, 2, {num=3, job='RDM', name='Help', flags='o', rules={r}})
+            local old = m.kind
+            m.kind = who
+            S.server.version = 12
+            S.server.caps = {savenow1=plans, subj=true, ooc1=true, ws1=true}
+            M.draw()
+            check(hasTip(g, 'LuAshitacast') == (who == 'me'), 'personal gear advice only on personal skills')
+            check(hasTip(g, 'low HP') == (plans and who == 'mate'), 'low HP exception only for plan members')
+            check(hasTip(g, 'Raise') and not hasTip(g, 'only rules with Wake to act'), 'no absolute wake restriction')
+            check(balanced(g) and g.formats == 0, 'advice is safe and balanced')
+            m.kind = old
+        end
+    end
+end
 io.write(string.format('\npassed %d, failed %d\n', passed, failed))
 os.exit(failed == 0 and 0 or 1)

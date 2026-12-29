@@ -8611,23 +8611,48 @@ local function combo(id, current, values, labelOf, tipOf, colorOf, previewOf)
     end
 
     if g.BeginCombo(id, previewOf and previewOf(current) or label(current)) then
-        for i, v in ipairs(values) do
-            local color = colorOf and colorOf(v)
-            local picked = false
-            with_colors(color and { { 'ImGuiCol_Text', color } } or {}, function()
-                picked = g.Selectable(label(v) .. '##' .. tostring(i), v == current)
-            end)
-            if picked then
-                current = v
+        -- A hotbar can intercept clicks on the bottom of a long popup.
+        -- Keep filtering inside the popup and allow Enter only for one match.
+        local query, submit, matches, last = '', false, 0, nil
+        if g.InputText and (id == '##gsq-ws' or id == '##gsq-name' or id == '##gsq-ws-ws' or id == '##gsq-wp-add') then
+            if not S.choiceSearch or S.choiceSearch.id ~= id or S.choiceSearch.slot ~= S.mateSlot
+                or (g.IsWindowAppearing and g.IsWindowAppearing()) then
+                S.choiceSearch = { id = id, slot = S.mateSlot, buf = { '' } }
             end
+            local buf = S.choiceSearch.buf
+            submit = g.InputText('Find##gsq-search', buf, 64, rawget(_G, 'ImGuiInputTextFlags_EnterReturnsTrue') or 32)
+            query = buf[1]:lower():match('^%s*(.-)%s*$')
+            tooltip('Type part of a name. Press Enter when one result remains, or click a row.')
+        end
+        for i, v in ipairs(values) do
+            local text = label(v)
+            if query == '' or text:lower():find(query, 1, true) then
+                matches, last = matches + 1, v
+                local color = colorOf and colorOf(v)
+                local picked = false
+                with_colors(color and { { 'ImGuiCol_Text', color } } or {}, function()
+                    picked = g.Selectable(text .. '##' .. tostring(i), v == current)
+                end)
+                if picked then
+                    current = v
+                end
 
-            local tip = tipOf and tipOf(v)
-            if tip then
-                tooltip(tip)
+                local tip = tipOf and tipOf(v)
+                if tip then
+                    tooltip(tip)
+                end
             end
         end
 
+        if query ~= '' and matches == 0 then
+            g.TextUnformatted('No matches')
+        elseif submit and query ~= '' and matches == 1 then
+            current = last
+            if g.CloseCurrentPopup then g.CloseCurrentPopup() end
+        end
         g.EndCombo()
+    elseif S.choiceSearch and S.choiceSearch.id == id then
+        S.choiceSearch = nil
     end
 
     return current
@@ -11195,7 +11220,9 @@ local function name_picker(r, cat, labelW)
         width(fill_w(s(260), s(110)))
         r.name = combo('##gsq-ws', r.name or 'BEST', names, function(v) return labels[v or ''] or (v and M.pretty(v) or '(choose)') end)
         tooltip('Best: closes with the weapon skill that makes the best skillchain when one is open, else uses the one that does the most damage, which can open a skillchain. Your own character uses the one that needs the highest skill. '
-            .. 'Named weapon skills are listed while the mate is out (they depend on its weapon).')
+            .. (M.kind_of(mate) == 'me'
+                and 'Your Gambits use weapon skills on the server. LuAshitacast cannot see a client command for those swaps. Use the skill manually if you need a gear swap.'
+                or 'Named weapon skills are listed while the mate is out (they depend on its weapon).'))
         return
     end
 
@@ -11496,6 +11523,7 @@ end
 -- Wake to act, Also out of combat, Refresh early (tick boxes on one line)
 local function rf_ticks(r, cat, labelW, label)
     local g = imgui()
+    local planSupport = M.plan_path() and M.kind_of(M.mate()) ~= 'me'
     if g.SetCursorPosX then
         g.SetCursorPosX(labelW)
     end
@@ -11507,9 +11535,8 @@ local function rf_ticks(r, cat, labelW, label)
             r.wake = wake[1] or nil
         end
 
-        tooltip('While this mate rests in a fight (Squads menu: Rest in fights), only rules with Wake to act are used. '
-            .. 'When one of them acts (e.g. a Cure for a member below 40% HP), the mate stands up for that action and then rests again; '
-            .. 'its other rules wait until the rest is over.')
+        tooltip('Let this rule stand a resting squadmate up during a fight. Raise can already wake a squadmate.'
+            .. (planSupport and ' In a plan, support spells such as cures for low HP can also wake the caster with this box off.' or ''))
         same(s(12))
     end
 
@@ -11528,8 +11555,8 @@ local function rf_ticks(r, cat, labelW, label)
                 r.ooc = ooc[1] or nil
             end
 
-            tooltip('The rule runs in fights as usual and also between fights. Between fights it works like an "Out of combat" '
-                .. 'rule: on the mate itself or the party, spells and job abilities only, once you have stood still a few seconds.')
+            tooltip('Allow this rule between fights too. Eligible support spells can already run between fights, even with the box off.'
+                .. (planSupport and ' In a plan that includes cures triggered by low HP.' or ''))
             same(s(12))
         end
     end
