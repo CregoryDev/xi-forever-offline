@@ -43,6 +43,29 @@ class ProtonParent(unittest.TestCase):
         cfg["proton_share_game_parent"] = "false"
         self.assertEqual(self.env(self.kit, {}, cfg)[self.key], self.kit + ":/run/ipc")
 
+    def test_preserve_steam_library_and_include_resolved_kit(self):
+        key = "STEAM_COMPAT_LIBRARY_PATHS"
+        base = {key: "/mnt/SSD/Steam Library:/mnt/Games/Steam"}
+        with patch.object(linux.os.path, "abspath", return_value="/home/me/FOXI"):
+            env = self.env(self.kit, base)
+            self.assertEqual(env[key], base[key] + ":/home/me/FOXI:" + self.kit)
+            self.assertEqual(self.env(self.kit, env)[key], env[key])
+            self.assertEqual(self.env(self.kit, {}, {"proton_env": {key: "/manual"}})[key], "/manual")
+            self.assertEqual(self.env("/mnt/SSD/game:/extra", base)[key], base[key] + ":/home/me/FOXI")
+        self.assertEqual(base[key], "/mnt/SSD/Steam Library:/mnt/Games/Steam")
+
+    def test_legacy_media_mount_and_nested_mount_roots(self):
+        mounts = {"/media/SD Card", "/mnt/USB/mount/Games", "/media/me/SD Card"}
+        with patch.object(linux.os.path, "realpath", side_effect=lambda p: p), \
+                patch.object(linux.os.path, "ismount", side_effect=mounts.__contains__):
+            self.assertEqual(linux.proton_game_share("/media/SD Card/XI", True), "/media/SD Card/XI")
+            self.assertIsNone(linux.proton_game_share("/media/maybe-user/XI"))
+            for mount in mounts:
+                self.assertIsNone(linux.proton_game_share(mount))
+                self.assertIsNone(linux.proton_game_share(mount, True))
+            self.assertEqual(linux.proton_game_share("/mnt/USB/mount/Games/XI", True),
+                             "/mnt/USB/mount/Games/XI")
+
     def test_explicit_override_still_wins(self):
         env = self.env(self.kit, {}, {"proton_env": {self.key: "/custom"}})
         self.assertEqual(env[self.key], "/custom")

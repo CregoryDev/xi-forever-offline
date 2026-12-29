@@ -42,7 +42,8 @@ FFXI_GUESSES = [r"C:\Program Files (x86)\PlayOnline\SquareEnix\FINAL FANTASY XI"
 
 
 def valid_ffxi(path):
-    return bool(path) and os.path.isfile(os.path.join(path, "FFXiMain.dll"))
+    from launcher_game import main_dll
+    return bool(path) and os.path.isfile(main_dll(path))
 
 
 def find_ffxi():

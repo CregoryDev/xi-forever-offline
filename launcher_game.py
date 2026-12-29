@@ -587,7 +587,7 @@ def pick_game_folder(path, lang="US", reg=None):
     folder itself, its SquareEnix folder or the PlayOnline folder above it. Raises ValueError when there is no game there."""
     path = os.path.normpath(path or "")
     ffxi = next((c for c in (path, os.path.join(path, "FINAL FANTASY XI"), os.path.join(path, "SquareEnix", "FINAL FANTASY XI"))
-                 if os.path.isfile(os.path.join(c, "FFXiMain.dll"))), None)
+                 if os.path.isfile(main_dll(c))), None)
     if ffxi is None:
         raise ValueError("No FINAL FANTASY XI there (FFXiMain.dll not found). Pick the FINAL FANTASY XI folder.")
     sibling = os.path.join(os.path.dirname(ffxi), "PlayOnlineViewer")
@@ -607,6 +607,12 @@ def folder_size(path):
             except OSError:
                 pass
     return total
+
+
+def _player_file(rel, is_game):
+    """Folders excluded from game updates because they belong to the player."""
+    first = rel.split(os.sep, 1)[0].lower()
+    return first in ("user", "screenshots") if is_game else first == "usr"
 
 
 def copy_install(ffxi_dir, viewer_dir, dest_root, log=print, free=None, kit=None):
@@ -633,6 +639,12 @@ def copy_install(ffxi_dir, viewer_dir, dest_root, log=print, free=None, kit=None
                 if is_game and os.path.normcase(os.path.normpath(rel)) in added:
                     continue
                 d = os.path.join(dst, rel)
+                if _player_file(rel, is_game):
+                    # Keep setup's first copy and resume behavior. A repeat must
+                    # never replace a profile or screenshot in the private copy.
+                    import launcher_gamefiles as gf
+                    if os.path.lexists(gf._on_disk(d)):
+                        continue
                 if is_game and os.path.isfile(os.path.join(backup, rel)):
                     d = os.path.join(backup, rel)          # an era file is in the game: refresh its saved original
                 stat = os.stat(s)
@@ -669,12 +681,26 @@ MONTHS = ("January", "February", "March", "April", "May", "June", "July", "Augus
           "November", "December")
 
 
+def main_dll(folder):
+    """Use the installed spelling. On a case-sensitive volume a release refresh
+    intentionally updates an existing ffximain.dll in place (launcher_gamefiles).
+    Search only this directory. Do not choose between ambiguous variants."""
+    path = os.path.join(folder, "FFXiMain.dll")
+    if os.path.isfile(path):
+        return path
+    try:
+        matches = [name for name in os.listdir(folder) if name.lower() == "ffximain.dll"]
+    except OSError:
+        return path
+    return os.path.join(folder, matches[0]) if len(matches) == 1 else path
+
+
 def game_build(ffxi_dir):
     """(year, month, day) FFXiMain.dll was built (its PE time stamp), or None."""
     import struct
     import datetime
     try:
-        with open(os.path.join(ffxi_dir, "FFXiMain.dll"), "rb") as handle:
+        with open(main_dll(ffxi_dir), "rb") as handle:
             head = handle.read(4096)
         pe = struct.unpack_from("<I", head, 0x3C)[0]
         if head[pe:pe + 4] != b"PE\0\0":
@@ -705,7 +731,7 @@ def retail_install(kit, cfg, reg=None):
     for lang in order:
         folder = rf"SOFTWARE\{LANG_KEY.get(lang, 'PlayOnlineUS')}\InstallFolder"
         ffxi, viewer = reg.get(folder, "0001"), reg.get(folder, "1000")
-        if ffxi and not _same(ffxi, copy_ffxi) and os.path.isfile(os.path.join(ffxi, "FFXiMain.dll")):
+        if ffxi and not _same(ffxi, copy_ffxi) and os.path.isfile(main_dll(ffxi)):
             return ffxi, (viewer if viewer and os.path.isdir(viewer) and not _same(viewer, cfg.get("pol_dir")) else None)
     return None
 
@@ -813,7 +839,7 @@ def refresh_copy(kit, cfg, retail_ffxi, retail_viewer=None, log=print, progress=
         for name in files:
             src = os.path.join(root, name)
             rel = os.path.relpath(src, src_root)
-            if not (is_game and os.path.normcase(os.path.normpath(rel)) in added):
+            if not _player_file(rel, is_game) and not (is_game and os.path.normcase(os.path.normpath(rel)) in added):
                 target = os.path.join(dst_root, rel)
                 if is_game and os.path.isfile(os.path.join(backup, rel)):
                     target = os.path.join(backup, rel)        # an era file is in the game: refresh its saved original
@@ -1078,7 +1104,7 @@ def install_from_release(kit, log=print, context=None, update=None):
     log("   Downloading FINAL FANTASY XI from XI: Forever Offline (about 7.5 GB; a stopped download carries on "
         "where it left off)...")
     (update or gf.update)(kit, paths["ffxi"], paths["viewer"], log=log, context=context)
-    if not os.path.isfile(os.path.join(paths["ffxi"], "FFXiMain.dll")):
+    if not os.path.isfile(main_dll(paths["ffxi"])):
         raise RuntimeError("the download finished, but FFXiMain.dll is missing from it")
     # (the release leaves out the folders a player's own install keeps settings and screenshots in: make them empty)
     for folder in (os.path.join(paths["ffxi"], "USER"), os.path.join(paths["ffxi"], "screenshots"),

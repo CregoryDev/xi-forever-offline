@@ -6381,9 +6381,17 @@ class App(tk.Tk):
         # Recheck automatic resolution just before launch without touching Tk on the worker thread.
         choices = getattr(self, "play_display_choices", None)
         if choices and choices["screen_w"] == "" and core.IS_LINUX:
-            fallback = self.graphics["screen_w"], self.graphics["screen_h"]
-            size = core.borderless_size(fallback, fullscreen=choices["window_mode"] == 0)
-            self.graphics = core.display_graphics(choices, size)
+            self.graphics = core.refresh_display_size(choices, self.graphics)
+            # A GM start from a stopped world made its own profile before that wait.
+            gm = cfg.get("ashita_boot_gm")
+            if gm and gm == getattr(self, "launch_boot", None) and self.ashita:
+                try:
+                    import launcher_gm_graphics
+                    if not launcher_gm_graphics.stored(cfg)["own"]:
+                        path = os.path.join(self.ashita, "config", "boot", gm)
+                        core.apply_graphics(path, self.graphics, cfg.get("ffxi_client_dir"))
+                except Exception as problem:
+                    self.say(f"Could not refresh the GM window size ({problem}).")
         # (2026-12-20) the player's vana-client switch (launcher_vana.py): this start's own boot profile goes with it, so
         # the client signs in as the game would have (the player's own world, a visit's profile, the GM game's). Off, not
         # installed, or it could not start: the game starts as usual.
@@ -6491,11 +6499,6 @@ class App(tk.Tk):
         host = visit["host"]
         world = (host.get("world") or {}).get("name") or "your friend's world"
         self.say(f"Getting ready to play in {world}...")
-        if self.graphics_tab is not None:      # the visit's boot file is a copy of yours: put your graphics settings in first
-            try:
-                core.apply_graphics(self.boot_ini, self.graphics, self.cfg.get("ffxi_client_dir"))
-            except Exception:
-                pass
         self.apply_gamepad()                   # the visit's boot file is a copy of yours too
         if self.cfg.get("mariadb_dir"):        # (2026-11-22) a player install: our game-file changes before a visit as well
             try:                               # (spells you can aim at a squad mate, item entries), in case an update
@@ -6503,6 +6506,16 @@ class App(tk.Tk):
                 launcher_client.apply_all(HERE, self.cfg.get("ffxi_client_dir", ""), self.cfg.get("server_dir", ""), log=self.say, ashita=self.cfg.get("ashita_dir"))
             except Exception:
                 pass
+        # Visits bypass start_game. Refresh the main profile just before making
+        # the copy, never a backup of the visit's one-time login.
+        if self.graphics_tab is not None:
+            try:
+                choices = getattr(self, "play_display_choices", None)
+                if choices and choices["screen_w"] == "" and core.IS_LINUX:
+                    self.graphics = core.refresh_display_size(choices, self.graphics)
+                core.apply_graphics(self.boot_ini, self.graphics, self.cfg.get("ffxi_client_dir"))
+            except Exception as problem:
+                self.say(f"Could not refresh the visit's window size ({problem}).")
         boot = co.write_visit_boot(self.ashita, self.cfg.get("ashita_boot", core.DEFAULT_BOOT), host)
         self.launch_boot = boot
         self.visit_mode = True

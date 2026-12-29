@@ -2652,6 +2652,13 @@ def borderless_size(fallback, *, fullscreen=False):
     return fallback
 
 
+def refresh_display_size(choices, current):
+    """Resolve automatic dimensions again on the worker, using the last size if detection fails."""
+    fallback = current["screen_w"], current["screen_h"]
+    size = borderless_size(fallback, fullscreen=choices["window_mode"] == 0)
+    return display_graphics(choices, size)
+
+
 def display_graphics(choices, size):
     """Resolve the size for the boot file only. Explicit menu dimensions stay independent."""
     values = dict(choices)
