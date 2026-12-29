@@ -27,7 +27,7 @@ KIT = HERE.parents[1]
 SOURCE = "android/server/"
 AUTHOR = "UnNamedKiller"
 VERSION, CODE = "1.18", 25      # XIFO Server's own version and versionCode (app/AndroidManifest.xml)
-REVISION = 4                    # raise with every change here to the phone setup script
+REVISION = 5                    # raise with every change here to the phone setup script
 TOOLS = CODE * 100 + REVISION   # what the phone tools call themselves: above every XIFO Server versionCode
 PACKAGE = "com/xifo/servercontrol/"
 PAGES = "com.xifo.servercontrol.MainActivity"
@@ -279,6 +279,18 @@ def main_activity(s):
                 '            setHostSwitch(false);\n'
                 '            return;\n'
                 '        }\n')
+    # why a world is not (yet) open, in words
+    s = replace(s, '            } else if ("partial".equals(state)) {\n                stateText.setText("Partly running");\n',
+                '            } else if (loading) {\n                stateText.setText("Loading the world\u2026");\n'
+                '                stateText.setTextColor(AMBER);\n'
+                '            } else if ("partial".equals(state)) {\n                stateText.setText("Partly running");\n')
+    s = replace(s, '        state = o.optString("state", "");\n',
+                '        state = o.optString("state", "");\n        loading = o.optBoolean("loading", false);\n')
+    s = replace(s, '    PlayHere playHere; ', '    boolean loading;                // (XIFO Hub) the map server has not said it is ready yet\n    PlayHere playHere; ')
+    s = replace(s, '        sb.append("database");\n',
+                '        sb.append("database");\n'
+                '        if (!o.optString("why", "").isEmpty()) {\n'
+                '            sb.append("\\n\\n").append(o.optString("why", ""));\n        }\n')
     return s
 
 
@@ -398,6 +410,7 @@ get_source() {
                 say "This phone holds newer work than the newest released version ($tag): keeping it until the next release"
             else
                 say "Getting version $tag of the server"
+                touch "$XIFO_UNFINISHED"      # (until the programs and the database are there too)
                 git -C "$XIFO_SRV" reset --hard "refs/tags/$tag"
             fi
         else
@@ -405,6 +418,7 @@ get_source() {
             branch=$(git -C "$XIFO_SRV" rev-parse --abbrev-ref HEAD)
             if [ "$branch" = HEAD ]; then branch=$(dev_branch); fi     # the folder sits on a release
             git -C "$XIFO_SRV" fetch --depth 1 origin "$branch"
+            touch "$XIFO_UNFINISHED"
             git -C "$XIFO_SRV" reset --hard FETCH_HEAD
         fi
     elif [ -n "$tag" ]; then
@@ -551,21 +565,143 @@ RULES_EDITS = (
 )
 
 
-def startup_checks(s):
-    """Require the same five programs and database for Start, status and Play."""
-    programs = "xi_connect xi_search xi_profile xi_world xi_map"
-    s = replace(s, 'missing=""\nfor s in xi_connect xi_search xi_world xi_map; do',
-                f'missing=""\nfor s in {programs}; do')
-    probe = '''missing_services() {
+# What xifo-run keeps about the programs it started (common.sh). A phone is no PC: Android closes programs of an app in
+# the background when it wants their memory or counts too many of them, so a world has to notice, say so and go on.
+WATCH = r"""
+XIFO_RUN=/root/xifo-state/run                     # what is running (xifo-run), for the status and for starting it again
+XIFO_UNFINISHED=/root/.xifo-update-unfinished     # there while an update has new files but not yet its programs
+
+# Nobody can play without these three and the database. The search and the friends and chat server are extras: a world
+# without them is open, and they are tried again.
+core_missing() {
     local name
-    for name in PROGRAMS; do
+    for name in xi_connect xi_world xi_map; do
         pgrep -x "$name" >/dev/null || printf ' %s' "$name"
     done
     db_running || printf ' database'
 }
-'''.replace("PROGRAMS", programs)
-    already = 'if pgrep -x xi_map >/dev/null; then\n    if [ "$bg" = 1 ]; then\n'
-    s = replace(s, already, probe + already + '''        dead=$(missing_services)
+
+program_title() {
+    case "$1" in
+        xi_map*)    echo "The map server" ;;
+        xi_connect) echo "The login server" ;;
+        xi_world)   echo "The world server" ;;
+        xi_search)  echo "The search server" ;;
+        xi_profile) echo "The friends and chat server" ;;
+        *)          echo "The database" ;;
+    esac
+}
+
+# start_program <key>: xi_connect, xi_world... or xi_map-<port>. Run in the server's folder.
+start_program() {
+    local key="$1" log
+    case "$key" in
+        xi_map-*)
+            log="log/map-server-${key#xi_map-}.log"
+            # (the log goes on in the same file: "ready to work" only counts after this point)
+            stat -c %s "$log" 2>/dev/null > "$XIFO_RUN/$key.from" || echo 0 > "$XIFO_RUN/$key.from"
+            rm -f "${XIFO_RUN:?}/${key:?}.ready"
+            date +%s > "$XIFO_RUN/$key.since"
+            setsid nohup ./xi_map --log "$log" --ip "$zone_addr" --port "${key#xi_map-}" >/dev/null 2>&1 </dev/null 9>&- &
+            ;;
+        *)
+            setsid nohup "./$key" --log "log/${key#xi_}-server.log" >/dev/null 2>&1 </dev/null 9>&- &
+            ;;
+    esac
+    echo "$!" > "$XIFO_RUN/$key.pid"
+}
+
+program_up() {
+    case "$1" in
+        xi_map-*) kill -0 "$(cat "$XIFO_RUN/$1.pid" 2>/dev/null)" 2>/dev/null ;;
+        *)        pgrep -x "$1" >/dev/null ;;
+    esac
+}
+
+# note_stop <key> <exit code> <what now>: into the app's Status page and its Logs.
+note_stop() {
+    local how line
+    case "$2" in
+        137) how="was closed by Android" ;;
+        129|13[0-9]|14[0-9]|15[0-9]) how="crashed (signal $(($2 - 128)))" ;;
+        *)   how="stopped by itself" ;;
+    esac
+    line="$(program_title "$1") $how at $(date +%H:%M)$3"
+    case "$2" in
+        137) line="$line Android does this to save memory or when it counts too many background programs. In Android's settings set Battery to Unrestricted for Termux and XIFO Hub, and in Developer options turn on Disable child process restrictions if your phone has it." ;;
+        129|13[0-9]|14[0-9]|15[0-9]) line="$line If this began with an update, press Update once more: one that was cut short leaves old programs with new files." ;;
+    esac
+    echo "$line" > "$XIFO_RUN/why"
+    echo "$(date '+%F %T') $line" >> "$XIFO_LOGS/coop.log"
+}
+
+# Starts again what died. Three times in ten minutes at most: something that cannot run is left off, with the reason.
+watch_programs() {
+    local key pid rc now tries
+    now=$(date +%s)
+    if ! db_running; then
+        [ -e "$XIFO_RUN/stop" ] && return 0
+        note_stop database 0 " and was started again."
+        db_lock
+        db_start
+        db_unlock
+    fi
+    while read -r key; do
+        [ -e "$XIFO_RUN/$key.off" ] && continue
+        program_up "$key" && continue
+        pid=$(cat "$XIFO_RUN/$key.pid" 2>/dev/null)
+        rc=0
+        wait "${pid:-0}" 2>/dev/null || rc=$?          # (127: started by another shell, so nobody knows)
+        [ -e "$XIFO_RUN/stop" ] && return 0
+        case "$key" in
+            xi_search|xi_profile)
+                # an extra: tried again every two minutes (another app's connection can hold its port for a while)
+                [ $((now - $(tail -n 1 "$XIFO_RUN/$key.tries" 2>/dev/null || echo 0))) -lt 120 ] && continue
+                [ -e "$XIFO_RUN/$key.tries" ] || note_stop "$key" "$rc" ". You can play without it; it is tried again every two minutes."
+                echo "$now" >> "$XIFO_RUN/$key.tries"
+                start_program "$key"
+                continue
+                ;;
+        esac
+        tries=$(awk -v from="$((now - 600))" '$1 > from' "$XIFO_RUN/$key.tries" 2>/dev/null | wc -l)
+        if [ "$tries" -ge 3 ]; then
+            touch "$XIFO_RUN/$key.off"
+            note_stop "$key" "$rc" ", for the fourth time in ten minutes, so it was left off. Stop and start the world to try again; Logs shows its last lines."
+            continue
+        fi
+        echo "$now" >> "$XIFO_RUN/$key.tries"
+        note_stop "$key" "$rc" " and was started again."
+        start_program "$key"
+    done < "$XIFO_RUN/programs"
+}
+
+# True once every map server has said it is ready. (After ten minutes the log is not waited for any longer.)
+maps_ready() {
+    local key from log now
+    [ -s "$XIFO_RUN/programs" ] || return 0            # (a world that older phone tools started)
+    now=$(date +%s)
+    for key in $(grep '^xi_map-' "$XIFO_RUN/programs"); do
+        [ -e "$XIFO_RUN/$key.ready" ] && continue
+        log="$XIFO_SRV/log/map-server-${key#xi_map-}.log"
+        from=$(cat "$XIFO_RUN/$key.from" 2>/dev/null)
+        if [ $((now - $(cat "$XIFO_RUN/$key.since" 2>/dev/null || echo 0))) -gt 600 ] \
+            || tail -c "+$((${from:-0} + 1))" "$log" 2>/dev/null | grep -q 'ready to work'; then
+            touch "$XIFO_RUN/$key.ready"
+        else
+            return 1
+        fi
+    done
+}
+"""
+
+
+def startup_checks(s):
+    """Start, status and Play agree on what a world needs; what dies is started again, and the app says why it died."""
+    programs = "xi_connect xi_search xi_profile xi_world xi_map"
+    s = replace(s, 'missing=""\nfor s in xi_connect xi_search xi_world xi_map; do',
+                f'missing=""\nfor s in {programs}; do')
+    s = replace(s, 'if pgrep -x xi_map >/dev/null; then\n    if [ "$bg" = 1 ]; then\n',
+                'if pgrep -x xi_map >/dev/null; then\n    if [ "$bg" = 1 ]; then\n' + """        dead=$(core_missing)
         if [ -z "$dead" ] && ! map_count_ok; then
             dead=" xi_map (check the zone ports)"
         fi
@@ -573,20 +709,70 @@ def startup_checks(s):
             echo "XIFO_FAILED the world is partly running. Missing:$dead. Check Logs, then stop and restart it."
             exit 1
         fi
-''')
-    s = replace(s, '''dead=""
+""")
+    # an update that was cut short: the new files with the old programs would only crash
+    s = replace(s, 'db_lock                      # (a command that started the database for itself stops it first)\n',
+                """if [ -e "$XIFO_UNFINISHED" ]; then
+    why="the last update did not finish, so the world's programs do not match its files yet. Press Update again and keep the phone charging until it says it is done. Your characters are safe."
+    echo "$why"
+    [ "$bg" = 1 ] && echo "XIFO_FAILED $why"
+    exit 1
+fi
+""" + 'db_lock                      # (a command that started the database for itself stops it first)\n')
+    s = replace(s, """for s in xi_connect xi_search xi_profile xi_world; do
+    setsid nohup "./$s" --log "log/${s#xi_}-server.log" >/dev/null 2>&1 </dev/null &
+done
+sleep 2
+""", """# (a new owner: what still watches an earlier start sees it and leaves)
+rm -rf /root/xifo-state/run
+mkdir -p "$XIFO_RUN"
+owner="$$-$(date +%s)"
+echo "$owner" > "$XIFO_RUN/owner"
+for s in xi_connect xi_search xi_profile xi_world; do
+    start_program "$s"
+    echo "$s" >> "$XIFO_RUN/programs"
+done
+sleep 2
+""")
+    s = replace(s, """    setsid nohup ./xi_map --log "log/map-server-$p.log" --ip "$zone_addr" --port "$p" \\
+        >/dev/null 2>&1 </dev/null &
+""", """    start_program "xi_map-$p"
+    echo "xi_map-$p" >> "$XIFO_RUN/programs"
+""")
+    s = replace(s, """dead=""
 for s in xi_connect xi_world xi_map; do
     pgrep -x "$s" >/dev/null || dead="$dead $s"
 done
-''', 'dead=$(missing_services)\n')
+""", "dead=$(core_missing)\n")
+    s = replace(s, '    for s in xi_connect xi_search xi_profile xi_world xi_map; do pkill -x "$s" 2>/dev/null; done\n',
+                '    touch "$XIFO_RUN/stop"\n'
+                '    for s in xi_connect xi_search xi_profile xi_world xi_map; do pkill -x "$s" 2>/dev/null; done\n')
+    s = replace(s, "    while pgrep -x 'xi_(map|world|connect)' >/dev/null; do\n",
+                """    while [ ! -e "$XIFO_RUN/stop" ] && [ "$(cat "$XIFO_RUN/owner" 2>/dev/null)" = "$owner" ]; do
+        watch_programs
+        pgrep -x 'xi_(map|world|connect)' >/dev/null || break
+""")
+    # Stop: first of all, nothing is started again
+    s = replace(s, 'echo "Stopping the server..."\n',
+                'echo "Stopping the server..."\nmkdir -p "$XIFO_RUN"\ntouch "$XIFO_RUN/stop"\n')
     # Keep real process flags (even one remaining map counts as a running
     # service for Stop), but only offer Play with the expected map count.
     status = '        XIFO_PROCS="$procs" XIFO_DB="$db" '
     s = replace(s, status, """        map_ok=0
+        loading=0
         if [ "$db" = 1 ] && [[ "$procs" == *"xi_map=1 "* ]] && map_count_ok; then
             map_ok=1
+            maps_ready || loading=1
         fi
-""" + '        XIFO_MAPS_OK="$map_ok" ' + status.lstrip())
+        why=""
+        [ -e "$XIFO_RUN/stop" ] || why=$(cat "$XIFO_RUN/why" 2>/dev/null)
+        if [ -e "$XIFO_RUN/owner" ] && [ ! -e "$XIFO_RUN/stop" ] && [[ "$procs" != *=1* ]]; then
+            why="The world was cut off while it ran: Android closed Termux, or the phone was restarted. Press Start. If it happens again, set Battery to Unrestricted for Termux and XIFO Hub in Android's settings."
+        fi
+""" + '        XIFO_LOADING="$loading" XIFO_WHY="$why" XIFO_MAPS_OK="$map_ok" ' + status.lstrip())
+    # an update marks itself while new files wait for their programs and their database
+    s = replace(s, '    setup_database\n    install_ubuntu_helpers\n',
+                '    setup_database\n    rm -f /root/.xifo-update-unfinished\n    install_ubuntu_helpers\n')
     # The start can still finish after the UI stops polling. Leave the wake lock in place.
     return replace(s, 'echo "XIFO_STARTED still loading after 150 seconds; check the logs"',
                    'echo "Still loading after 150 seconds. Check status and Logs before playing."')
@@ -601,7 +787,7 @@ def phone_setup(kit=KIT, edited=True):
             raise ValueError(f"XIFO Server's setup template changed near {mark}")
     if edited:
         s = startup_checks(s)
-        s = replace(s, COMMON_OLD, COMMON_NEW)
+        s = replace(s, COMMON_OLD, COMMON_NEW + WATCH)
         s = replace(s, SOURCE_OLD, SOURCE_NEW)
         s = replace(s, KIT_OLD, KIT_NEW)
         s = replace(s, CHECK_OLD, CHECK_NEW)
@@ -624,8 +810,9 @@ def phone_setup(kit=KIT, edited=True):
                 part = replace(part, old, new)
         if edited and name == "xifoctl.lua":
             part = replace(part, "state = (all and any) and 'running'",
-                           "state = (all and any and os.getenv('XIFO_DB') == '1' "
-                           "and os.getenv('XIFO_MAPS_OK') == '1') and 'running'")
+                           "loading = os.getenv('XIFO_LOADING') == '1',\n        why = os.getenv('XIFO_WHY') or '',\n        "
+                           "state = (procs.xi_connect and procs.xi_world and procs.xi_map and os.getenv('XIFO_DB') == '1' "
+                           "and os.getenv('XIFO_MAPS_OK') == '1' and os.getenv('XIFO_LOADING') ~= '1') and 'running'")
         s = s.replace(mark, part)
     if not edited and digest(s.encode("utf-8")) != SCRIPT_AS_SENT:
         raise ValueError("The setup script is not put together the way XIFO Server's own packager does it")

@@ -64,7 +64,8 @@ BLOBS = {
     HOST: "28a580f90a780d3a8fd5bb78aee560dc6bb89f4c",
 }
 JAVA = ("Json.java", "Pin.java", "HubException.java", "HubHttp.java", "HubApi.java", "BackupCode.java",
-        "Fetch.java", "GameFiles.java", "Addons.java", "Vault.java", "Look.java", "LocalWorld.java", "HubActivity.java")
+        "Fetch.java", "GameFiles.java", "Addons.java", "Vault.java", "Look.java", "LocalWorld.java", "Stink.java",
+        "HubActivity.java")
 # What the Hub pages are drawn with, the XIFO app's Dark Fantasy look: {name in the app's assets: file in the
 # kit}. The fonts are the launcher's (SIL Open Font License, shown in the app with the other licenses), the
 # shields and the banner are the launcher's own, the backdrop is the XIFO app's moonlit vista (art/).
@@ -90,10 +91,12 @@ LOOK = {
 # of its own (XI on Anything's docs/addons.md) that runs Ashita v4 Lua add-ons as they are. ADDONS_ON start with
 # the game the first time, as the launcher starts them on a PC (launcher_setup.py: START_ADDONS, ONCE_ADDONS,
 # hcicons, and XITrove at PLAY); ADDONS_OFF are there for the player to switch on. Left out: the ones that need
-# the launcher or a PC program beside the game (autologin, discordpresence, dlss5, followme, stinkshell,
-# vanasync, venture, worldmonitor) and journal-era, which changes someone else's add-on.
+# the launcher or a PC program beside the game (autologin, discordpresence, dlss5, followme, vanasync, venture,
+# worldmonitor) and journal-era, which changes someone else's add-on. stinkshell needs the launcher too: the app
+# does that part itself (Stink.java).
 ADDONS_ON = ("Gambits", "servermenu", "XITrove", "squadpass", "hcicons")
-ADDONS_OFF = ("squadexp", "squadtrade", "squadpanel", "autobox", "autora", "weather", "craftzilla", "chocobo")
+ADDONS_OFF = ("squadexp", "squadtrade", "squadpanel", "autobox", "autora", "weather", "craftzilla", "chocobo",
+              "stinkshell")
 ADDON_SKIP = ("*.before-*", "*.bak")        # as launcher_setup.install_own_addons leaves them out
 # Ashita's own libraries and add-ons, which every add-on needs. They are Ashita's (GPL v3): like the launcher on
 # a PC, the app downloads them from Ashita's own page and never carries them. ref: the version the launcher
@@ -132,12 +135,22 @@ def official_hub(kit):
 
 def version_code(name):
     """A release tag's number for Android, which only takes an update with the same or a higher one.
-    v0.5.8 is 5008. A test build is 1, so any release installs over it."""
+    v0.5.8 is 5008. Any other name is 1 (settings gives a test build the newest release's number)."""
     found = re.fullmatch(r"v([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})(?:-[0-9A-Za-z.-]+)?", name)
     if not found:
         return 1
     major, minor, patch = (int(n) for n in found.groups())
     return major * 1_000_000 + minor * 1_000 + patch
+
+
+def test_code(kit):
+    """The number for a test build: the newest release's in the kit's patch notes. So it goes over the app a player
+    has from that release, that release goes back over it, and the next release goes over both."""
+    try:
+        notes = (Path(kit) / "PATCH-NOTES.md").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return 1
+    return max([version_code(v) for v in re.findall(r"(?m)^## (v[0-9]+\.[0-9]+\.[0-9]+)\b", notes)] or [1])
 
 
 def settings(env, kit=KIT):
@@ -164,7 +177,7 @@ def settings(env, kit=KIT):
             and re.fullmatch(r"[0-9a-f]{40}", ashita["ref"]) and re.fullmatch(r"[0-9a-f]{64}", ashita["digest"])
             and isinstance(ashita["bytes"], int) and 0 < ashita["bytes"] < 64 * 1024**2):
         raise ValueError("Expected Ashita's archive by its commit, with what its files add up to")
-    return {"host": host, "port": port, "pin": pin, "old": old, "version": name, "code": version_code(name),
+    return {"host": host, "port": port, "pin": pin, "old": old, "version": name, "code": max(version_code(name), 1 if name.startswith("v") else test_code(kit)),
             "build": GAME_BUILD, "gamefiles": GAMEFILES, "origin": "https://github.com", "ashita": ashita}
 
 
@@ -262,7 +275,8 @@ def manifest(original):
 
 
 def activity(s):
-    """The one line a player sees that names the app. The Hub page hands the game its sign-in with these names."""
+    """The one line a player sees that names the app, and Stinkshell's way to the internet (Stink.java) beside the
+    game in its own process. The Hub page hands the game its sign-in with these names."""
     for needed in ('public static final String EXTRA_BUILD = "com.rubymatrix.xionanything.BUILD";',
                    'public static final String EXTRA_ARGS = "com.rubymatrix.xionanything.ARGS";',
                    'public static final String EXTRA_ENV = "com.rubymatrix.xionanything.ENV";',
@@ -272,6 +286,13 @@ def activity(s):
                    'new File(data, "USER").getPath(), "--aspect", "off"));'):
         if needed not in s:
             raise ValueError(f"Game activity changed near {needed[:44]!r}")
+    s = replace(s, "        super.onCreate(savedInstanceState);\n",
+                "        super.onCreate(savedInstanceState);\n"
+                "        // XIFO: carries the stinkshell add-on's lines to the chat room and back while the game runs\n"
+                "        com.xiforever.game.Stink.begin(new File(getExternalFilesDir(null), \"data/ashita\"),\n"
+                "                new File(getFilesDir(), \"stinkshell.key\"), getIntent().getStringArrayExtra(EXTRA_ARGS));\n")
+    s = replace(s, "        super.onDestroy();\n        if (isFinishing())\n",
+                "        super.onDestroy();\n        com.xiforever.game.Stink.end();\n        if (isFinishing())\n")
     return replace(s, 'Toast.makeText(GameActivity.this, "Allow All files access so XI on Anything can read',
                    f'Toast.makeText(GameActivity.this, "Allow All files access so {LABEL} can read')
 
