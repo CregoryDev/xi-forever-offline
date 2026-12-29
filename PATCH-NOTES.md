@@ -89,6 +89,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 ### Battles
 • New characters get experience from the rabbits, worms and other easy monsters outside the starter cities again, and /check names them right.
 • An avatar called by an enemy uses its big attack once, not a second time when it changes target.
+• Blue Magic follows the era: Metallic Body, Warm-Up, Amplification and Zephyr Mantle take 7 seconds to cast.
 • Dynamis-Bastok: four monsters by the bridge stand next to their statues, not far away or on another floor.
 • Dynamis: a squadmate whose clearance is back within the 30 seconds stays in, and nobody is handed a second hourglass while the old one can't be taken away.
 • Dynamis: throwing away an old hourglass no longer sends you out, and a warning from an earlier visit no longer cuts your 30 seconds short.
@@ -104,6 +105,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Class Reunion, Carbuncle Debacle and Tuning Out: the people you need in Windurst answer at the first talk.
 • The Moonlit Path: picking a reward you can't have no longer uses up your Whisper of the Moon.
 • The Holy Crest, Knight Stalker and A Boy's Dream: the people you need in San d'Oria and the Bostaunieux Oubliette answer at the first talk.
+• New Year, 1 to 15 January (Japan time): the sheep speak with the game's own lines and have their real names. A La Theine Cabbage wins a New Year's Gift most of the time, and a blessing lasts up to a minute.
 • Admiral's Shield and other shields that only Paladins and Dark Knights can wear here no longer list Warrior in the game's item text.
 • Throwing away part of a stack while the recycle bin is full no longer leaves that stack stuck.
 • Eperdur in Northern San d'Oria starts and ends his quests at the first talk, without his greeting in the way.
