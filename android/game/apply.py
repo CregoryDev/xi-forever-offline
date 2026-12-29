@@ -497,6 +497,35 @@ def display(s):
     end, the mode was written behind that line, and the next start went back to the old one. Also, the file is
     now left as it was when it cannot be read or replaced."""
     s = patched(s, (HERE / "patches/windowed.patch").read_bytes().decode("utf-8").replace("\r\n", "\n"))
+    # On a mobile resize, scale_now() needs the OLD window and menu heights.
+    # Compare the fitted dimensions, not the requested width before shape clipping.
+    resize = """	if (w < 320 || h < 240 ||
+	    (w == g_win_w && h == g_win_h && menu_w == g_menu_w &&
+	     menu_h == g_menu_h))
+		return;
+	g_win_w = w, g_win_h = h;
+	if (menu_w > 0 && menu_h > 0)
+		menu_size(menu_w, menu_h, 1.0f, &g_menu_w,
+			  &g_menu_h); /* in the interface's shape */
+	else {
+		float scale = g_scale.n ? g_scale.v[list_at(&g_scale)] : 1.0f;
+		menu_size(w, h, scale, &g_menu_w, &g_menu_h);
+	}
+"""
+    s = replace(s, resize, """#ifdef FFXI_MOBILE
+	if (w < 320 || h < 240)
+		return;
+	int mw, mh;
+	if (menu_w > 0 && menu_h > 0)
+		menu_size(menu_w, menu_h, 1.0f, &mw, &mh);
+	else
+		menu_size(w, h, scale_now(), &mw, &mh);
+	if (w == g_win_w && h == g_win_h && mw == g_menu_w && mh == g_menu_h)
+		return;
+	g_win_w = w, g_win_h = h;
+	g_menu_w = mw, g_menu_h = mh;
+#else
+""" + resize + "#endif\n")
     # Shape used to change only the output transform. The menu target kept its
     # old width until the player also edited UI Scale or changed resolution.
     select = '\t\tuser32_set_ui_aspect(v);\n\t\tg_host_touched = 1;\n'
@@ -527,9 +556,32 @@ def display(s):
 
 def keyboard(s):
     """Keep the original mobile default until the player edits this binding in the game."""
-    read = '\tif (!reg_get_string(KEY, "padsin000", v, sizeof v))\n'
-    return replace(s, read, '\tif (reg_get_string(KEY, "XifoSoftKeyboardSet", v, sizeof v) && !strcmp(v, "1"))\n'
-                   '\t\treturn;\n' + read)
+    read = '\tif (!reg_get_string(KEY, "padsin000", v, sizeof v))\n\t\treturn;\n'
+    marker = ('\tint marked = reg_get_string(KEY, "XifoSoftKeyboardSet", v, sizeof v);\n'
+              '\tif (marked && !strcmp(v, "1"))\n\t\treturn;\n')
+    legacy = """
+	/* Before XifoSoftKeyboardSet, pad_set wrote 32 fields and moved R3
+	 * from function 2 to 25. Keep that choice on the first upgrade.
+	 * Stock, incomplete and conflicting maps keep the mobile default. */
+	if (!marked) {
+		const char *field_start = v;
+		int legacy_r3 = 1;
+		for (int i = 0; i < 32; ++i) {
+			char *end;
+			long code = strtol(field_start, &end, 10);
+			if (end == field_start || *end != (i == 31 ? 0 : ',') ||
+			    code < -36 || code > 36 || (i == 2 && code != -1) ||
+			    (i == 25) != (code == 13)) {
+				legacy_r3 = 0;
+				break;
+			}
+			field_start = end + 1;
+		}
+		if (legacy_r3)
+			return;
+	}
+"""
+    return replace(s, read, marker + read + legacy)
 
 
 def plan(root, cfg):

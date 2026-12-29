@@ -64,9 +64,14 @@ static void user32_post(uint32_t hwnd, int msg, int a, int b) {}
         part(editor, "static void pad_read", "static List *list_of") + \
         part(host, "static void soft_keyboard_off(void)", "/* A tap while") + r"""
 int main(int argc, char **argv) {
-    assert(argc == 3);
+    assert(argc == 3 || argc == 4);
     strcpy(g_overlay, "pad.reg");
     reg_set_string(PAD_KEY, "padsin000", PAD_DEFAULT);
+    if (argc == 4) {
+        /* The editor wrote a full map but did not yet write the marker. */
+        reg_set_string(PAD_KEY, "padsin000", argv[3]);
+        reg_flush();
+    }
     load(g_overlay);
     int before[PAD_FUNCS], after[PAD_FUNCS];
     pad_read(before);
@@ -102,6 +107,14 @@ def main(root):
         for expected, edit in [(0, -2), (0, 10), (10, -1), (10, 0), (0, 6), (6, 10), (10, -3), (0, -1)]:
             subprocess.run([str(exe), str(expected), str(edit)], cwd=d, check=True)
         print("8 launches passed. Defaults, unrelated edit, R3, None, RB and conflict resolution.")
+        old = "8,9,-1,12,10,0,1,3,2,15,-1,-1,14,-33,-33,32,32,-36,-36,35,35,6,7,5,4,13,-1,-1,-1,-1,-1,-1"
+        for expected, legacy in [(10, old), (0, old.replace("9,-1,12", "9,13,12")),
+                                 (0, old.rsplit(",", 1)[0]), (0, old.replace("9,-1,12", "9,11,12")),
+                                 (0, old.replace("4,13,", "4,-1,")), (0, old + ",0")]:
+            (folder / "pad.reg").unlink(missing_ok=True)
+            subprocess.run([str(exe), str(expected), "-1", legacy], cwd=d, check=True)
+            subprocess.run([str(exe), str(expected), "-1"], cwd=d, check=True)
+        print("12 upgrade launches passed. Only an unambiguous legacy R3 survives.")
 
 
 if __name__ == "__main__":
