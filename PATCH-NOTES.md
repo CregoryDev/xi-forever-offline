@@ -85,6 +85,13 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • A mate's skill list no longer shows two caps after you lower a merit, and never shows the skills of the mate that had the slot before.
 • Squad menu and Squad EXP: an answer that arrives incomplete no longer replaces your squad list, and nothing is asked while you change zones.
 • With Alliances on, a White Mage bot hunting on its own hits its monster again instead of only standing there.
+• Choose how squadmates come when you call: RULES > Squad > When you call. No wait brings them at once. Timed, the default, turns the call/death timer into travel time in the field, and they come at once in towns. Realistic sends them on the real trip, on foot, by chocobo, boat or airship. Thanks SprinklesAK.
+• A call is no longer refused because of the timer. Call a fallen mate and it sets off from its Home Point.
+• While a mate rests, only Gambits rules marked "Wake to act" get it up. With full MP it still gets up between fights for cures, Raises and buffs. Raise in the stock rules is marked now. In a Rule Set you saved earlier, tick it yourself. Thanks SprinklesAK.
+• Bots you invite come along into Assault, Nyzul Isle and mission instances. Thanks SprinklesAK.
+• Buttons in the Squads menu work while you have unsent text in the chat line. Thanks SprinklesAK.
+• When a bot that leads a party joins your alliance, only the members you picked come along. Thanks SprinklesAK.
+• Auto gear also takes off a fishing rod a mate is already wearing. Thanks wildcabbagepatch.
 
 ### Battles
 • New characters get experience from the rabbits, worms and other easy monsters outside the starter cities again, and /check names them right.
@@ -94,6 +101,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Dynamis: a squadmate whose clearance is back within the 30 seconds stays in, and nobody is handed a second hourglass while the old one can't be taken away.
 • Dynamis: throwing away an old hourglass no longer sends you out, and a warning from an earlier visit no longer cuts your 30 seconds short.
 • Dragoon's Evasion (C-) and Parrying (C) follow the 75 era. At level 75 their caps go from 250 to 220 and from 240 to 225; your trained skill is kept. Dragoon monsters dodge a little less too. Thanks Dexee.
+• Gravity lowers evasion by 10, not 20. Thanks SprinklesAK.
 
 ### Quests and items
 • Mog House Storage: part of a stack goes onto the stack you pick, also when Storage is full.
@@ -130,6 +138,12 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 ### Valkurm Dunes, the new default look
 • The launcher opens in Valkurm Dunes: real screenshots of the beach, the parties, the boat and the goblin train, with its own buttons and a goblin running along while your world loads. Its song is an instrumental of "{Raise} {please}", made for it by J-NULL and NØX.
 • Everyone gets it once with this update, also if you picked another theme. Want yours back? Pick it again in OPTIONS > Theme and it stays. Plume de Chocobo and, until 31 December, Starlight are there too.
+
+### Trove and add-on windows
+• XITrove is now simply called Trove. Your items, settings and add-on folder stay as they are. Thanks wildcabbagepatch.
+• Trove has Use and Discard buttons. Discard always asks first and can't be undone. Neither works everywhere: Use needs a free inventory slot and doesn't work in a Mog House, and Discard doesn't work in combat.
+• Recipes in Trove count your food, advanced guild support and crafting gear in the odds.
+• Escape closes the window you clicked last: Squads, Gambits, Trove, Port, Craftzilla, Ventures, Chocobo Raising, Weather, Squad Trade and World Monitor. Switch it off in Squads > Options > Close windows with Escape. Thanks wildcabbagepatch.
 
 ### Launcher and app
 • PLAY after START WORLD uses the Graphics page as it is now, and VanaCore follows the launcher's window mode and size.
