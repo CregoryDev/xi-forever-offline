@@ -51,6 +51,7 @@ end
 local gfx = part('gfx');
 local R = part('rules');
 local D = part('data');
+local esc = part('xifo_escape'); -- Escape closes the window (the choice is in the Squads menu's Options)
 
 local function has(name) return type(imgui[name]) == 'function'; end
 local function G(name) return rawget(_G, name); end
@@ -1103,6 +1104,7 @@ local function render()
     local colours, vars = pushStyle();
     local flags = (G('ImGuiWindowFlags_AlwaysVerticalScrollbar') or 16384) + (G('ImGuiWindowFlags_NoCollapse') or 32);
     local shown = imgui.Begin('Craftzilla###xifo_craftzilla', Z.open, flags);
+    esc.window(imgui, 'craftzilla', Z.open);
     local ok, err = pcall(function()
         if not shown then return; end
         gfx.sweep();
@@ -1203,7 +1205,10 @@ ashita.events.register('command', 'craftzilla_command', function(e)
     end
 end);
 
+esc.register('craftzilla');
+
 ashita.events.register('d3d_present', 'craftzilla_present', function()
+    esc.frame();
     local ok, err = pcall(tick);
     if not ok and Z.lastError ~= err then
         Z.lastError = err;

@@ -8611,6 +8611,10 @@ local function combo(id, current, values, labelOf, tipOf, colorOf, previewOf)
     end
 
     if g.BeginCombo(id, previewOf and previewOf(current) or label(current)) then
+        if M.UI.esc then
+            M.UI.esc.popup(g) -- (0.4.72) Escape closes the list first
+        end
+
         -- A hotbar can intercept clicks on the bottom of a long popup.
         -- Keep filtering inside the popup and allow Enter only for one match.
         local query, submit, matches, last = '', false, 0, nil
