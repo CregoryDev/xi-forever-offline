@@ -3605,7 +3605,7 @@ function X.optionsRow()
         elseif button((trove and '[x] ' or '[ ] ') .. 'Show Trove shortcut', 'smtroveshortcut', 0, 0, trove and 'selected' or nil) then
             setCfg('launcher_trove', trove and 'false' or 'true');
         end
-        tooltip('The Trove half of the Squads | Gambits | Trove launcher: shows and hides the XITrove window. /trove stays, and XITrove can have a button of its own (its window: Own button).');
+        tooltip('The Trove half of the Squads | Gambits | Trove launcher: shows and hides the Trove window. /trove stays, and it can have a button of its own (its window: Own button).');
     end
     -- (1.34) the launcher's Gambits half: on by default; off leaves a Squads-only button at the same place
     -- (1.83a, plans1, F8) with the plan menu the shortcut always shows: no tick to hide it, and no pages to choose (the Squad tab
@@ -3814,8 +3814,8 @@ function X.mateCard(mate)
                 local chat = chatManager();
                 if chat then pcall(function() chat:QueueCommand(1, string.format('/trove bag %d', slot)); end); end
             end
-            tooltip('Opens ' .. mate.name .. '\'s bag in the XITrove window: put things in, take them out, move them to and from your trove.\n'
-                .. 'Needs the XITrove addon (/addon load xitrove). In this world your mates eat, drink, take medicine, shoot\n'
+            tooltip('Opens ' .. mate.name .. '\'s bag in the Trove window: put things in, take them out, move them to and from your trove.\n'
+                .. 'Needs the Trove addon (/addon load xitrove). In this world your mates eat, drink, take medicine, shoot\n'
                 .. 'and wear only what is in their own bags.');
         end
         X.fit(64);
@@ -6015,7 +6015,7 @@ local function buttonWindow()
             divider();
             local shownNow = X.troveShown();
             half('Trove', 'sm_trove', 50, shownNow, false,
-                shownNow and 'Trove: close the XITrove window   (drag to move)' or 'Trove: your account-wide storage (XITrove)   (drag to move)',
+                shownNow and 'Trove: close the Trove window   (drag to move)' or 'Trove: your account-wide storage   (drag to move)',
                 function () X.toggleTrove(); end, 'trove', 54);
         end
         -- (1.93) the Port half: while Port is loaded for this character and its button belongs in this row

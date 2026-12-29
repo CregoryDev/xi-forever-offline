@@ -21,8 +21,8 @@ still being checked). The theme a character picked is shared with the other XI: 
 
 addon.name    = 'XITrove'
 addon.author  = 'XI: Forever Offline'
-addon.version = '0.8.6'
-addon.desc    = 'XITrove: account-wide item storage.'
+addon.version = '0.9.0'
+addon.desc    = 'Trove: account-wide item storage.'
 addon.link    = ''
 
 pcall(require, 'common')
@@ -46,7 +46,7 @@ local function load_local(name)
         return mod
     end
 
-    error('XITrove: ' .. name .. '.lua could not be loaded: ' .. tostring(ok and 'not a module' or mod))
+    error('Trove: ' .. name .. '.lua could not be loaded: ' .. tostring(ok and 'not a module' or mod))
 end
 
 local P      = load_local('protocol')
@@ -100,7 +100,7 @@ local function report(name, err)
     local last = X.errors[name]
     if last == nil or t - last > 10 then
         X.errors[name] = t
-        print('[XITrove] ' .. name .. ' error: ' .. tostring(err))
+        print('[Trove] ' .. name .. ' error: ' .. tostring(err))
     end
 end
 
@@ -499,7 +499,7 @@ local function render()
             X.sizeApplied = true
         end
 
-        local shown = imgui.Begin('XITrove##XITrove', X.open, rawget(_G, 'ImGuiWindowFlags_NoCollapse') or 0)
+        local shown = imgui.Begin('Trove##XITrove', X.open, rawget(_G, 'ImGuiWindowFlags_NoCollapse') or 0)
         began = true
         if shown then
             remember_size()
@@ -693,7 +693,7 @@ local function own_button()
         end
 
         if imgui.IsItemHovered and imgui.IsItemHovered() and imgui.SetTooltip and X.drag == nil then
-            imgui.SetTooltip('XITrove: show or hide the trove   (drag to move;  /trove button hides it)')
+            imgui.SetTooltip('Trove: show or hide the trove   (drag to move;  /trove button hides it)')
         end
     end)
 
@@ -783,6 +783,11 @@ local function start()
         item_flags = function(id)
             local res = item_resource(id)
             return res and tonumber(res.Flags) or nil
+        end,
+        -- (0.9.0) may one use it on oneself: a usable item (type 7: medicines, food, scrolls...) whose targets include oneself
+        is_usable = function(id)
+            local res = item_resource(id)
+            return res ~= nil and tonumber(res.Type) == 7 and (tonumber(res.Targets) or 1) % 2 == 1
         end,
         -- is it a weapon (item type 4)? The game is shown a weapon's weapon skill points as zero (client.lua, same_details)
         is_weapon = function(id)
@@ -906,7 +911,7 @@ ashita.events.register('command', 'xitrove_command', guarded('command', function
             -- (0.6.0) XITrove's own small Trove button: on or off
             if X.settings then
                 X.set_own_button(not X.own_button_on())
-                print('[XITrove] own Trove button ' .. (X.own_button_on() and 'shown' or 'hidden') .. '.')
+                print('[Trove] own button ' .. (X.own_button_on() and 'shown' or 'hidden') .. '.')
             end
         elseif sub == 'perf' then
             -- timing counters of this session, printed for the player only (nothing is sent or written to a file)
@@ -916,20 +921,20 @@ ashita.events.register('command', 'xitrove_command', guarded('command', function
                 end
 
                 X.frames = { n = 0, sum = 0, max = 0, loadN = 0, loadMax = 0 }
-                print('[XITrove] timing counters reset')
+                print('[Trove] timing counters reset')
             elseif X.client then
                 for _, line in ipairs(X.client.diag_lines()) do
-                    print('[XITrove] ' .. line)
+                    print('[Trove] ' .. line)
                 end
 
                 local F = X.frames
                 if F.n > 0 then
-                    print(string.format('[XITrove] drawing the window: %.2f ms on average, %.1f ms at most over %d frames; at most %.1f ms while the trove was being read (%d frames)',
+                    print(string.format('[Trove] drawing the window: %.2f ms on average, %.1f ms at most over %d frames; at most %.1f ms while the trove was being read (%d frames)',
                         1000 * F.sum / F.n, 1000 * F.max, F.n, 1000 * F.loadMax, F.loadN))
                 end
             end
         else
-            print('[XITrove] /trove - show or hide the window;  /trove refresh - ask the server again;  /trove bag <slot> - a squad mate\'s bag;  /trove button - XITrove\'s own Trove button on or off;  /trove perf [reset] - timing counters')
+            print('[Trove] /trove - show or hide the window;  /trove refresh - ask the server again;  /trove bag <slot> - a squad mate\'s bag;  /trove button - the Trove\'s own button on or off;  /trove perf [reset] - timing counters')
         end
 
         return
