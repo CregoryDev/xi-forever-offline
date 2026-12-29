@@ -1460,6 +1460,9 @@ RATE_FIELDS = [
     # (2026-12-14) the master switch of alliances, a test feature (server: squad.lua xi.squad.alliancesOn); off = the squad as
     # before them. An older server without the key ignores it
     ("main.SQUAD_ALLIANCES",            "main.lua", "SQUAD_ALLIANCES",             "Alliances (test): up to three parties (1 = on)", 0, 0, 1, "int"),
+    # (2026-12-23, the owner) how squadmates and bot players come when called (server: modules/custom/lua/call_timer.lua): at once,
+    # after the call/death timer (as before), or on foot from where they are. An older server without the key ignores it
+    ("main.SQUAD_TRAVEL",               "main.lua", "SQUAD_TRAVEL",                "Squadmates come when called (0 = no wait, 1 = timed, 2 = realistic)", 1, 0, 2, "int"),
     # (2026-12-27, Hurami: off by default) Ranyxia's Besieged (server: scripts/globals/siege.lua, xi.besieged.isOn); an older
     # server without the key ignores it
     ("main.BESIEGED",                   "main.lua", "BESIEGED",                    "Besieged: armies march on Al Zahbi (1 = on)", 0, 0, 1, "int"),
@@ -1533,7 +1536,9 @@ RATE_DEFAULTS.update({"buff_range": "retail"})   # map.lua TRUST_AOE_RANGE (newe
 # their own: sharedGear (Squad gear) and unseen (squad_aggro).
 # (alliances) the server's alliance entry waivers (member.lua M.WAIVERS) follow these switches: all off = "Normal rules",
 # anything else = the "Squadmate comforts" values (a GM sets one apart with !recruit perk).
-SQUAD_PERKS = ("supplies", "spells", "maxSkills", "keepLevel", "callBack", "fastRest", "noShare", "ownerMerits",
+# (2026-12-20, the owner) "Call back after a fall" (callBack) is retired: calling a fallen member releases it for everyone
+# now. A squad_perk_callBack left in rates.json or a saved build is never read, and perks_config.lua no longer names it.
+SQUAD_PERKS = ("supplies", "spells", "maxSkills", "keepLevel", "fastRest", "noShare", "ownerMerits",
                "ownerProgress", "jobAnywhere", "levelLimit", "noAfflictor")
 SQUAD_PERK_KEYS = {"squad_perk_" + name: name for name in SQUAD_PERKS}
 RATE_DEFAULTS.update({key: True for key in SQUAD_PERK_KEYS})
@@ -1572,7 +1577,7 @@ RATE_DEFAULTS.update({"event_harvest": True, "event_starlight": True, "event_egg
 RATE_DEFAULTS.update({"events": "date"})   # seasonal events: "date" (their own dates), "on" (all year), "off" (events_mode.lua)
 RATE_DEFAULTS.update({"modern_stacks": True})   # item stacks as in today's game (12 / 99); off = Phoenix's era stacks (stack_mode.py)
 RATE_DEFAULTS.update({"full_bags": True})   # every bag (inventory, Mog Safe, Satchel, Sack, Case, Wardrobes) at 80 from the start (crystalboy_quests.lua)
-RATE_DEFAULTS.update({"squad_call_cooldown": 5})   # the call/death timer: minutes before a squadmate or bot player can come after its call or its fall (squad_config.lua call_cooldown_min)
+RATE_DEFAULTS.update({"squad_call_cooldown": 5})   # the call/death timer: a squadmate's or bot player's travel time to you after a call or a fall (squad_config.lua call_cooldown_min)
 FALLEN_RECALL_MERGED = "fallen_recall_merged"   # (2026-12-19) every rates.json this launcher writes says the Q8 move has run (fallen_recall_was_on)
 RATE_DEFAULTS[FALLEN_RECALL_MERGED] = True
 RATE_DEFAULTS.update({"squad_chat": True, "squad_chat_written": False})   # squad mates answer in party chat with the local AI (squad-chat/squad_chat.py)
@@ -1820,8 +1825,9 @@ def clean_events(value):
 
 
 def clean_call_cooldown(value):
-    """The call/death timer: minutes before a squadmate or bot player can come to you after its last call or its fall,
-    0-30 (anything else falls back to 5). Written as squad_config.lua call_cooldown_min."""
+    """The call/death timer: minutes a squadmate or bot player takes to travel to you after a call or a fall (2026-12-19:
+    travel time, never a wait before calling), 0-30 (anything else falls back to 5). Written as squad_config.lua
+    call_cooldown_min."""
     try:
         return max(0, min(30, int(round(float(str(value).strip().replace(",", "."))))))
     except ValueError:
@@ -1986,6 +1992,8 @@ def load_rates(here):
             rates["squad_call_cooldown"] = clean_call_cooldown(saved["squad_call_cooldown"])
         if fallen_recall_was_on(saved):
             rates["squad_call_cooldown"] = 0     # (Q8) the comfort they had: no wait once the fight is over
+        if "main.SQUAD_TRAVEL" not in saved and "squad_call_cooldown" in rates and rates["squad_call_cooldown"] == 0:
+            rates["main.SQUAD_TRAVEL"] = 0       # (2026-12-23) a timer of 0 was "No wait" before it had a name
         if "full_bags" in saved:
             rates["full_bags"] = bool(saved["full_bags"])
         if "modern_stacks" in saved:
@@ -2140,7 +2148,7 @@ def apply_preset(rates, name):
     for key, default in (("crowds_chat", True), ("crowds_chat_amount", "normal"), ("crowds_chat_ai", True),
                          ("crowds_field", True), ("crowds_field_parties", 1),
                          ("bots", True), ("bots_roster", 300), ("bots_online", 180), ("bots_growth", "realistic"), ("buff_range", "retail"),
-                         ("squad_aggro", False), ("main.SQUAD_ALLIANCES", 0), ("squad_chat_written", False), ("squad_chat", True), ("bots_head_start", False), ("bots_head_start_done", False),
+                         ("squad_aggro", False), ("main.SQUAD_ALLIANCES", 0), ("main.SQUAD_TRAVEL", 1), ("squad_chat_written", False), ("squad_chat", True), ("bots_head_start", False), ("bots_head_start_done", False),
                          ("squad_call_cooldown", 5), ("full_bags", True), ("modern_stacks", True), ("spell_scrolls", False), ("squad_keep_gear", False), ("training_dummies", False), ("training_dummies_explicit", False), ("bots_pass_loot", True), ("squad_all_gear", False),
                          ("xitrove", False),      # (a preset never switches XITrove on or off: it keeps what this PC has)
                          ("xitrove_squad_bags", False),
