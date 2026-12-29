@@ -1276,7 +1276,7 @@ class CrystalPage(tk.Frame):
         widths = [self.f_bold.measure(text) + 24 for _v, text in options]
         right = lead + sum(widths) + 6
         self.choice(right, mid, holder, options, True, "content")
-        words = f"{rates['crowds_per_zone']} adventurers per town  ·  {rates['bots_online']} bot players online"
+        words = core.population_text(rates)
         if right + 14 + self.f[9].measure(words) <= self.L["sheet_w"]:
             s.create_text(right + 14, mid, text=words, anchor="w", fill=pal.DIM, font=self.f[9], tags="content")
             self.y = mid + 22

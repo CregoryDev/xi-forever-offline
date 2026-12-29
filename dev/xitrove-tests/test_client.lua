@@ -447,7 +447,10 @@ local function harness(sv, opts)
             return true
         end or nil,
         input_open = function() return h.inputOpen end,
-        character = function() return h.name end,
+        character = function()
+            h.characterReads = (h.characterReads or 0) + 1
+            return h.name
+        end,
         engaged = function() return h.engaged end,
         inventory = {
             max = function() return 30 end,
@@ -882,6 +885,69 @@ do
 end
 
 section('zoning, logging out, another character')
+for _, changed in ipairs({ false, true }) do
+    -- A deposit can already have a wire line while chat is busy. Its old
+    -- scope is invalid until the server identifies the destination.
+    local sv = server()
+    sv.inv[1] = { id = 4098, count = 12 }
+    local h = harness(sv)
+    h.settle()
+    h.client.select_inventory(1)
+    h.settle()
+    h.inputOpen = true
+    check(h.client.deposit(), 'fixture: deposit queued')
+    h.run(0.5)
+    local cur = h.client.S.cur
+    check(cur and cur.op == 'put' and cur.state == 'ready' and h.sent('put') == 0, 'fixture: prepared but not sent')
+    local sent, name, scope = #h.wire, h.name, sv.scope
+    h.client.zone(true)
+    h.name = nil
+    h.run(3)
+    h.name = name
+    if changed then sv.scope = '00000000000000b2' end
+    h.client.zone(false)
+    h.inputOpen = false
+    h.run(1.5)
+    check(#h.wire == sent, 'prepared deposit respects arrival settle time')
+    h.settle()
+    check(words(h.wire[sent + 1] or '') == 'info', 'ask about the destination before a prepared deposit')
+    check(h.client.S.scopeFresh and h.client.S.scope == sv.scope, 'destination scope confirmed')
+    if changed then
+        check(h.sent('put') == 0 and sv.applied == 0 and h.client.S.pending == nil,
+            'a prepared deposit never follows the same name to another world')
+        check(h.files[name .. ':' .. scope] ~= nil, 'the original world keeps its transfer note')
+    else
+        check(h.sent('put') == 1 and sv.applied == 1 and h.client.S.pending == nil and h.note() == nil,
+            'a prepared deposit completes exactly once in the original world')
+    end
+end
+do
+    -- Party memory can disappear and reappear before the zone-in packet.
+    -- Keep an open window from restarting its requests in the loading screen.
+    local h = harness(server())
+    h.settle()
+    local sent, reads, name = #h.wire, h.characterReads, h.name
+    h.client.zone(true)
+    h.name = nil
+    h.run(0.5)
+    h.name = name
+    h.run(13)
+    check(h.characterReads == reads, 'no party reads between zone packets')
+    check(h.client.S.paused and #h.wire == sent, 'temporary loss of identity cannot resume traffic')
+    h.client.zone(false)
+    h.run(1.5)
+    check(#h.wire == sent, 'the arrival still gets its full settle interval')
+    h.settle()
+    check(h.client.S.char == name and h.client.S.scopeFresh and #h.wire > sent, 'resumes with a fresh server scope')
+    h.client.zone(true)
+    h.name = 'Other'
+    h.run(3)
+    sent = #h.wire
+    h.client.zone(false)
+    h.run(0.5)
+    check(h.client.S.char == 'Other' and not h.client.S.scopeFresh and #h.wire == sent,
+        'a new login forgets the old scope before any request')
+end
 do
     local sv = server()
     sv.inv[1] = { id = 4098, count = 12 }
@@ -3575,8 +3641,7 @@ do
     -- (this harness keeps every field of the note; XITrove.lua's store.save writes a fixed list: the resends are not in it,
     -- so a note read back from disk is never sent again by itself)
     do
-        local dir = os.getenv('XITROVE_ADDON_DIR') or '../../addons-src/XITrove'
-        local f = io.open(dir .. '/XITrove.lua', 'rb')
+        local f = io.open(ADDON .. '/XITrove.lua', 'rb')
         local src = f and f:read('*a') or ''
         if f then f:close() end
         local save = string.match(src, 'function store%.save%(.-\nend') or ''

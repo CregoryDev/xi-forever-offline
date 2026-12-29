@@ -2322,6 +2322,7 @@ class ControllerTab(tk.Frame):
         self.background = tk.BooleanVar(value=values["background"])
         self.invert = tk.BooleanVar(value=values["invert_camera"])
         self.chosen = dict(values["buttons"])          # slot -> button id the player changed
+        self.direct_only = dict(values["direct_only"])
         self.action_vars = {}
 
         def check(parent, text, var, command=None):
@@ -2346,7 +2347,7 @@ class ControllerTab(tk.Frame):
         box.pack(side="left", padx=6)
         box.bind("<<ComboboxSelected>>", self.kind_changed)
         check(left, "Use a controller (off: keyboard only, and no controller search, which can stutter)", self.enabled)
-        self.steam_box = check(left, "PlayStation pad through Steam Input or DS4Windows", self.steam, self.layout_changed)
+        self.steam_box = check(left, "PlayStation pad through Steam Input or DS4Windows", self.steam, self.steam_changed)
         check(left, "Confirm with the right face button (Nintendo's A, Japanese style)", self.confirm_right, self.layout_changed)
         check(left, "Vibration", self.vibration)
         check(left, "Controller works while the game is in the background", self.background)
@@ -2382,7 +2383,7 @@ class ControllerTab(tk.Frame):
                   "steam_input": self.steam.get(), "confirm_right": self.confirm_right.get(),
                   "vibration": self.vibration.get(), "background": self.background.get(),
                   "invert_camera": self.invert.get(), "buttons": dict(self.chosen), "applied": self.applied,
-                  "stutter_ask_off": self.stutter_ask_off}
+                  "direct_only": dict(self.direct_only), "stutter_ask_off": self.stutter_ask_off}
         return gp.clean(values)
 
     def kind_changed(self, _event=None):
@@ -2391,6 +2392,18 @@ class ControllerTab(tk.Frame):
         if kind not in ("ps4", "ps5"):
             self.steam.set(False)
         self.chosen = {}                                            # button numbers differ between pads
+        self.direct_only = {}
+        self.layout_changed()
+
+    def steam_changed(self):
+        # Translate before collect() validates button numbers against the new layout.
+        steam = self.steam.get()
+        if steam:
+            self.direct_only = {slot: n for slot, n in self.chosen.items() if n in (12, 13)}
+        self.chosen = gp.playstation_layout_buttons(self.chosen, steam)
+        if not steam:
+            self.chosen.update(getattr(self, "direct_only", {}))
+            self.direct_only = {}
         self.layout_changed()
 
     def layout_changed(self):
@@ -2408,13 +2421,16 @@ class ControllerTab(tk.Frame):
         if kind in ("switch", "switch2"):
             text = "Nintendo controllers need Steam Input (or BetterJoy for the Switch 1 Pro), which makes them act like an Xbox pad."
         elif kind in ("ps4", "ps5") and not values["steam_input"]:
-            text = "Plugged in directly, on Sony's own driver. If it goes through Steam or DS4Windows, tick that box above."
+            text = "For a direct USB or Bluetooth connection, leave the Steam Input box clear. Tick it only when Steam Input or DS4Windows presents the controller as an Xbox pad."
+        elif kind in ("ps4", "ps5"):
+            text = "Steam Input uses the Xbox layout. Direct PS and touchpad bindings are unavailable in this mode."
         else:
             text = "On the Steam Deck, keep Xbox: Steam Input makes its controls act like an Xbox pad."
         self.hint.configure(text=text)
         self.refresh()
 
     def button_changed(self, slot):
+        getattr(self, "direct_only", {}).pop(slot, None)
         wanted = self.action_vars[slot].get()
         button = next((b for b, n in self.names.items() if n == wanted), gp.NONE)
         if button == gp.default_buttons(self.collect()).get(slot, gp.NONE):
@@ -2423,6 +2439,7 @@ class ControllerTab(tk.Frame):
             self.chosen[slot] = button
 
     def reset_buttons(self):
+        self.direct_only = {}
         self.chosen = {}
         self.layout_changed()
 
@@ -5427,9 +5444,10 @@ class App(tk.Tk):
                 return
         if IS_WINDOWS and (self.cfg.get("game_registry_needed") or self.game_unregistered()) and not self.register_game():
             return
-        if not getattr(self, "age_checked", False) and self.game_too_old():
+        if self.game_too_old():
             return
         self.rates = self.rates_tab.collect()
+        self.saved_play_rates = dict(self.rates)  # before any session-only Hardcore, Era or DLSS overrides
         try:
             core.save_rates(HERE, self.rates)
         except OSError:
@@ -5450,8 +5468,9 @@ class App(tk.Tk):
             self.say(f"DLSS 5: {e}")
         if self.graphics_tab is not None:
             self.graphics = self.graphics_tab.collect(at_play=True)
+            self.play_display_choices = self.graphics_tab.choices()
             try:
-                core.save_graphics(HERE, self.graphics_tab.choices())
+                core.save_graphics(HERE, self.play_display_choices)
             except OSError:
                 pass
             try:                               # (2026-11-23) draw distance: a block at the end of the start script
@@ -5537,12 +5556,18 @@ class App(tk.Tk):
 
     def game_too_old(self):
         """Before PLAY: a game older than the server needs crashes (Equipment) and freezes NPCs. Offers the fix; True
-        when PLAY should wait. Asked once per launcher session."""
-        self.age_checked = True
+        when PLAY should wait. Ask once per folder and build in this launcher session."""
         try:
             import launcher_game as lg
+            folder = self.cfg.get("ffxi_client_dir", "")
+            if getattr(self, "age_checked", False) and getattr(self, "checked_game", None) == (folder, lg.game_build(folder)):
+                return False
+            self.age_checked = False
             info = lg.game_check(HERE, self.cfg)
+            self.checked_game = folder, info.get("build")
+            self.age_checked = bool(info.get("build"))
         except Exception:
+            self.age_checked = False
             return False
         if not info.get("too_old"):
             return False
@@ -5740,6 +5765,7 @@ class App(tk.Tk):
     def refresh_game_copy(self, retail):
         import launcher_game as lg
         from launcher_percent import FileProgress
+        self.age_checked = False  # a failed or cancelled refresh must be offered again
         meter = self.file_progress = FileProgress("Retail sync")
         self.play_btn.configure(state="disabled")
         self.progress.start(14)
@@ -6066,7 +6092,7 @@ class App(tk.Tk):
                                       self.rates.get("port_window"), log=self.say) and not self.rates.get("port_window"):
                     self.rates["port_window"] = True          # (FFXIPort was in use: the switch says so from now on)
                     self.rates_tab.port_window.set(True)
-                    core.save_rates(HERE, dict(self.rates, **getattr(self, "dlss5_kept", {})))
+                    self.save_play_choices(port_window=True)
             except Exception as e:
                 self.say(f"Could not set up Port ({e}) - starting anyway.")
             try:                              # era game files an FFXI update wrote over (Yumainai, Altair 2026-11-19)
@@ -6086,7 +6112,8 @@ class App(tk.Tk):
             except Exception as e:
                 self.say(f"Could not match the era NPC numbers ({e}) - starting anyway.")
             import launcher_client            # our game-file changes, again if an update or the era pack replaced them
-            launcher_client.apply_all(HERE, cfg.get("ffxi_client_dir", ""), cfg["server_dir"], log=self.say, ashita=cfg.get("ashita_dir"))
+            launcher_client.apply_all(HERE, cfg.get("ffxi_client_dir", ""), cfg["server_dir"], log=self.say,
+                                      ashita=cfg.get("ashita_dir"), modern_stacks=self.rates.get("modern_stacks", True))
             try:
                 launcher_setup.record_era_state(HERE, cfg.get("ffxi_client_dir", ""))
             except Exception:
@@ -6202,6 +6229,19 @@ class App(tk.Tk):
                     raise RuntimeError("Co-op could not verify the world's saved hosting address. "
                                        "Check the co-op settings and try PLAY again before joining.") from e
                 self.say(f"Co-op: could not set up hosting ({e}) - starting as a private world.")
+        elif os.path.isfile(os.path.join(HERE, "coop.json")):
+            # The optional Co-op tab can fail to load. A pending switch back to private still has to
+            # run before xi_map reads its routes. Never start a public world without its host service.
+            import launcher_coop as co
+            settings = co.load_settings(HERE)
+            if settings.get("enabled") and settings.get("hosting") and settings.get("address"):
+                raise RuntimeError("The Co-op page is unavailable. Reopen the launcher to verify hosting before PLAY.")
+            if settings.get("zoneip_set") or settings.get("zoneip_pending"):
+                try:
+                    co.prepare_world(cfg, HERE, settings, log=self.say)
+                except Exception as e:
+                    raise RuntimeError("Co-op could not restore the private zone address. Check the server folder "
+                                       "and retry PLAY before joining.") from e
 
         try:                               # (2026-11-30, Billy, Kroked) files an older server version left behind
             import launcher_update
@@ -6232,7 +6272,7 @@ class App(tk.Tk):
             self.rates["bots_head_start"], self.rates["bots_head_start_done"] = False, True
             self.rates_tab.head_start_done = True
             try:
-                core.save_rates(HERE, dict(self.rates, **getattr(self, "dlss5_kept", {})))   # your own AI choices, not this session's
+                self.save_play_choices(bots_head_start=False, bots_head_start_done=True)
             except OSError:
                 pass
             self.say("Bot head start: on. The starting bots get a few months of history as they log in.")
@@ -6344,6 +6384,21 @@ class App(tk.Tk):
     def start_game(self):
         """The game itself, into the world that is running (or START WORLD left waiting): returns when it has closed."""
         cfg = self.cfg
+        # World startup can take minutes. A handheld may have left the dock since PLAY.
+        # Recheck automatic resolution just before launch without touching Tk on the worker thread.
+        choices = getattr(self, "play_display_choices", None)
+        if choices and choices["screen_w"] == "" and core.IS_LINUX:
+            self.graphics = core.refresh_display_size(choices, self.graphics)
+            # A GM start from a stopped world made its own profile before that wait.
+            gm = cfg.get("ashita_boot_gm")
+            if gm and gm == getattr(self, "launch_boot", None) and self.ashita:
+                try:
+                    import launcher_gm_graphics
+                    if not launcher_gm_graphics.stored(cfg)["own"]:
+                        path = os.path.join(self.ashita, "config", "boot", gm)
+                        core.apply_graphics(path, self.graphics, cfg.get("ffxi_client_dir"))
+                except Exception as problem:
+                    self.say(f"Could not refresh the GM window size ({problem}).")
         # (2026-12-20) the player's vana-client switch (launcher_vana.py): this start's own boot profile goes with it, so
         # the client signs in as the game would have (the player's own world, a visit's profile, the GM game's). Off, not
         # installed, or it could not start: the game starts as usual.
@@ -6428,8 +6483,9 @@ class App(tk.Tk):
         # PLAY can follow START WORLD by hours. Read the page on the UI thread before waking the worker.
         if getattr(self, "graphics_tab", None) is not None:
             self.graphics = self.graphics_tab.collect(at_play=True)
+            self.play_display_choices = self.graphics_tab.choices()
             try:
-                core.save_graphics(HERE, self.graphics_tab.choices())
+                core.save_graphics(HERE, self.play_display_choices)
             except OSError as problem:
                 self.say(f"Could not save the new graphics settings ({problem}).")
         self.autologin_slot, self.autologin_name = slot, name
@@ -6450,11 +6506,6 @@ class App(tk.Tk):
         host = visit["host"]
         world = (host.get("world") or {}).get("name") or "your friend's world"
         self.say(f"Getting ready to play in {world}...")
-        if self.graphics_tab is not None:      # the visit's boot file is a copy of yours: put your graphics settings in first
-            try:
-                core.apply_graphics(self.boot_ini, self.graphics, self.cfg.get("ffxi_client_dir"))
-            except Exception:
-                pass
         self.apply_gamepad()                   # the visit's boot file is a copy of yours too
         if self.cfg.get("mariadb_dir"):        # (2026-11-22) a player install: our game-file changes before a visit as well
             try:                               # (spells you can aim at a squad mate, item entries), in case an update
@@ -6462,6 +6513,16 @@ class App(tk.Tk):
                 launcher_client.apply_all(HERE, self.cfg.get("ffxi_client_dir", ""), self.cfg.get("server_dir", ""), log=self.say, ashita=self.cfg.get("ashita_dir"))
             except Exception:
                 pass
+        # Visits bypass start_game. Refresh the main profile just before making
+        # the copy, never a backup of the visit's one-time login.
+        if self.graphics_tab is not None:
+            try:
+                choices = getattr(self, "play_display_choices", None)
+                if choices and choices["screen_w"] == "" and core.IS_LINUX:
+                    self.graphics = core.refresh_display_size(choices, self.graphics)
+                core.apply_graphics(self.boot_ini, self.graphics, self.cfg.get("ffxi_client_dir"))
+            except Exception as problem:
+                self.say(f"Could not refresh the visit's window size ({problem}).")
         boot = co.write_visit_boot(self.ashita, self.cfg.get("ashita_boot", core.DEFAULT_BOOT), host)
         self.launch_boot = boot
         self.visit_mode = True
@@ -6555,12 +6616,13 @@ class App(tk.Tk):
                      "through Ashita instead.")
             core.kill("VanaCore")
             vana = False
-        def through_ashita():
+        def through_ashita(boot, handoff):
             core.check_offline_boot(self.ashita, boot)
             self.say("Starting the game through Ashita...")
             launched_at = time.time()
-            subprocess.Popen([cli, boot], cwd=self.ashita, stdout=alog,
+            child = subprocess.Popen([cli, boot], cwd=self.ashita, stdout=alog,
                              stderr=subprocess.STDOUT, creationflags=core.NO_WINDOW)
+            handoff.parent = child.pid
             if not self.loader_started():
                 error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
                 if error:
@@ -6571,20 +6633,28 @@ class App(tk.Tk):
 
             return launched_at
 
-        def play():
+        def play(handoff=None):
             self.say("Game is running in your friend's world." if getattr(self, "visit_mode", False)
                      else "Game is running. Closing it leaves your world up." if getattr(self, "world_only", False)
                      else "Game is running. Closing it will stop the servers.")
             started = time.time()
             while core.is_running("xiloader"):
                 self.check()
+                if handoff:
+                    handoff.check()
                 time.sleep(2)
             self.say("Game closed.")
             return started
 
+        def ashita_play():
+            handoff = core.LoginHandoff()
+            with core.local_loader_profile(self.ashita, boot, cfg, handoff) as profile:
+                return through_ashita(profile, handoff), play(handoff)
+
         if not vana:
-            launched_at = through_ashita()
-        began = play()
+            launched_at, began = ashita_play()
+        else:
+            began = play()
         if vana:                # Ashita's Sandbox is no answer to a VanaCore start that closed early
             seconds = time.time() - began
             # (2026-12-18, Discord CoronaCyrus: "the launcher goes back to play and nothing happens") a loader that
@@ -6595,8 +6665,8 @@ class App(tk.Tk):
                 self.say("The game closed %d seconds after starting through VanaCore - starting it through Ashita "
                          "instead. OPTIONS > Downloads > VanaCore switches back to Ashita for good." % int(seconds))
                 core.kill("VanaCore")
-                launched_at = through_ashita()
-                self.explain_quick_close(play(), launched_at=launched_at)
+                launched_at, began = ashita_play()
+                self.explain_quick_close(began, launched_at=launched_at)
             elif seconds <= 75 and not self.stop_requested:
                 self.say("The game closed within about a minute of starting through VanaCore. logs\\vanacore.log and "
                          "VanaCore\\logs say why; OPTIONS > Downloads > VanaCore switches back to Ashita.")
@@ -6918,7 +6988,8 @@ class App(tk.Tk):
                 if error:
                     self.say(error + core.graphics_hint(HERE, error))
                     return
-            path, text = core.loader_log_since(began - 90, appdata)
+            # A quick retry may find a previous successful login. Never change Sandbox based on that session.
+            path, text = core.loader_log_since(launched_at if launched_at is not None else began - 90, appdata)
             if getattr(self, "pol_trouble", ""):
                 self.say_pol_trouble()
             ran = bool(core.ashita_session_log(self.ashita, launched_at))
@@ -6926,6 +6997,15 @@ class App(tk.Tk):
                 self.say(line)
             if path:
                 shutil.copyfile(path, os.path.join(LOGS, "xiloader-last.log"))
+            # A Steam base install can hand off to an outdated client and quit within seconds.
+            # Recheck the version at the next PLAY even if the player previously chose to play anyway.
+            if seconds <= 15 and core.game_gave_up(text) and self.cfg.get("ffxi_client_dir"):
+                import launcher_game as lg
+                build = lg.game_build(self.cfg["ffxi_client_dir"])
+                if lg.too_old(build):
+                    self.age_checked = False
+                    self.say(f"These game files are from {lg.build_text(build)}. This server needs "
+                             f"{lg.build_text(lg.MIN_GAME_BUILD)} or later. Press PLAY again to check for updates.")
             # (2026-11-22, Sunie, Ziegh, skibbity rizzard) Linux: the game checks its version file (patch.ver) against
             # the Interface values in the registry. PlayOnline keeps those right on Windows; in our Proton prefix they
             # are fixed placeholders, so a game updated after Square Enix's 2026-11-18 patch fails the check and closes
@@ -6962,40 +7042,42 @@ class App(tk.Tk):
         self.logfiles.append(alog)
         boot = getattr(self, "launch_boot", None) or cfg.get("ashita_boot", core.DEFAULT_BOOT)
         self.launch_boot = None
+        core.check_offline_boot(self.ashita, boot)
         try:
             lang = linux.apply_boot_lang(os.path.join(self.ashita, "config", "boot", boot), linux.game_lang(cfg))
             if lang != "US":
                 self.say(f"PlayOnline language: {lang}.")
         except Exception as e:
             self.say(f"Could not set the PlayOnline language ({e}).")
-        launched_at = time.time()
-        self.game_proc = linux.start_game(HERE, cfg, self.ashita, boot, alog)
-        start, limit = time.time(), cfg.get("game_start_seconds", 300)     # the first start can download Proton's runtime
-        while not core.is_running("xiloader"):
-            self.check()
-            # Unlike umu, Wine can return from Ashita-cli before its child xiloader is visible.
-            exited = self.game_proc.poll() is not None and (not IS_MAC or time.time() - start > 15)
-            timed_out = time.time() - start > limit
-            if exited or timed_out:
-                error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
-                if error:
-                    raise RuntimeError(error + core.graphics_hint(HERE, error))
-            if exited:
-                if IS_MAC:
-                    raise RuntimeError("Ashita closed before xiloader started. See logs/ashita.log and logs/proton-setup.log.")
-                raise RuntimeError("The game closed before it started (Proton said it was done).\n\nAshita / Proton said:\n"
-                                   + core.tail(os.path.join(LOGS, "ashita.log"))
-                                   + "\n\nTurn on 'Write Proton logs' on SYSTEM > Linux and send logs/steam-*.log with the report.")
-            if timed_out:
-                raise RuntimeError(f"The game loader never started.\n\nAshita / {WINE_NAME} said:\n" + core.tail(os.path.join(LOGS, "ashita.log")))
-            self.say_status(f"Starting the game... {int(time.time() - start)} seconds")
-            time.sleep(1)
-        self.say("Game is running in your friend's world." if getattr(self, "visit_mode", False)
-                 else "Game is running. Closing it will stop the servers.")
-        began = time.time()
-        while linux.game_running(self.game_proc):
-            self.check()
-            time.sleep(2)
+        with core.local_loader_profile(self.ashita, boot, cfg) as profile:
+            launched_at = time.time()
+            self.game_proc = linux.start_game(HERE, cfg, self.ashita, profile, alog)
+            start, limit = time.time(), cfg.get("game_start_seconds", 300)     # the first start can download Proton's runtime
+            while not core.is_running("xiloader"):
+                self.check()
+                # Unlike umu, Wine can return from Ashita-cli before its child xiloader is visible.
+                exited = self.game_proc.poll() is not None and (not IS_MAC or time.time() - start > 15)
+                timed_out = time.time() - start > limit
+                if exited or timed_out:
+                    error = core.ashita_start_error(self.ashita, launched_at, os.path.join(LOGS, "ashita.log"))
+                    if error:
+                        raise RuntimeError(error + core.graphics_hint(HERE, error))
+                if exited:
+                    if IS_MAC:
+                        raise RuntimeError("Ashita closed before xiloader started. See logs/ashita.log and logs/proton-setup.log.")
+                    raise RuntimeError("The game closed before it started (Proton said it was done).\n\nAshita / Proton said:\n"
+                                       + core.tail(os.path.join(LOGS, "ashita.log"))
+                                       + "\n\nTurn on 'Write Proton logs' on SYSTEM > Linux and send logs/steam-*.log with the report.")
+                if timed_out:
+                    raise RuntimeError(f"The game loader never started.\n\nAshita / {WINE_NAME} said:\n" + core.tail(os.path.join(LOGS, "ashita.log")))
+                self.say_status(f"Starting the game... {int(time.time() - start)} seconds")
+                time.sleep(1)
+            self.say("Game is running in your friend's world." if getattr(self, "visit_mode", False)
+                     else "Game is running. Closing it will stop the servers.")
+            began = time.time()
+            while linux.game_running(self.game_proc):
+                self.check()
+                time.sleep(2)
         self.say("Game closed.")
         try:                                   # the loader's log is inside the game's Windows folder (Proton's prefix)
             import glob
@@ -7014,15 +7096,19 @@ class App(tk.Tk):
         if not loader:
             raise RuntimeError("xiloader.exe not found - did setup finish?")
         self.say("Starting the game...")
-        p = subprocess.Popen([loader, "--server", "127.0.0.1", "--user", cfg["game_user"], "--pass", cfg["game_pass"]],
-                             cwd=cfg["ffxi_client_dir"])
-        announced = False
-        while p.poll() is None:
-            self.check()
-            if not announced:
-                self.say("Game is running. Closing it will stop the servers.")
-                announced = True
-            time.sleep(2)
+        handoff = core.LoginHandoff()
+        with core.loader_password(os.path.dirname(loader), cfg["game_pass"], handoff) as login_args:
+            p = subprocess.Popen([loader, "--server", "127.0.0.1", "--user", cfg["game_user"]] + login_args,
+                                 cwd=cfg["ffxi_client_dir"])
+            handoff.pid = p.pid
+            announced = False
+            while p.poll() is None:
+                handoff.check()
+                self.check()
+                if not announced:
+                    self.say("Game is running. Closing it will stop the servers.")
+                    announced = True
+                time.sleep(2)
         self.say("Game closed.")
 
     def start_second(self):
@@ -7140,12 +7226,13 @@ class App(tk.Tk):
     def launch_extra(self, boot, log_name):
         """Opens one more game window with the given boot file, next to the one already running."""
         cli = os.path.join(self.ashita, "Ashita-cli.exe")
-        if linux is None:
-            core.check_offline_boot(self.ashita, boot)
+        core.check_offline_boot(self.ashita, boot)
         self.fix_shot_dir(boot)
         log = open(os.path.join(LOGS, log_name), "wb")
         try:
             if linux is not None:
+                path = os.path.join(self.ashita, "config", "boot", boot)
+                linux.apply_boot_lang(path, linux.game_lang(self.cfg))
                 process = linux.start_game(HERE, self.cfg, self.ashita, boot, log)
             else:
                 self.apply_game_lang(boot)
@@ -7263,6 +7350,11 @@ class App(tk.Tk):
             # A cancelled visit prompt, setup or update can return before creating a worker.
             if not self.running:
                 self.launch_boot = None
+
+    def save_play_choices(self, **changes):
+        """Persist one-time launcher choices without saving temporary game rules."""
+        self.saved_play_rates.update(changes)
+        core.save_rates(HERE, self.saved_play_rates)
 
     def run_stack_mode(self):
         # Rates tab, "Modern item stacks": stack_mode.py sets the stack size of the items on Phoenix's era list in the

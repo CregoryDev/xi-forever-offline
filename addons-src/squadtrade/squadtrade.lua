@@ -1484,6 +1484,10 @@ ashita.events.register('text_in', 'squadtrade_text_in', function(e)
     if at then
         local payload = text:sub(at + 11);
         local lines = S.feed and S.feed:take(payload) or nil;
+        if S.feed and S.feed.lost then
+            S.incoming, S.incomingCaps, S.incomingChannel = nil, nil, nil;
+            S.feed.lost = false;
+        end
         if lines == nil then onPanel(payload); end
         for _, line in ipairs(lines or {}) do onPanel(line); end
         -- Only our own ask is hidden here, and only when no one has hidden it already: servermenu hides these lines

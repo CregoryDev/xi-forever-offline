@@ -359,8 +359,7 @@ class WorldPage(SettingsPage):
             card.set_selected(key == world)
         if self.population.get() != population:
             self.population.set(population)
-        self.population_text.configure(text=f"{rates['crowds_per_zone']} adventurers per town  ·  "
-                                            f"{rates['bots_online']} bot players online")
+        self.population_text.configure(text=core.population_text(rates))
 
 
 class ModelDialog(tk.Toplevel):
@@ -1036,8 +1035,7 @@ class PlayPage:
         app, tab = self.app, self.app.rates_tab
         rates = tab.collect()
         world, population = core.world_of(rates), core.population_of(rates)
-        words = [f"{core.POPULATIONS[population][0]} population" if population in core.POPULATIONS
-                 else f"{rates['bots_online']} bots online" if rates.get("bots") else "No bot players"]
+        words = [core.population_text(rates)]
         if core.needs_ai(rates) and hasattr(tab, "ai_model"):
             words.append(tab.ai_model.get())
         self.show("World", core.WORLDS[world][0] if world in core.WORLDS else "Your own mix", "  \u00b7  ".join(words))
