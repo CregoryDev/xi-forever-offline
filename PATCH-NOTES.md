@@ -2,6 +2,11 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## Next update
+
+### Launcher and app
+• DLSS 5 installs again: the launcher now gets Clarity 1.4, since the version it asked for is gone from Clarity's page. Already have DLSS 5? It keeps working, and there is nothing to do. Thanks Vermillion.
+
 ## v0.5.10 · 28 December 2026
 
 ### Besieged
