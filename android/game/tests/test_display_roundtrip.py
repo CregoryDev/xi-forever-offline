@@ -36,6 +36,12 @@ def compile_program(folder):
 #include <stdint.h>
 #include <string.h>
 #include <errno.h>
+#include <math.h>
+#define FFXI_MOBILE 1
+static int g_display_live, g_now_w, g_host_touched;
+static float g_ui_aspect, transform;
+static void user32_set_ui_aspect(float v) { transform = v; }
+static float scale_now(void) { return 1.0f; }
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -59,9 +65,32 @@ static int SDL_RenamePath(const char *tmp, const char *dst) {
     program += function("static void save_display(void)\n{", "static void save(void)\n{")
     program += function("static int settings_dword(", "static void res_add(")
     program += r"""
+"""
+    program += function("static void menu_size(", "/* The list entry nearest")
+    program += "static void select_shape(float v) {\n"
+    program += function("\t\tg_ui_aspect = v;\n", '\t} else if (!strcmp(r->key, "@renderer"))')
+    program += r"""
+}
 int main(int argc, char **argv) {
     if (argc != 3) return 1;
-    if (!strcmp(argv[1], "write")) {
+    if (!strcmp(argv[1], "shape")) {
+        g_win_w = 1920; g_win_h = 1080; g_mode = 3;
+        g_menu_w = 1280; g_menu_h = 720;
+        select_shape(4.0f / 3.0f);
+        if (g_menu_w != 960 || g_menu_h != 720 || !g_display_live) return 21;
+        if (settings_dword("0037", 0) != 960 || settings_dword("0038", 0) != 720) return 22;
+        g_display_live = 0;
+        select_shape(0);
+        if (g_menu_w != 1280 || g_menu_h != 720 || !g_display_live) return 23;
+        if (settings_dword("0037", 0) != 1280 || settings_dword("0034", 0) != 3) return 24;
+        if (transform != 0 || g_win_w != 1920 || g_win_h != 1080 || !g_host_touched) return 25;
+        /* A 4:3 panel cannot expand to 16:9. Keep a compositor override and
+           a fitted size (scale between steps), including when the width matches. */
+        g_now_w = 1024; g_win_w = 1280; g_win_h = 960;
+        g_menu_h = 600; g_menu_w = 800; g_display_live = 0;
+        select_shape(16.0f / 9.0f);
+        if (g_menu_w != 800 || g_menu_h != 600 || g_now_w != 1024 || !g_display_live) return 26;
+    } else if (!strcmp(argv[1], "write")) {
         g_mode = atoi(argv[2]);
         save_display();
     } else if (!strcmp(argv[1], "fail")) {
@@ -80,7 +109,7 @@ int main(int argc, char **argv) {
     if shutil.which("cl"):
         command = ["cl", "/nologo", "/std:c11", "/D_CRT_SECURE_NO_WARNINGS", "test.c", "/Fe:test.exe"]
     else:
-        command = [os.environ.get("CC", "cc"), "-std=c11", "test.c", "-o", str(exe)]
+        command = [os.environ.get("CC", "cc"), "-std=c11", "test.c", "-o", str(exe), "-lm"]
     subprocess.run(command, cwd=folder, check=True)
     return exe
 
@@ -97,6 +126,10 @@ class Display(unittest.TestCase):
     def invoke(self, action, mode=1):
         result = subprocess.run([self.exe, action, str(mode)], cwd=self.root, capture_output=True)
         self.assertEqual(result.returncode, 0, (action, mode, result.returncode, result.stderr))
+
+    def test_interface_shape_alone_refits_the_menu_target(self):
+        self.reg.unlink(missing_ok=True)
+        self.invoke("shape")
 
     def test_modes_survive_a_new_process(self):
         # Windowed, borderless, full screen, back to windowed. The registry fallback is borderless.

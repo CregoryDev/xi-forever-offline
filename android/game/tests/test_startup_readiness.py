@@ -30,6 +30,7 @@ class Readiness(unittest.TestCase):
 set -uo pipefail
 bg=1
 addr=fixture
+map_count_ok() { return 0; }    # normal count, mismatch exercised separately
 pgrep() { [[ " $alive " == *" $2 "* ]]; }
 db_running() { [[ "$db" == 1 ]]; }
 existing() {
@@ -61,6 +62,45 @@ done
             else:
                 self.assertTrue(message.startswith("XIFO_STARTED") and status == "0")
 
+    def test_map_instances(self):
+        script = xifoserver.phone_setup()
+        self.assertIn('XIFO_MAPS_OK="$map_ok" XIFO_PROCS=', script)
+        helper = script.split("map_count_ok() {", 1)[1].split("\n}", 1)[0]
+        check = script[script.index("missing_services() {"):].split("\ndb_lock ", 1)[0]
+        status = script[script.index("        map_ok=0\n"):].split('XIFO_MAPS_OK=', 1)[0]
+        shell = """
+set -uo pipefail
+bg=1
+addr=fixture
+db=1
+procs="xi_map=1 "
+db_running() { return 0; }
+xi_mysql() {
+    [[ "$*" == *"COUNT(DISTINCT zoneport)"*"zoneport <> 0;" && "$wanted" != error ]] || return 1
+    echo "$wanted"
+}
+pgrep() {
+    if [[ "$*" == "-x -c xi_map" ]]; then echo "$actual"; else [[ "$1" == "-x" ]]; fi
+}
+map_count_ok() {""" + helper + """
+}
+existing() {
+""" + check + """
+}
+while IFS=: read -r wanted actual; do
+""" + status + """
+    out=$(existing)
+    echo "$map_ok:$?:$out"
+done
+"""
+        cases = ["1:1", "2:1", "3:3", "1:2", "0:1", "error:1", "bad:1"]
+        output = subprocess.run(["bash", "-c", shell], input=("\n".join(cases) + "\n").encode(),
+                                capture_output=True, check=True).stdout.decode().splitlines()
+        self.assertEqual(len(output), len(cases))
+        for case, line in zip(cases, output):
+            success = case in ("1:1", "3:3")
+            self.assertTrue(line.startswith("1:0:XIFO_STARTED" if success else "0:1:XIFO_FAILED"), (case, line))
+
     def test_status(self):
         try:
             from lupa.luajit21 import LuaRuntime
@@ -74,18 +114,19 @@ done
             for name in ["main", "login"]:
                 (defaults / (name + ".lua")).write_text("xi = { settings = { " + name + " = {} } }\n")
             (root / "xi_map").touch()
-            for i in range(64):
+            for i in range(128):
                 procs = {n: bool(i & (1 << j)) for j, n in enumerate(NAMES)}
                 lua = LuaRuntime()
                 lua.globals().arg = lua.table_from([root.as_posix(), "status"])
                 lua.globals().env = lua.table_from({
-                    "XIFO_PROCS": " ".join(f"{k}={int(v)}" for k, v in procs.items()), "XIFO_DB": str(i >> 5)})
+                    "XIFO_PROCS": " ".join(f"{k}={int(v)}" for k, v in procs.items()), "XIFO_DB": str((i >> 5) & 1),
+                    "XIFO_MAPS_OK": str(i >> 6)})
                 lua.execute("os.getenv=function(k) return env[k] end; io.write=function(s) seen=s end; "
                             "os.exit=function() error(seen) end")
                 lua.execute(ctl)
                 data = json.loads(lua.globals().seen)
-                expected = "running" if i == 63 else "partial" if any(procs.values()) else "stopped"
-                self.assertEqual((data["state"], data["procs"], data["db"]), (expected, procs, bool(i >> 5)))
+                expected = "running" if i == 127 else "partial" if any(procs.values()) else "stopped"
+                self.assertEqual((data["state"], data["procs"], data["db"]), (expected, procs, bool(i & 32)))
 
 
 if __name__ == "__main__":

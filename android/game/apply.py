@@ -497,6 +497,28 @@ def display(s):
     end, the mode was written behind that line, and the next start went back to the old one. Also, the file is
     now left as it was when it cannot be read or replaced."""
     s = patched(s, (HERE / "patches/windowed.patch").read_bytes().decode("utf-8").replace("\r\n", "\n"))
+    # Shape used to change only the output transform. The menu target kept its
+    # old width until the player also edited UI Scale or changed resolution.
+    select = '\t\tuser32_set_ui_aspect(v);\n\t\tg_host_touched = 1;\n'
+    s = replace(s, select, select + """
+#ifdef FFXI_MOBILE
+		/* Keep the existing scale, even a fitted height between list steps.
+		 * display_apply handles a compositor-supplied size (g_now_w). */
+		if (g_win_w >= 320 && g_win_h >= 240) {
+			float scale = g_menu_h >= 64 ? (float)g_win_h / g_menu_h : scale_now();
+			int w, h;
+			menu_size(g_win_w, g_win_h, scale, &w, &h);
+			if (w != g_menu_w || h != g_menu_h) {
+				g_menu_w = w;
+				g_menu_h = h;
+				save_display();
+				g_display_live = 1;
+			}
+			if (g_now_w)
+				g_display_live = 1;
+		}
+#endif
+""")
     # Only an edit of the keyboard row opts in. A stock map also has a button in this slot.
     save = '\treg_set_string(PAD_KEY, "padsin000", s);\n'
     return replace(s, save, save + '\tif (f == 25)\n'
