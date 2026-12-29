@@ -386,6 +386,86 @@ def all_jobs_crossbow(kit, game, log=print):
     return "Crossbow: the Light Crossbow and the level-1 bolts can be worn by every job."
 
 
+# ----- Phoenix shield restrictions in the equipment menu -----
+def phoenix_shields(game, server):
+    """Mirror Phoenix's removal of WAR from PLD/DRK shields in the two armor tables."""
+    import re
+    from pathlib import Path
+    from weapons.client_items import atomic, digest, writer_lock
+
+    if not game or not server or not os.path.isdir(game):
+        return None
+    modules = Path(server) / "modules"
+    listing = modules / "init.txt"
+    if not listing.is_file():
+        return None
+    enabled = {line.strip().replace(os.sep, "/").rstrip("/")
+               for line in listing.read_text(encoding="utf-8-sig").splitlines()}
+    sql = "phoenix/sql/pxi_item_equipment.sql"
+    shields = set()
+    if enabled.intersection({"phoenix", "phoenix/sql", sql}):
+        if not (modules / sql).is_file():
+            return None
+        text = (modules / sql).read_text(encoding="utf-8-sig")
+        text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+        # Only the known 193 -> 192 rule. In the DAT, bit zero is unused.
+        lines = re.findall(r"^\s*UPDATE `item_equipment` SET `jobs` = 192 WHERE `itemId` = (\d+);", text, re.M)
+        shields = {int(i) for i in lines if 10240 <= int(i) < 16384}
+
+    root = Path(game)
+    changed = 0
+    with writer_lock(root):
+        for table in ("ROM/118/109.DAT", "ROM/0/7.DAT"):
+            path = root / table
+            if not path.is_file() or path.stat().st_size % 0x1400:
+                continue
+            # Keep ownership with this install when the whole game folder moves.
+            backup = root / (".forever-offline-shields-" + table.replace("/", "-") + ".json")
+            previous = backup.read_bytes() if backup.exists() else None
+            saved = json.loads(previous) if previous else {}
+            if any(not 10240 <= int(i) < 16384 or value != 386 for i, value in saved.items()):
+                raise ValueError("Unexpected shield backup")
+            edits, retired = {}, set()
+            # Read only the headers on the common path where no write is needed.
+            with path.open("rb") as f:
+                for item in sorted(shields.union(map(int, saved))):
+                    start = (item - 10240) * 0x1400
+                    f.seek(start)
+                    head = bytes(_turn_left(x, 3) for x in f.read(28))
+                    if len(head) != 28:
+                        continue
+                    actual, level, slot, jobs = struct.unpack("<I12xHH4xI", head)
+                    if actual != item or slot != 2 or not 1 <= level <= 75:
+                        continue
+                    if item in shields and jobs == 386:
+                        saved[str(item)] = jobs
+                        edits[start + 0x18] = (jobs, 384)
+                    elif item not in shields or jobs != 384:
+                        retired.add(str(item))
+                        if jobs == 384 and saved.get(str(item)) == 386:
+                            edits[start + 0x18] = (jobs, 386)
+            if not edits and not retired:
+                continue
+            original = path.read_bytes() if edits else b""
+            data = bytearray(original)
+            for at, (old, new) in edits.items():
+                if bytes(_turn_left(x, 3) for x in data[at:at+4]) != struct.pack("<I", old):
+                    raise ValueError("Shield job list changed during setup")
+                data[at:at+4] = bytes(_turn_right(x, 3) for x in struct.pack("<I", new))
+            payload = json.dumps(saved, sort_keys=True).encode("ascii")
+            if previous != payload:
+                atomic(backup, payload, digest(previous) if previous is not None else None)
+            if edits:
+                atomic(path, data, digest(original))
+            # After a successful restore relinquish ownership of those fields.
+            keep = {i: value for i, value in saved.items() if i not in retired}
+            if keep != saved:
+                atomic(backup, json.dumps(keep, sort_keys=True).encode("ascii"), digest(payload))
+            changed += len(edits)
+    if changed:
+        return f"Updated the job list on {changed} shield records to match the local world."
+
+
 # ----- 4d. The Fisher's Torque at level 75 (2026-12-12, Hurami) -----
 def fishers_torque(kit, game, log=print):
     """The game's item file says level 81; this world stops at 75 and the server's table says 75 (house_rules.py), so
@@ -1061,6 +1141,7 @@ def apply_all(kit, game, server, log=print, ashita=None, modern_stacks=None):
              ("Item stacks", lambda: item_stacks(kit, game, server, log, modern_stacks=modern_stacks)),
              ("Dynamis currency", lambda: dyna_currency(kit, game, log)),
              ("Crossbow for every job", lambda: all_jobs_crossbow(kit, game, log)),
+             ("Phoenix shields", lambda: phoenix_shields(game, server)),
              ("Fisher's Torque", lambda: fishers_torque(kit, game, log)),
              *beta_gear_steps(kit, game, log),
              ("Pankration skill rings", lambda: _kit_module(kit, "pankration_rings").apply(game, log=log)),   # (2026-12-12)

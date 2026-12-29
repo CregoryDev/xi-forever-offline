@@ -516,7 +516,8 @@ def snapshot_excluded(run=_run):
 
 
 def _windows_map_bind(port):
-    """A local bind can fail even without a visible process or exclusion. Close immediately on every path."""
+    """Return an empty string on success, an explanation on denial, or None if unknown.
+    Close immediately on every path. No traffic leaves the machine."""
     import socket
     if not 0 < port <= 65535:
         return None
@@ -524,6 +525,7 @@ def _windows_map_bind(port):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             try:
                 probe.bind(("0.0.0.0", port))
+                return ""
             except OSError as exc:
                 code = getattr(exc, "winerror", None) or exc.errno
                 if code == 10013:
@@ -659,7 +661,24 @@ def wait_until_free(server_dir="", ask=None, log=print, servers=None, check=None
     the check could not be made. With ask (the window: ask(text) -> 'retry', or anything else for Stop) it asks until
     one of those; without one (a world with nobody to answer) it logs the plain
     message as a warning and goes on. False only for Stop. Never raises."""
-    check = check or (lambda: check_ports(server_dir, servers=servers))
+    def for_start():
+        found = check_ports(server_dir, servers=servers)
+        # The Windows exclusion snapshot may be out of date by the time
+        # we ask. Only an actual successful IPv4 bind can clear a bare map
+        # reservation. Leave all process holders and unrelated ports alone.
+        if IS_WINDOWS:
+            blocked = []
+            for item in found:
+                if (item.get("reserved") and not item["rows"] and item["proto"] == "UDP"
+                        and item["servers"] == ["xi_map"] and not item.get("bind_error")
+                        and _windows_map_bind(item["port"]) == ""):
+                    log(f"Port UDP {item['port']} was listed as reserved, but the map bind check succeeded.")
+                else:
+                    blocked.append(item)
+            return blocked
+        return found
+
+    check = check or for_start
     try:
         found = check()
     except Exception as e:

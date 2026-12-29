@@ -104,6 +104,61 @@ class RetailProgress(unittest.TestCase):
         self.assertAlmostEqual(self.seen[-1], 0.55)
         self.assertNotIn(1.0, self.seen)
 
+    def test_same_size_and_time_still_take_newer_game_build(self):
+        import os
+        import struct
+
+        def build(path, stamp):
+            data = bytearray(256)
+            struct.pack_into("<I", data, 60, 80)
+            struct.pack_into("<4sII", data, 80, b"PE\0\0", 0, stamp)
+            path.write_bytes(data)
+            os.utime(path, (1704067200, 1704067200))
+
+        copy = self.kit / "copy"
+        copy.mkdir()
+        build(copy / "FFXiMain.dll", 1577836800)
+        build(self.game / "FFXiMain.dll", 1704067200)
+        self.assertEqual(self.refresh(), 1)
+        self.assertEqual(lg.game_build(copy), (2024, 1, 1))
+        self.assertEqual(self.refresh(), 0)
+
+    def test_data_failure_keeps_old_build_for_next_play(self):
+        copy = self.kit / "copy"
+        copy.mkdir()
+        (copy / "FFXiMain.dll").write_bytes(b"old")
+        (self.game / "FFXiMain.dll").write_bytes(b"current")
+        (self.game / "z.dat").write_bytes(b"new")
+        real = lg.shutil.copy2
+
+        def interrupted(src, dst):
+            if Path(src).name == "z.dat":
+                raise OSError("full")
+            return real(src, dst)
+
+        with patch.object(lg.os, "walk", side_effect=[[], [(self.game, [], ["FFXiMain.dll", "z.dat"])]]), \
+                patch.object(lg.shutil, "copy2", side_effect=interrupted):
+            with self.assertRaisesRegex(OSError, "full"):
+                self.refresh()
+        self.assertEqual((copy / "FFXiMain.dll").read_bytes(), b"old")
+        self.assertEqual(self.refresh(), 2)
+
+    def test_partial_dll_write_never_truncates_the_old_client(self):
+        copy = self.kit / "copy"
+        copy.mkdir()
+        (copy / "FFXiMain.dll").write_bytes(b"old")
+        (self.game / "FFXiMain.dll").write_bytes(b"current")
+
+        def broken(src, dst):
+            Path(dst).write_bytes(b"partial")
+            raise OSError("interrupted")
+
+        with patch.object(lg.shutil, "copy2", side_effect=broken):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                self.refresh()
+        self.assertEqual((copy / "FFXiMain.dll").read_bytes(), b"old")
+        self.assertEqual(list(copy.glob("*.tmp")), [])
+
     def test_large_listing_is_throttled(self):
         files = [f"{n}.DAT" for n in range(1200)]
         with patch.object(lg.os, "walk", side_effect=[[], [(self.game, [], files)]]), \

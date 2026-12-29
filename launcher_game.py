@@ -807,6 +807,12 @@ def refresh_copy(kit, cfg, retail_ffxi, retail_viewer=None, log=print, progress=
     def stale(src, dst):
         if not os.path.exists(dst):
             return True
+        # Steam and a restored copy can have the same length and file time
+        # for different builds. The game itself carries its build date.
+        if os.path.basename(src).lower() == "ffximain.dll":
+            new, current = game_build(os.path.dirname(src)), game_build(os.path.dirname(dst))
+            if new and (not current or new > current):
+                return True
         a, b = os.stat(src), os.stat(dst)
         return a.st_size != b.st_size or int(a.st_mtime) > int(b.st_mtime) + 2
 
@@ -840,7 +846,7 @@ def refresh_copy(kit, cfg, retail_ffxi, retail_viewer=None, log=print, progress=
             src = os.path.join(root, name)
             rel = os.path.relpath(src, src_root)
             if not _player_file(rel, is_game) and not (is_game and os.path.normcase(os.path.normpath(rel)) in added):
-                target = os.path.join(dst_root, rel)
+                target = main_dll(dst_root) if is_game and rel.lower() == "ffximain.dll" else os.path.join(dst_root, rel)
                 if is_game and os.path.isfile(os.path.join(backup, rel)):
                     target = os.path.join(backup, rel)        # an era file is in the game: refresh its saved original
                 if stale(src, target):
@@ -851,9 +857,26 @@ def refresh_copy(kit, cfg, retail_ffxi, retail_viewer=None, log=print, progress=
                     tell(0.1 * (checked / total))
     log(f"Updating the game copy: {len(todo)} files to copy...")
     copy_step = max(1, (len(todo) + 99) // 100)
+    # PLAY checks FFXiMain's build. An interrupted update must not publish a
+    # current version while the matching game data is still being copied.
+    def is_main(pair):
+        return os.path.basename(pair[0]).lower() == "ffximain.dll"
+
+    todo.sort(key=is_main)
     for index, (src, target) in enumerate(todo, 1):
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        shutil.copy2(src, target)
+        if is_main((src, target)):
+            import tempfile
+            fd, stage = tempfile.mkstemp(dir=os.path.dirname(target), suffix=".tmp")
+            os.close(fd)
+            try:
+                shutil.copy2(src, stage)
+                os.replace(stage, target)
+            finally:
+                if os.path.exists(stage):
+                    os.remove(stage)
+        else:
+            shutil.copy2(src, target)
         if progress is not None and index % copy_step == 0 and index < len(todo):
             tell(0.1 + 0.9 * (index / len(todo)))
         if index % 200 == 0:

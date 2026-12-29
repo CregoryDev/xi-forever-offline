@@ -5444,7 +5444,7 @@ class App(tk.Tk):
                 return
         if IS_WINDOWS and (self.cfg.get("game_registry_needed") or self.game_unregistered()) and not self.register_game():
             return
-        if not getattr(self, "age_checked", False) and self.game_too_old():
+        if self.game_too_old():
             return
         self.rates = self.rates_tab.collect()
         self.saved_play_rates = dict(self.rates)  # before any session-only Hardcore, Era or DLSS overrides
@@ -5556,12 +5556,18 @@ class App(tk.Tk):
 
     def game_too_old(self):
         """Before PLAY: a game older than the server needs crashes (Equipment) and freezes NPCs. Offers the fix; True
-        when PLAY should wait. Asked once per launcher session."""
-        self.age_checked = True
+        when PLAY should wait. Ask once per folder and build in this launcher session."""
         try:
             import launcher_game as lg
+            folder = self.cfg.get("ffxi_client_dir", "")
+            if getattr(self, "age_checked", False) and getattr(self, "checked_game", None) == (folder, lg.game_build(folder)):
+                return False
+            self.age_checked = False
             info = lg.game_check(HERE, self.cfg)
+            self.checked_game = folder, info.get("build")
+            self.age_checked = bool(info.get("build"))
         except Exception:
+            self.age_checked = False
             return False
         if not info.get("too_old"):
             return False
@@ -5759,6 +5765,7 @@ class App(tk.Tk):
     def refresh_game_copy(self, retail):
         import launcher_game as lg
         from launcher_percent import FileProgress
+        self.age_checked = False  # a failed or cancelled refresh must be offered again
         meter = self.file_progress = FileProgress("Retail sync")
         self.play_btn.configure(state="disabled")
         self.progress.start(14)
