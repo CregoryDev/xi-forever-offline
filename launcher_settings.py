@@ -100,6 +100,19 @@ S("event_new_year", "world", "Seasonal events", SWITCH, "New Year")
 LEVEL3_UNUSED = ("squad_keep_gear",)
 LEVEL3_UNUSED_NOTE = "Not used with Squad bags."
 
+
+def unused_settings(rates):
+    """The settings the server does not use right now, greyed on the Rules page: {key: why}. Their saved values stay."""
+    out = {}
+    if rates.get("xitrove") and rates.get("xitrove_squad_bags"):
+        out.update({key: LEVEL3_UNUSED_NOTE for key in LEVEL3_UNUSED})
+    # (2026-12-23, the owner) the call/death timer counts with Timed only
+    way = {"0": "No wait", "2": "Realistic"}.get(str(rates.get("main.SQUAD_TRAVEL", 1)).split(".")[0])
+    if way:
+        out["squad_call_cooldown"] = f"Not used with {way}."
+    return out
+
+
 # the switch beside a section's title turns the whole feature on or off
 MASTERS = {"Town crowds": "crowds", "Field parties": "crowds_field", "Bot players": "bots",
            "Auction house": "ah_sim", "Conquest": "conquest_sim"}
@@ -504,9 +517,22 @@ S("main.TM_PRICE_RATE", "rules", "Tetra Master", RATE, "Card prices",
 # (2026-11-21, Hurami: moved from the Squad page's top line to the Rules page, in a Squad section)
 # (2026-12-19, the owner) one wait for calling and falling: "Call fallen mates anytime" (main.SQUAD_FALLEN_RECALL) is
 # folded into it (0 = no wait once the fight is over). The server key stays squad_config.lua call_cooldown_min.
+# (2026-12-23, the owner) three ways: No wait and Timed as before, Realistic (server: call_timer.lua, bot_travel.lua)
+S("main.SQUAD_TRAVEL", "rules", "Squad", CHOICE, "When you call",
+  options=(("0", "No wait"), ("1", "Timed"), ("2", "Realistic")),
+  tip="How squadmates and bot players come to you when you call or invite them, and after a fall. No wait: at once. "
+      "Timed: after the call/death timer below; at once in towns. Realistic: they really make the trip from where they "
+      "are, on foot, by chocobo, boat and airship, in towns too, with the travel you have yourself: your Home Points and "
+      "Survival Guides when fast travel is on, your outposts, your airship pass, and a white mage's Teleport from a town "
+      "when you hold the gate crystal. They sneak past monsters or go round them, and ask for your help when one bars "
+      "the only way. Far away with fast travel off this can take many minutes. Sent home, a squadmate logs out in a safe "
+      "place nearby. They always ride along with you and come into towns: the squad options to wait are for the other two. "
+      "With No wait and Timed nobody arrives while you fight; with Realistic they come when they get there, "
+      "fight or not. Wait for everybody before you start a battlefield, an Assault or a mission area: once it has begun "
+      "nobody can join you there. The Hardcore modes never get No wait.")
 S("squad_call_cooldown", "rules", "Squad", COUNT, "Call/death timer (min)", lo=0, hi=30, step=1,
-  tip="Travel time: how long a squadmate or bot player takes to reach you in the field after you call or invite it, "
-      "or after it fell (counted from when it heads to its Home Point). A call is never refused: it is on its way and "
+  tip="Travel time when Timed is on: how long a squadmate or bot player takes to reach you in the field after you call "
+      "or invite it, or after it fell (counted from when it heads to its Home Point). A call is never refused: it is on its way and "
       "arrives after this. Calling a fallen one sends it on its way at once: it heads to its Home Point and travels "
       "back (not while it holds a Raise for \"get up\", nor from inside a battlefield or an instance with you). If you "
       "do not call it, it waits for a Raise first. Nobody arrives while you, your party or your alliance fight; a "

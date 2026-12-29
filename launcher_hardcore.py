@@ -341,6 +341,9 @@ def session_rates(kit, rates, mode, perma=False):
     # Even older custom profiles use the same squad characters as regular PLAY.
     out["main.SQUAD_BODIES"] = 2
     out.pop("main.SQUAD_MATES_RAISABLE", None)
+    # (2026-12-23) the profile's call/death timer counts: No wait is Timed here. Realistic stays the player's own choice
+    if str(out.get("main.SQUAD_TRAVEL", 1)) in ("0", "0.0"):
+        out["main.SQUAD_TRAVEL"] = 1
     return out
 
 
