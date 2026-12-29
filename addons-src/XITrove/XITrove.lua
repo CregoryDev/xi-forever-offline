@@ -977,6 +977,10 @@ ashita.events.register('d3d_present', 'xitrove_present', guarded('present', func
     end
 
     X.client.tick()
+    -- Presence and the open window also read the party and bag containers.
+    if X.client.S.paused then
+        return
+    end
     follow_presence(now())
     render()
     own_button()

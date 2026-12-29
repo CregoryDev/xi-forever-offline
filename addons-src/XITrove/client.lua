@@ -3769,6 +3769,11 @@ function C.new(deps)
     end
 
     function M.tick()
+        -- Between zone packets the party can briefly vanish. Treating that
+        -- as a login would reset the pause and resume transfers too early.
+        if S.paused then
+            return
+        end
         local t = now()
         local okName, name = pcall(deps.character)
         name = (okName and type(name) == 'string' and name ~= '') and name or nil
@@ -4077,6 +4082,15 @@ function C.new(deps)
             T.area = now()
             S.resumeAt = now() + cfg.settle
             S.scopeFresh = false -- a new area can be another world: the server names itself again before anything else
+            -- A prepared line may have been waiting for chat to close. Only
+            -- queued jobs wait for info; a ready line bypasses that check.
+            -- Rebuild it after confirmation, or discard it with the old scope.
+            local cur = S.cur
+            if cur and cur.state == 'ready' then
+                cur.state = nil
+                table.insert(S.queue, 1, cur)
+                S.cur = nil
+            end
             if S.open or S.pending ~= nil then
                 refresh_info()
             end

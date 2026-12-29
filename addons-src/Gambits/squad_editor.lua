@@ -2503,7 +2503,17 @@ end
 function M.read_mates(on_mates, on_fail, quiet)
     -- (0.4.19) "m1": you and the bots of your party are listed too, with a kind and a presence (server cap members1)
     return read_request(M.cap('members1') and { 'mates', 'm1' } or { 'mates' }, function(items)
+        local previous = M.mate()
         S.mates = parse_mates(items)
+        local current = M.mate()
+        -- A slot survives a recall, replacement or job change. Its list of
+        -- usable weapon skills does not. Legacy settings may have unsaved edits.
+        if previous and (not current or previous.id ~= current.id or previous.kind ~= current.kind
+                or previous.out ~= current.out or previous.presence ~= current.presence
+                or M.catalog_key(previous) ~= M.catalog_key(current)) then
+            if M.cap('wsonly1') then S.ws = nil end
+            S.wp = nil
+        end
         S.liveUnsure, S.liveFailed, S.liveAt = nil, nil, now() -- (what each mate runs is the server's word of this moment)
         S.ammo = nil -- (0.4.35) so is the ammunition list
         S.items = nil -- (0.4.34) the unlocked items are asked for again (one may have been unlocked meanwhile)
@@ -3292,6 +3302,7 @@ function M.switch_mate(slot)
 
     local kept = M.keep_unsaved()
     S.mateSlot, S.selectedSet, S.draft, S.sel, S.checks, S.confirmOpen, S.confirmDelete, S.ws = slot, nil, nil, nil, {}, nil, nil, nil
+    S.wp = nil -- The next mate may have a different job and different preferred skills.
     S.browse = nil -- (0.4.6) another mate: back to its own job's sets
     S.stockAuto = nil -- (0.4.23) the Stock set opens by itself once per mate picked
     local m = M.mate()
@@ -6925,7 +6936,9 @@ function M.ws_load(slot)
 end
 
 function M.ws_list(slot)
+    local request = S.ws
     read_request({ 'wsl', tostring(slot) }, function(items)
+        if S.ws ~= request then return true end
         local list, why = M.parse_wsl(items)
         if list == nil then
             return false, why
@@ -6942,7 +6955,7 @@ function M.ws_list(slot)
 
         return true
     end, function(why, kind, job)
-        if S.ws and S.ws.slot == slot then
+        if S.ws and S.ws == request and S.ws.slot == slot then
             S.ws.list, S.ws.listWhy = nil, (job and job.code == 'notout') and 'notout' or why
         end
     end)
@@ -14038,20 +14051,21 @@ function M.parse_wp(items)
 end
 
 local function wp_request(words, slot, done, failWhat)
+    local request = S.wp
     read_request(words, function(items)
         local d, why = M.parse_wp(items)
         if d == nil or d.slot ~= slot then
             return false, why or 'the answer was for another mate'
         end
 
-        S.wp = { slot = slot, data = d }
+        if S.wp == request then S.wp = { slot = slot, data = d } end
         if done then
             done(d)
         end
 
         return true
     end, function(why)
-        if S.wp and S.wp.slot == slot then
+        if S.wp and S.wp == request and S.wp.slot == slot then
             S.wp.loading = false
             if failWhat == nil then
                 S.wp.error = why
