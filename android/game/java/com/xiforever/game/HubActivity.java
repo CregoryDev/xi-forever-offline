@@ -1374,7 +1374,7 @@ public final class HubActivity extends Activity {
             header("Bring a character from your PC");
             card("On your PC");
             text("Stop the game. In the launcher open Characters with Co-op on, pick the character and press "
-                    + "Play on 3DS... (the same code works here).", 16, Look.INK);
+                    + "Play on 3DS/Android...", 16, Look.INK);
             text("Your save at home stays locked during the visit. Keep the launcher open.", 14, Look.DIM);
             card("On this phone");
             text("Type the 12-character code within five minutes.", 16, Look.INK);

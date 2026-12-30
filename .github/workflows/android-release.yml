@@ -76,7 +76,9 @@ jobs:
           python3 android/game/tests/run_tests.py
           python3 android/game/tests/test_phone_setup.py
           python3 android/game/tests/test_startup_readiness.py
+          python3 android/game/tests/test_phone_map_sessions.py
           python3 android/game/tests/test_pause.py --client xioa
+          python3 android/game/tests/test_stinkshell.py
           python3 android/game/tests/test_apply.py xioa
           CC=clang python3 android/game/tests/test_login_pin.py xioa
           CC=clang python3 android/game/tests/test_display_roundtrip.py xioa

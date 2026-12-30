@@ -102,14 +102,15 @@ final class PlayHere {
     void update() {
         boolean running = "running".equals(a.state);
         String name = prefs().getString(ACCOUNT, "");
-        play.setEnabled(running && !a.mapStarting && !busy && !a.serverBusy && !a.updating && !a.importing);
+        play.setEnabled(running && !a.loading && !busy && !a.serverBusy && !a.updating && !a.importing);
         play.setAlpha(play.isEnabled() ? 1f : 0.4f);
         if (a.importing) {
             note.setText("Wait for the world import to finish.");
         } else if (busy) {
             note.setText("One moment\u2026");
-        } else if (a.mapStarting) {
-            note.setText("The map server is loading the world's areas. Play will be available when it is ready.");
+        } else if (a.loading) {
+            note.setText("The world is still loading its zones. PLAY lights up when it is ready, usually after a few "
+                    + "minutes.");
         } else if (!running) {
             note.setText("Start the world, then play it on this phone. Without Wi-Fi, choose Only this phone "
                     + "under Players first.");
@@ -132,7 +133,7 @@ final class PlayHere {
         }
         if (GameSession.blockNewGame(a))
             return;
-        if (a.mapStarting) {
+        if (a.loading) {
             a.toast("The map server is still loading the world's areas.");
             a.refreshStatus();
             return;

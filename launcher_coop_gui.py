@@ -1610,7 +1610,7 @@ class CoopTab(tk.Frame):
             go.pack(anchor="w", pady=(6, 0))
         if handheld:
             link = (lambda cid=there["charid"]: self.handheld_code(cid)) if there else self.handheld_visit
-            tk.Button(text, text="3DS CODE" if there else "PLAY ON 3DS", command=link, bg=ACCENT, fg="#06121a",
+            tk.Button(text, text="3DS/ANDROID CODE" if there else "PLAY ON 3DS/ANDROID", command=link, bg=ACCENT, fg="#06121a",
                       activebackground=GOLD, relief="flat", font=BOLD, padx=10, pady=5, cursor="hand2").pack(side="left", padx=8, pady=(6, 0))
         if card.get("up") is False and not there:
             go.configure(state="disabled")
@@ -1873,36 +1873,36 @@ class CoopTab(tk.Frame):
 
     def handheld_visit(self):
         if not self.settings.get("enabled") or getattr(self.app, "running", False):
-            messagebox.showinfo("Play on 3DS", "Enable Co-op and stop the game first.", parent=self)
+            messagebox.showinfo("Play on 3DS/Android", "Enable Co-op and stop the game first.", parent=self)
             return
         charid, name = self.picked_character(), self.character.get()
         if not charid:
-            messagebox.showinfo("Play on 3DS", "Pick a character first. For an existing visit, use 3DS CODE in Co-op.", parent=self)
+            messagebox.showinfo("Play on 3DS/Android", "Pick a character first. For an existing visit, use 3DS/ANDROID CODE in Co-op.", parent=self)
             return
         invite = co.handheld_site(self.kit)
         if not invite:
-            messagebox.showinfo("Play on 3DS", "Update the launcher to get the official Hub link.", parent=self)
+            messagebox.showinfo("Play on 3DS/Android", "Update the launcher to get the official Hub link.", parent=self)
             return
 
         def checked(greeting):
             if greeting.get("handheld") is not True or greeting.get("fingerprint") != invite["pin"]:
-                messagebox.showinfo("Play on 3DS", "The Hub is not accepting 3DS visits right now. Your character is still home.", parent=self)
+                messagebox.showinfo("Play on 3DS/Android", "The Hub is not accepting 3DS or Android visits right now. Your character is still home.", parent=self)
                 return
             self.visit_open(invite, charid, name, greeting, then=self.handheld_code)
 
-        self.job(lambda: co.hello(invite), checked, "Checking 3DS support at The Hub...")
+        self.job(lambda: co.hello(invite), checked, "Checking 3DS and Android support at The Hub...")
 
     def handheld_code(self, charid):
         def show(result):
             name, code = result
             self.note(f"{name} is visiting The Hub. Keep this launcher open for checkpoints.")
-            messagebox.showinfo("Play on 3DS", f"Enter this private code on your 3DS within five minutes.\n\n"
+            messagebox.showinfo("Play on 3DS/Android", f"Enter this private code on your 3DS or Android phone within five minutes. On the phone, open XIFO Hub and press Bring a character from your PC.\n\n"
                                 f"{code[:4]}  {code[4:8]}  {code[8:]}\n\n"
                                 f"Anyone with the code can play as {name}. Use it only on your own system. "
-                                "Leave this launcher open to save checkpoints. When finished, log out, choose Send home on the 3DS "
+                                "Leave this launcher open to save checkpoints. When finished, log out, choose Send home on the device "
                                 "and reopen this launcher if needed. To cancel, log out and use COME HOME.", parent=self)
 
-        self.job(lambda: co.handheld_code(self.cfg, self.kit, charid), show, "Requesting a private 3DS code...")
+        self.job(lambda: co.handheld_code(self.cfg, self.kit, charid), show, "Requesting a private code...")
 
     def visit_open(self, invite, charid, name, greeting, then=None):
         """The second half of VISIT for an open world, once it has answered."""
@@ -2036,7 +2036,7 @@ class CoopTab(tk.Frame):
         self.button(first, "coop_play", self.play_there, "PLAY THERE").pack(side="left")
         self.button(first, "coop_home", self.come_home, "COME HOME").pack(side="left", padx=8)
         if co.same_handheld_site(row["host"], co.handheld_site(self.kit)):
-            self.button(first, "coop_3ds", lambda cid=row["charid"]: self.handheld_code(cid), "3DS CODE").pack(side="left")
+            self.button(first, "coop_3ds", lambda cid=row["charid"]: self.handheld_code(cid), "3DS/ANDROID CODE").pack(side="left")
         allowed, why = co.can_take_back(row["host"])
         back = self.button(second, "coop_takeback", self.take_back, "TAKE BACK")
         back.pack(side="left")

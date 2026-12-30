@@ -150,8 +150,10 @@ write_common
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(done.stdout.strip().splitlines()[-1])
 
-    def check(self, ok=True):
+    def check(self, ok=True, built=True):
         """The update check the pages and the background job ask for (xifo-ctl update-check)."""
+        if built:              # (these tests stop after getting the files; the real update builds them and takes its mark away)
+            (self.t / "root/.xifo-update-unfinished").unlink(missing_ok=True)
         if not (self.t / "bin/xifo-update-check").exists():
             self.sh("install_ubuntu_helpers")
         return self.ctl("update-check", ok=ok)
@@ -259,6 +261,9 @@ write_common
         out = self.sh("first_defaults; get_source; get_launcher_kit").stdout
         self.assertIn("Pulling the latest server code", out)
         self.assertEqual((self.version(), self.installed(), self.kit_version()), ("work-2", new[:7], "newer"))
+        half = self.check(built=False)               # the new files without their programs: still an update to do
+        self.assertTrue(half["available"])
+        self.assertIn("did not finish", half["message"])
         self.assertFalse(self.check()["available"])
 
     def test_switching_never_goes_backwards(self):
@@ -345,31 +350,6 @@ write_common
                     self.assertIn("Resume the game", said["error"])
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
-
-    def test_map_readiness_uses_each_current_boot(self):
-        done = self.sh(r'''
-mkdir -p "$T/root/xifo-state" "$XIFO_SRV/log"
-startup="$T/root/xifo-state/map-startup"
-first="$XIFO_SRV/log/map-server-54230.log"
-second="$XIFO_SRV/log/map-server-54231.log"
-probe() { if map_starting; then echo loading; else echo ready-or-unknown; fi; }
-probe
-date +%s > "$T/root/xifo-state/started-at"
-touch "$startup"
-probe
-echo 'The map-server is ready to work after 1.00 seconds...' > "$first"
-printf '%s 54230 %s\n%s 54231 0\n' "$$" "$(stat -c %s "$first")" "$$" > "$startup"
-probe
-echo 'The map-server is ready to work after 2.00 seconds...' >> "$first"
-probe
-echo 'The map-server is ready to work after 2.00 seconds...' >> "$second"
-probe
-printf '%s 54230 %s\n' "$$" "$(stat -c %s "$first")" > "$startup"
-echo "$(( $(date +%s) - 301 ))" > "$T/root/xifo-state/started-at"
-probe
-''')
-        self.assertEqual(done.stdout.splitlines(),
-                         ["ready-or-unknown", "loading", "loading", "loading", "ready-or-unknown", "ready-or-unknown"])
 
     def test_the_script_xifo_server_carries_is_untouched_by_this(self):
         """The same stand-ins with UnNamedKiller's own script: the newest work, as before."""

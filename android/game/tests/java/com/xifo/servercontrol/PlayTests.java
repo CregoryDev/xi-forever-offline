@@ -341,14 +341,14 @@ public final class PlayTests {
             ok(!button.isEnabled(), "not while the world is " + state);
         }
         page.state = "running";
-        page.mapStarting = true;
+        page.loading = true;
         play.update();
         ok(!button.isEnabled(), "a live map process cannot be played while its areas load");
-        ok(note.getText().toString().contains("loading the world's areas"), "the status explains the wait");
+        ok(note.getText().toString().contains("loading its zones"), "the status explains the wait");
         button.performClick();
         same("The map server is still loading the world's areas.", lastToast(), "an early tap explains the wait");
         same(0, page.sent.size(), "the account is untouched before the map is ready");
-        page.mapStarting = false;
+        page.loading = false;
         page.serverBusy = true;
         play.update();
         ok(!button.isEnabled(), "not while the world is being started or stopped");

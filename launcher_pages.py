@@ -1404,10 +1404,10 @@ class CharactersPage(w.ScrollPage):
         bar.pack(fill="x", pady=(6, 8))
         w.button(bar, "Save for another PC...", lambda: self.call("carry_save"), primary=True).pack(side="left")
         w.button(bar, "Load from another PC...", lambda: self.call("carry_load")).pack(side="left", padx=8)
-        carry.note("For 3DS, visit The Hub with this character. Use Co-op to renew a code or bring them home.", wrap=460)
+        carry.note("For a New 3DS or an Android phone, visit The Hub with this character. Use Co-op to renew a code or bring them home.", wrap=460)
         bar = tk.Frame(carry.body, bg=PANEL)
         bar.pack(fill="x", pady=(3, 6))
-        w.button(bar, "Play on 3DS...", lambda: self.call("handheld_visit")).pack(side="left")
+        w.button(bar, "Play on 3DS/Android...", lambda: self.call("handheld_visit")).pack(side="left")
         if os.name == "nt":                         # (2026-12-22) the 3DS's data and the Hub's app, made and put on the SD card
             w.button(bar, "Set up my 3DS...", self.set_up_3ds).pack(side="left", padx=8)
         # (2026-12-24) the other way round: a character made on a 3DS or a phone lives on The Hub. With its backup code this
