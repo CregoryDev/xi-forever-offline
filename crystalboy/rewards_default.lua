@@ -40,4 +40,6 @@ return {
     ['VANA SEASONS']    = { name = "Seasons of Vana'diel", playtime_hours = 10 },
     -- (2026-12-15) Hex Pop! / Shantotto's Spire (Gobbiebag Part V): twelve rooms to the crown
     ['SHANTOTTO POP']   = { name = 'Hex Pop',         playtime_hours = 3 },
+    -- (2026-12-29) Pom Pop! Moogle Mail (Gobbiebag Part VI): sixty stages over twelve zones
+    ['POM POP!']        = { name = 'Pom Pop',         playtime_hours = 3 },
 }

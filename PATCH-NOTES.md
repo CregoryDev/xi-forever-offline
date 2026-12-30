@@ -19,6 +19,14 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • 3DS setup picks another free port when Windows keeps the usual one, so "no first area for zone 235" no longer stops it. It also repairs a copy that was cut short, on your PC and on the SD card.
 • 3DS setup checks that the first area is whole before it goes on the SD card, and keeps your last working app if a new copy goes wrong.
 
+### Era+
+• Era+ characters have mounts now: earn them in the classic content and ride with /mount. !mounts lists the ones you still miss. Era stays with chocobos.
+
+### Crystal Boy
+• New game: Pom Pop! Moogle Mail. Help a moogle courier pop his way through sixty deliveries across twelve zones. It is the Courier Recollection, Bluffnix's reward for the Gobbiebag Part VI in Lower Jeuno.
+• Play it for three hours and you get 30,000 gil, a Page from the Dragon Chronicles, an Anniversary Ring and another 1% experience under Signet at your next log in.
+• Already finished Part VI? The Courier Recollection comes to your delivery box.
+
 ### PS2 menu
 • An old question left on the screen no longer undoes what you did after it, and it waits while a cutscene plays.
 • Applying Gambits checks that the squad mate still has the same job, and your own Gambits show the set you really use.

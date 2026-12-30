@@ -27,6 +27,8 @@ M.list = {
     [8112] = { name = 'Seasons Recollection', titles = { 'VANA SEASONS', }, },
     -- (2026-12-15, Hurami) Hex Pop! / Shantotto's Spire, the fourth game (Gobbiebag Part V)
     [8113] = { name = 'Spire Recollection', titles = { 'SHANTOTTO POP', }, },
+    -- (2026-12-29, Hurami) Pom Pop! Moogle Mail, the fifth game (Gobbiebag Part VI)
+    [8114] = { name = 'Courier Recollection', titles = { 'POM POP!', }, },
 }
 
 --- True if the item ID is the Crystalboy device.
