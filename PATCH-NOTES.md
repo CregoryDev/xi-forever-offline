@@ -26,6 +26,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • New game: Pom Pop! Moogle Mail. Help a moogle courier pop his way through sixty deliveries across twelve zones. It is the Courier Recollection, Bluffnix's reward for the Gobbiebag Part VI in Lower Jeuno.
 • Play it for three hours and you get 30,000 gil, a Page from the Dragon Chronicles, an Anniversary Ring and another 1% experience under Signet at your next log in.
 • Already finished Part VI? The Courier Recollection comes to your delivery box.
+• Moogle Tennis joins Crystal Boy. Scout seven rivals and play for the trophy in Ru'Lude Gardens. Bluffnix gives you the Rally Recollection for The Gobbiebag Part VII. If you finished it earlier, check your delivery box.
+• After three hours of play, log back in for 35,000 gil, a Page from the Dragon Chronicles, an Anniversary Ring and another 1% experience under Signet.
 
 ### PS2 menu
 • An old question left on the screen no longer undoes what you did after it, and it waits while a cutscene plays.

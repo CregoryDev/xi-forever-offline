@@ -16,6 +16,7 @@ M.list = {
     [8112] = { name = 'Seasons Recollection', titles = { 'VANA SEASONS' } },   -- (2026-12-17) Seasons of Vana'diel replaces Forever Folk
     [8113] = { name = 'Spire Recollection', titles = { 'SHANTOTTO POP' } },   -- (2026-12-15) Hex Pop, Part V
     [8114] = { name = 'Courier Recollection', titles = { 'POM POP!' } },   -- (2026-12-29) Pom Pop, Part VI
+    [8115] = { name = 'Rally Recollection', titles = { 'MOOGLE TENNIS' } },   -- Gobbiebag Part VII
 }
 
 -- (2026-12-15, Hurami) the games are found in any bag: inventory, Mog Safe, Storage, Mog Locker, Mog Satchel, Mog Sack,

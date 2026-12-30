@@ -29,6 +29,7 @@ M.list = {
     [8113] = { name = 'Spire Recollection', titles = { 'SHANTOTTO POP', }, },
     -- (2026-12-29, Hurami) Pom Pop! Moogle Mail, the fifth game (Gobbiebag Part VI)
     [8114] = { name = 'Courier Recollection', titles = { 'POM POP!', }, },
+    [8115] = { name = 'Rally Recollection', titles = { 'MOOGLE TENNIS', } },   -- Gobbiebag Part VII
 }
 
 --- True if the item ID is the Crystalboy device.

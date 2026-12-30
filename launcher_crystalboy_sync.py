@@ -28,9 +28,10 @@ GAMES = {
     8112: ("VANA SEASONS", 8192, 10),           # (2026-12-17) Seasons of Vana'diel replaces Forever Folk as Part IV
     8113: ("SHANTOTTO POP", 8192, 3),          # (2026-12-15) Hex Pop, Gobbiebag Part V
     8114: ("POM POP!", 8192, 3),               # (2026-12-29) Pom Pop, Gobbiebag Part VI
+    8115: ("MOOGLE TENNIS", 8192, 3),         # Gobbiebag Part VII
 }
 NAMES = {"FOREVER XI DUEL": "Forever XI Duel", "FLAPPY MOOGLE": "Flappy Moogle", "VANA SEASONS": "Seasons of Vana'diel",
-         "SHANTOTTO POP": "Hex Pop", "POM POP!": "Pom Pop"}
+         "SHANTOTTO POP": "Hex Pop", "POM POP!": "Pom Pop", "MOOGLE TENNIS": "Moogle Tennis"}
 BY_TITLE = {t: (item, size, hours) for item, (t, size, hours) in GAMES.items()}
 PART = 400 * 1024
 
