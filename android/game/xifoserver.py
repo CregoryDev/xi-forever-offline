@@ -27,7 +27,7 @@ KIT = HERE.parents[1]
 SOURCE = "android/server/"
 AUTHOR = "UnNamedKiller"
 VERSION, CODE = "1.18", 25      # XIFO Server's own version and versionCode (app/AndroidManifest.xml)
-REVISION = 8                    # raise with every change here to the phone setup script
+REVISION = 9                    # raise with every change here to the phone setup script
 TOOLS = CODE * 100 + REVISION   # what the phone tools call themselves: above every XIFO Server versionCode
 PACKAGE = "com/xifo/servercontrol/"
 PAGES = "com.xifo.servercontrol.MainActivity"
@@ -731,13 +731,22 @@ watch_programs() {
 
 # True once every map server has said it is ready. (After ten minutes the log is not waited for any longer.)
 maps_ready() {
-    local key from log now oldid info
+    local key from log now oldid info since
     [ -s "$XIFO_RUN/programs" ] || return 0            # (a world that older phone tools started)
     now=$(date +%s)
     for key in $(grep '^xi_map-' "$XIFO_RUN/programs"); do
         [ -e "$XIFO_RUN/$key.ready" ] && continue
         log="$XIFO_SRV/log/map-server-${key#xi_map-}.log"
         from=$(cat "$XIFO_RUN/$key.from" 2>/dev/null)
+        since=$(cat "$XIFO_RUN/$key.since" 2>/dev/null)
+        # A missing start time is not a ten-minute timeout. A partial write
+        # must not reach shell arithmetic and terminate the status command.
+        if [[ "$since" =~ ^[1-9][0-9]{0,11}$ ]] && (( now - since > 600 )); then
+            touch "$XIFO_RUN/$key.ready"
+            continue
+        fi
+        # No reliable offset means a marker might belong to the previous map.
+        [[ "$from" =~ ^(0|[1-9][0-9]{0,17})$ ]] || return 1
         # A rotation replaces the file, while a truncation may keep its inode.
         # When the offset is lost, continue from the beginning on later polls too.
         oldid=$(cat "$XIFO_RUN/$key.logid" 2>/dev/null)
@@ -748,8 +757,7 @@ maps_ready() {
         fi
         # Consume the entire tail. With pipefail, grep -q on a busy log can
         # otherwise give tail SIGPIPE after the marker was already found.
-        if [ $((now - $(cat "$XIFO_RUN/$key.since" 2>/dev/null || echo 0))) -gt 600 ] \
-            || tail -c "+$((${from:-0} + 1))" "$log" 2>/dev/null | grep 'ready to work' >/dev/null; then
+        if tail -c "+$((from + 1))" "$log" 2>/dev/null | grep 'ready to work' >/dev/null; then
             touch "$XIFO_RUN/$key.ready"
         else
             return 1
@@ -782,6 +790,16 @@ def startup_checks(s):
     [ "$bg" = 1 ] && echo "XIFO_FAILED $why"
     exit 1
 fi
+# A crashed last map can leave the rest of a world alive. Keep its
+# supervisor state until Stop has ended the old processes.
+for s in xi_connect xi_world xi_profile xi_search xi_map; do
+    if pgrep -x "$s" >/dev/null; then
+        why="the world is still starting or partly running ($s). Check Status, then Stop before starting again."
+        echo "$why"
+        [ "$bg" = 1 ] && echo "XIFO_FAILED $why"
+        exit 1
+    fi
+done
 """ + 'db_lock                      # (a command that started the database for itself stops it first)\n')
     s = replace(s, """for s in xi_connect xi_search xi_profile xi_world; do
     setsid nohup "./$s" --log "log/${s#xi_}-server.log" >/dev/null 2>&1 </dev/null &
@@ -807,7 +825,12 @@ sleep 2
 for s in xi_connect xi_world xi_map; do
     pgrep -x "$s" >/dev/null || dead="$dead $s"
 done
-""", "dead=$(core_missing)\n")
+""", """dead=$(core_missing)
+# A single surviving map does not cover every character's zone.
+if [ -z "$dead" ] && ! map_count_ok; then
+    dead=" xi_map"
+fi
+""")
     s = replace(s, '    for s in xi_connect xi_search xi_profile xi_world xi_map; do pkill -x "$s" 2>/dev/null; done\n',
                 '    touch "$XIFO_RUN/stop"\n'
                 '    for s in xi_connect xi_search xi_profile xi_world xi_map; do pkill -x "$s" 2>/dev/null; done\n')
@@ -836,8 +859,9 @@ done
         fi
 """ + '        XIFO_LOADING="$loading" XIFO_WHY="$why" XIFO_MAPS_OK="$map_ok" ' + status.lstrip())
     # an update marks itself while new files wait for their programs and their database
-    s = replace(s, '    setup_database\n    install_ubuntu_helpers\n',
-                '    setup_database\n    rm -f /root/.xifo-update-unfinished\n    install_ubuntu_helpers\n')
+    s = replace(s, '    setup_database\n    install_ubuntu_helpers\n    install_app_control\n',
+                '    setup_database\n    install_ubuntu_helpers\n    install_app_control\n'
+                '    rm -f /root/.xifo-update-unfinished\n')
     # The start can still finish after the UI stops polling. Leave the wake lock in place.
     return replace(s, 'echo "XIFO_STARTED still loading after 150 seconds; check the logs"',
                    'echo "Still loading after 150 seconds. Check status and Logs before playing."')

@@ -87,6 +87,14 @@ int main(int argc, char **argv) {
         char mode[16];
         if (!reg_get_string(PAD_KEY, "Other", mode, sizeof mode) || strcmp(mode, "ok")) return 16;
     }
+    int check = atoi(argv[2]);
+    if (check == -9 || check == -10 || check == -11) {
+        read_settings(check != -10);
+        if (pad_get(7) != (check == -10 ? 1 : 6)) return 81;
+        char request[8];
+        if (check == -11 && reg_get_string(PAD_KEY, "XifoKeyboardRequest", request, sizeof request)
+                && !strcmp(request, "1")) return 82;
+    }
     int before[PAD_FUNCS], after[PAD_FUNCS];
     pad_read(before);
     soft_keyboard_off();
@@ -96,6 +104,7 @@ int main(int argc, char **argv) {
     for (int i=0; i<PAD_FUNCS; ++i)
         if (i != 25 && before[i] != after[i]) return 11;
     int edit = atoi(argv[2]);
+    if (edit == -8) pad_set(7, 6);    /* Confirm on RB, without a keyboard edit */
     if (edit == -2) pad_set(28, 11);  /* edit an unrelated row */
     if (edit == -3) pad_set(2, 10);   /* take R3 back from Keyboard */
     if (edit == -4) {
@@ -136,6 +145,13 @@ def main(root):
         for expected, edit in [(0, 10), (10, -6), (0, -7), (10, -6)]:
             subprocess.run([str(exe), str(expected), str(edit)], cwd=d, check=True)
         print("4 display-file launches passed. Explicit final settings retain priority.")
+        (folder / "pad.reg").unlink(missing_ok=True)
+        for edit in (-8, -9, -10):
+            subprocess.run([str(exe), "0", str(edit)], cwd=d, check=True)
+        with (folder / "settings.reg").open("a", encoding="ascii") as cfg:
+            cfg.write('"XifoKeyboardRequest"="1"\n')
+        subprocess.run([str(exe), "0", "-11"], cwd=d, check=True)
+        print("4 Confirm launches passed. No keyboard action or zone request was added.")
         old = "8,9,-1,12,10,0,1,3,2,15,-1,-1,14,-33,-33,32,32,-36,-36,35,35,6,7,5,4,13,-1,-1,-1,-1,-1,-1"
         for expected, legacy in [(10, old), (0, old.replace("9,-1,12", "9,13,12")),
                                  (0, old.rsplit(",", 1)[0]), (0, old.replace("9,-1,12", "9,11,12")),

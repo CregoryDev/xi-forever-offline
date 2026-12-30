@@ -637,6 +637,90 @@ public final class Tests {
         }, "a malformed repository");
     }
 
+    private static void repairs(File work, int port) throws Exception {
+        String origin = "http://127.0.0.1:" + port, repo = "Hurami89/xi-forever-gamefiles";
+        File base = new File(work, "repair-phone");
+        ok(base.mkdirs(), "a repair folder");
+        GameFiles.Manifest m = new GameFiles(origin, repo, base, new Watch()).install();
+        File main = GameFiles.place(base, "ffxi/FFXiMain.dll");
+        File dll = GameFiles.place(base, "ffxi/FFXi.dll");
+        File custom = GameFiles.place(base, "ffxi/ROM/0/9.DAT");
+        File user = new File(main.getParentFile(), "USER/local/mcr.dat");
+        put(user, "my macros");
+        Map<String, String> want = expected(work);
+        for (File f : new File[] {main, dll, custom}) {
+            byte[] raw = Files.readAllBytes(f.toPath());
+            raw[raw.length - 1] ^= 42;
+            Files.write(f.toPath(), raw);
+        }
+        String edited = sha(custom);
+        ok(!GameFiles.wanted(m, base).isEmpty(), "same-length stale game libraries need repair");
+        Watch cancel = new Watch();
+        cancel.stopAfter = 1;
+        try {
+            new GameFiles(origin, repo, base, cancel).install();
+            throw new AssertionError("repair ignored Stop");
+        } catch (GameFiles.Stopped stopped) {
+            same(null, GameFiles.installedTag(base), "no Ready marker during an interrupted repair");
+        }
+        new GameFiles(origin, repo, base, new Watch()).install();
+        same(want.get("ffxi/FFXiMain.dll"), sha(main), "repaired main library");
+        same(want.get("ffxi/FFXi.dll"), sha(dll), "repaired companion library");
+        same(edited, sha(custom), "local equal-size DAT unchanged");
+        same("my macros", text(user), "no change to player data");
+        same(m.tag, GameFiles.installedTag(base), "marker restored after repair");
+        same(null, GameFiles.place(base, "ffxi/UsEr/local/mcr.dat"), "player settings excluded");
+        same(null, GameFiles.place(base, "viewer/USR/player.dat"), "viewer settings excluded");
+        same(main, GameFiles.place(base, "ffxi/ffximain.dll"), "legacy DLL spelling");
+        byte[] broken = Files.readAllBytes(main.toPath());
+        java.util.Arrays.fill(broken, 0x3c, 0x40, (byte) 0xff);
+        broken[0x3f] = 0x7f;
+        Files.write(main.toPath(), broken);
+        same(null, GameFiles.installedBuild(main.getParentFile()), "invalid header means missing build");
+        ok(dll.delete() && dll.mkdir(), "simulate a folder blocking a file");
+        try {
+            new GameFiles(origin, repo, base, new Watch()).install();
+            throw new AssertionError("a folder was removed to make room for a file");
+        } catch (IOException expectedFailure) {
+            ok(dll.isDirectory(), "keep the unexpected folder");
+            same(null, GameFiles.installedTag(base), "blocked repair is not marked Ready");
+        }
+    }
+
+    private static void space(File work, int port) throws Exception {
+        String origin = "http://127.0.0.1:" + port, repo = "Hurami89/xi-forever-gamefiles";
+        File base = new File(work, "low-space");
+        ok(base.mkdirs(), "a phone short of space");
+        GameFiles.Manifest m = new GameFiles(origin, repo, base, new Watch()).install();
+        File missing = GameFiles.place(base, "ffxi/FFXi.dll");
+        long size = missing.length();
+        File tight = new File(base.getPath()) {
+            @Override
+            public long getUsableSpace() {
+                return (256L << 20) + size + 16;
+            }
+        };
+        for (int remaining : new int[] {0, 16, 17}) {
+            ok(missing.delete(), "remove one library");
+            GameFiles.Bundle b = GameFiles.wanted(m, base).get(0);
+            File downloads = new File(base, "downloads");
+            ok(downloads.mkdirs(), "make the downloads folder");
+            File cache = new File(downloads, b.name + (remaining == 0 ? "" : ".part"));
+            byte[] zip = Files.readAllBytes(new File(work, "release/" + b.name).toPath());
+            Files.write(cache.toPath(), Arrays.copyOf(zip, zip.length - remaining));
+            try {
+                new GameFiles(origin, repo, tight, new Watch()).install();
+                ok(remaining <= 16, "did not spend the space reserve");
+                same(expected(work).get("ffxi/FFXi.dll"), sha(missing), "installed from cache or short resume");
+            } catch (IOException noSpace) {
+                if (remaining <= 16)
+                    throw noSpace;
+                ok(noSpace.getMessage().contains("Not enough free space"), "still checks the reserve");
+                same(b.size - remaining, cache.length(), "preserve the partial transfer");
+            }
+        }
+    }
+
     /* The project's real list, when run_tests.py was given one: every path has a place on the phone. */
     // ----- Addons -----
     private static final String ZEROS = new String(new char[64]).replace('\0', '0');
@@ -1087,6 +1171,8 @@ public final class Tests {
         api();
         door(Integer.parseInt(args[1]), args[2], Integer.parseInt(args[3]));
         files(work, Integer.parseInt(args[4]));
+        repairs(work, Integer.parseInt(args[4]));
+        space(work, Integer.parseInt(args[4]));
         addons(work, Integer.parseInt(args[4]), new File(args[5]), new File(args[6]), args[7], args[8]);
         if (args.length > 9)
             real(new File(args[9]));

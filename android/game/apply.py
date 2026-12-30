@@ -513,11 +513,144 @@ def patched(s, diff):
     return "".join(out + lines[at:])
 
 
+def zone_keyboard(s):
+    """A button edit opts in. The game's zone keyboard has a separate Config switch."""
+    s = replace(s, '"The game\'s on-screen keyboard, to type with the pad."',
+                '"Assign a button to turn on the game keyboard in a zone if it is off."')
+    set_pad = "static void pad_set(int f, int i)"
+    s = replace(s, set_pad, """
+#if defined(FFXI_MOBILE) && defined(FFXI_WRAP_CONFIG_SET)
+/* An old binding cannot tell us whether the player explicitly chose Off. */
+static int xifo_pending = -1, xifo_setting, xifo_check;
+static uint32_t xifo_owner;
+static unsigned xifo_tries;
+
+static int xifo_requested(void)
+{
+	if (xifo_pending < 0) {
+		char request[8];
+		xifo_pending = reg_get_string(PAD_KEY, "XifoKeyboardRequest",
+					      request, sizeof request) && !strcmp(request, "1");
+	}
+	return xifo_pending;
+}
+
+static void xifo_request(int enabled)
+{
+	xifo_pending = enabled;
+	xifo_tries = 0;
+	xifo_check = 1;
+	reg_set_string(PAD_KEY, "XifoKeyboardRequest", enabled ? "1" : "0");
+}
+#endif
+
+""" + set_pad)
+    save = '	reg_set_string(PAD_KEY, "padsin000", s);'
+    s = replace(s, save, save + """
+#if defined(FFXI_MOBILE) && defined(FFXI_WRAP_CONFIG_SET)
+	if (f == 25)
+		xifo_request(code >= 0);
+	else if (v[25] == -1 && (xifo_owner || xifo_requested()))
+		xifo_request(0); /* another action took the button */
+#endif""")
+    wrap = "static void volume_wrap(Guest *g)"
+    s = replace(s, wrap, """#ifdef FFXI_MOBILE
+/* As in volume_follow, a new character or zone reloads cnf.dat without
+ * CONFIG_SET. A direct Config edit, including Off, always takes priority. */
+static void xifo_keyboard_follow(void)
+{
+	static uint64_t zone, since;
+	static uint32_t player;
+	uint8_t b[8];
+	uint64_t when = 0;
+
+	if (!xifo_requested() && !xifo_owner)
+		return;
+	if (xi_packet_last(0, 0x00A, b, sizeof b, &when) < 8)
+		return;
+	uint32_t id = (uint32_t)b[4] | (uint32_t)b[5] << 8 |
+		      (uint32_t)b[6] << 16 | (uint32_t)b[7] << 24;
+	if (!id)
+		return;
+	if (when != zone || id != player) {
+		zone = when;
+		player = id;
+		since = SDL_GetTicks();
+		xifo_check = 1;
+		xifo_tries = 0;
+		if (xifo_owner != player)
+			xifo_owner = 0;
+	}
+	if (!xifo_check || SDL_GetTicks() - since < 2000)
+		return;
+	/* Setting 60 is in range once the character's Config has loaded. */
+	int ready = (int)guest_call(CONFIG_GET, 1, (uint32_t[]){ 60 });
+	if (ready < 25 || ready > 51)
+		return;
+	int cur = (int)guest_call(CONFIG_GET, 1, (uint32_t[]){ 201 });
+	if (cur < 0 || cur > 2)
+		return;
+	int bound = pad_get(25) != 0;
+	if (bound && !cur && (xifo_pending || xifo_owner == player)) {
+		xifo_setting = 1;
+		guest_call(CONFIG_SET, 2, (uint32_t[]){ 201, 1 });
+		xifo_setting = 0;
+		if (guest_call(CONFIG_GET, 1, (uint32_t[]){ 201 }) != 1) {
+			if (++xifo_tries == 3) {
+				/* Do not carry a rejected request to another character. */
+				xifo_owner = 0;
+				xifo_request(0);
+				reg_flush();
+			}
+			return;
+		}
+		xifo_owner = player;
+	} else if (!bound || cur == 2)
+		xifo_owner = 0;
+	if (xifo_pending) {
+		xifo_request(0);
+		reg_flush();
+	}
+	xifo_check = 0;
+}
+#endif
+
+""" + wrap)
+    hook = "	RT_NEXT(config_set, volume_wrap, g);"
+    s = replace(s, hook, hook + """
+#ifdef FFXI_MOBILE
+	if (id == 201 && !xifo_setting) {
+		xifo_owner = 0;
+		if (xifo_requested()) {
+			xifo_request(0);
+			reg_flush();
+		}
+	}
+#endif""")
+    return replace(s, "	volume_follow();", """	volume_follow();
+#ifdef FFXI_MOBILE
+	xifo_keyboard_follow();
+#endif""")
+
+
 def display(s):
     """The game's settings file (0034: 1 is a window) could lose the window mode: when its last line had no line
     end, the mode was written behind that line, and the next start went back to the old one. Also, the file is
     now left as it was when it cannot be read or replaced."""
     s = patched(s, (HERE / "patches/windowed.patch").read_bytes().decode("utf-8").replace("\r\n", "\n"))
+    # When the registry overlay is itself settings.reg, host64 deliberately
+    # does not also load it as a final file. Use the existing registry writer
+    # in that case so the normal display read fallback sees the saved changes.
+    skip = "	if (!g_settings_reg[0])\n		return;"
+    s = replace(s, skip, r"""	if (!g_settings_reg[0]) {
+#ifdef FFXI_MOBILE
+		for (int i = 0; i < 7; ++i)
+			if (i != 2 && i != 3)
+				reg_set_dword(PAD_KEY, NAMES[i], (uint32_t)v[i]);
+		reg_flush();
+#endif
+		return;
+	}""")
     # settings.reg is loaded by the guest as a sectioned registry file.
     # Modern must edit and read only the game's section. Otherwise a trailing
     # section absorbs newly written keys and the guest keeps the previous mode.
@@ -607,6 +740,27 @@ def display(s):
 		menu_size(w, h, scale, &mw, &mh);
 #else
 """ + fit + "#endif\n")
+    # During resume the compositor can announce a valid size before the
+    # back buffer accepts it. A failed first resize cleared g_display_live,
+    # leaving menus at the old logical size until a second user action.
+    resize_device = """	if (!d3d8_resize((uint32_t)w, (uint32_t)h))
+		return;
+"""
+    s = replace(s, resize_device, """#ifdef FFXI_MOBILE
+	static int retry_w, retry_h;
+	static unsigned failures;
+	if (!d3d8_resize((uint32_t)w, (uint32_t)h)) {
+		if (w != retry_w || h != retry_h)
+			retry_w = w, retry_h = h, failures = 0;
+		if (g_now_w == w && g_now_h == h && ++failures < 3)
+			g_display_live = 1;
+		else
+			failures = 0;
+		return;
+	}
+	failures = 0;
+#else
+""" + resize_device + "#endif\n")
     # Shape used to change only the output transform. The menu target kept its
     # old width until the player also edited UI Scale or changed resolution.
     select = '\t\tuser32_set_ui_aspect(v);\n\t\tg_host_touched = 1;\n'
@@ -655,9 +809,11 @@ def display(s):
     # fallback if the first frame cannot allocate that storage.
     s = replace(s, "			guest_thiscall(DISP_RT, gfx, 5,",
                 "			!g_scratch ? 0 : guest_thiscall(DISP_RT, gfx, 5,")
+    s = zone_keyboard(s)
     # Only an edit of the keyboard row opts in. A stock map also has a button in this slot.
     save = '\treg_set_string(PAD_KEY, "padsin000", s);\n'
-    return replace(s, save, save + '\tif (f == 25)\n'
+    return replace(s, save, save + '\treg_set_string(PAD_KEY, "XifoPadEdited", "1");\n'
+                   '\tif (f == 25)\n'
                    '\t\treg_set_string(PAD_KEY, "XifoSoftKeyboardSet", "1");\n')
 
 
@@ -675,14 +831,24 @@ def keyboard(s):
 			static const char key[] =
 				"HKEY_LOCAL_MACHINE\\SOFTWARE\\PlayOnlineUS\\SquareEnix\\FinalFantasyXI";
 			char marker[16], pad[256];
-			int edited = reg_get_string(key, "XifoSoftKeyboardSet", marker, sizeof marker)
-				&& !strcmp(marker, "1")
+			int keyboard = reg_get_string(key, "XifoSoftKeyboardSet", marker, sizeof marker)
+				&& !strcmp(marker, "1");
+			int edited_map = reg_get_string(key, "XifoPadEdited", marker, sizeof marker)
+				&& !strcmp(marker, "1");
+			int request = keyboard && reg_get_string(key, "XifoKeyboardRequest", marker, sizeof marker)
+				&& !strcmp(marker, "1");
+			int edited = (keyboard || edited_map)
 				&& reg_get_string(key, "padsin000", pad, sizeof pad)
 				&& strlen(pad) < sizeof pad - 1;
 			reg_load_final(finals[i]);
+			/* A display file cannot request a Config change for a character. */
+			if (request || reg_get_string(key, "XifoKeyboardRequest", marker, sizeof marker))
+				reg_set_string(key, "XifoKeyboardRequest", request ? "1" : "0");
 			if (edited) {
 				reg_set_string(key, "padsin000", pad);
-				reg_set_string(key, "XifoSoftKeyboardSet", "1");
+				/* Editing Confirm is not an opt-in for Soft Keyboard. */
+				reg_set_string(key, "XifoSoftKeyboardSet", keyboard ? "1" : "0");
+				reg_set_string(key, "XifoPadEdited", "1");
 			}
 			continue;
 		}

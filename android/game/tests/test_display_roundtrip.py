@@ -46,10 +46,19 @@ static List g_res, g_scale;
 #ifdef _WIN32
 #include <windows.h>
 #endif
-static const char g_settings_reg[] = "sample.reg";
+static char g_settings_reg[] = "sample.reg";
+#define PAD_KEY "game"
+static uint32_t registry[40];
+static int flushed, written;
+static void reg_set_dword(const char *path, const char *name, uint32_t value) {
+    registry[atoi(name)] = value;
+    ++written;
+}
+static void reg_flush(void) { ++flushed; }
 static int g_win_w=1280, g_win_h=720, g_menu_w=1024, g_menu_h=576, g_mode, g_bg=4096;
 static int fail_replace;
 static int reg_get_dword(const char *path, const char *name, uint32_t *value) {
+    if (!g_settings_reg[0]) { *value = registry[atoi(name)]; return 1; }
     if (strcmp(name, "0034")) return 0;
     *value = 3;
     return 1;
@@ -91,8 +100,10 @@ static int SDL_RenamePath(const char *tmp, const char *dst) {
 #define wr32(...) ((void)0)
 #define wr16(...) ((void)0)
 #define guest_thiscall(...) ((void)0)
-static int back_w, back_h, target_w, target_h;
+static int back_w, back_h, target_w, target_h, fail_resize, attempts;
 static int d3d8_resize(uint32_t w, uint32_t h) {
+    ++attempts;
+    if (fail_resize) { --fail_resize; return 0; }
     back_w = (int)w; back_h = (int)h; return 1;
 }
 static void menu_apply(int w, int h) { target_w = w; target_h = h; }
@@ -104,7 +115,27 @@ static void menu_apply(int w, int h) { target_w = w; target_h = h; }
 }
 int main(int argc, char **argv) {
     if (argc != 3) return 1;
-    if (!strcmp(argv[1], "transient")) {
+    if (!strcmp(argv[1], "resume")) {
+        fail_resize = 1;
+        window_resized(1, 1280, 720);
+        display_apply();
+        if (back_w || target_w || !g_display_live) return 71;
+        display_apply();
+        if (back_w != 1280 || back_h != 720 || target_w != 1024 || target_h != 576) return 72;
+        display_apply();
+        if (attempts != 2 || g_display_live) return 73;
+    } else if (!strcmp(argv[1], "abandon")) {
+        fail_resize = 50;
+        window_resized(1, 1280, 720);
+        for (int i=0; i<10; ++i) display_apply();
+        if (attempts != 3 || g_display_live || target_w) return 74;
+        window_resized(1, 1280, 720);
+        display_apply();
+        window_resized(1, 1920, 1080);
+        fail_resize = 0;
+        display_apply();
+        if (back_w != 1920 || back_h != 1080 || attempts != 5 || g_display_live) return 75;
+    } else if (!strcmp(argv[1], "transient")) {
         window_resized(1, 1280, 720);
         window_resized(1, 0, 0);
         window_resized(1, 1024, 0);
@@ -171,6 +202,16 @@ int main(int argc, char **argv) {
         g_menu_h = 600; g_menu_w = 800; g_display_live = 0;
         select_shape(16.0f / 9.0f);
         if (g_menu_w != 800 || g_menu_h != 600 || g_now_w != 1024 || !g_display_live) return 26;
+    } else if (!strcmp(argv[1], "overlay")) {
+        g_settings_reg[0] = 0;
+        registry[34] = 3; registry[3] = 123; registry[4] = 456;
+        g_mode = 1;
+        save_display();
+        if (settings_dword("0034", 3) != 1) return 91;
+        if (flushed != 1 || written != 5 || registry[3] != 123 || registry[4] != 456) return 92;
+        if (registry[1] != 1280 || registry[2] != 720 || registry[37] != 1024 || registry[38] != 576) return 93;
+        g_mode = 0; save_display();
+        if (flushed != 2 || settings_dword("0034", 3) != 0) return 94;
     } else if (!strcmp(argv[1], "write")) {
         g_mode = atoi(argv[2]);
         save_display();
@@ -207,6 +248,12 @@ class Display(unittest.TestCase):
     def invoke(self, action, mode=1):
         result = subprocess.run([self.exe, action, str(mode)], cwd=self.root, capture_output=True)
         self.assertEqual(result.returncode, 0, (action, mode, result.returncode, result.stderr))
+
+    def test_compositor_resize_can_fail_for_a_frame_on_resume(self):
+        self.invoke("resume")
+
+    def test_resize_retries_are_bounded_and_latest_surface_wins(self):
+        self.invoke("abandon")
 
     def test_transient_surface_does_not_replace_pending_resize(self):
         self.invoke("transient")
@@ -281,6 +328,9 @@ class Display(unittest.TestCase):
         self.invoke("write", 1)
         self.reg.write_bytes(self.reg.read_bytes() + b'[HKEY_CURRENT_USER\\Other]\n"0034"=dword:00000003\n')
         self.invoke("read", 1)
+
+    def test_overlay_as_settings_has_no_separate_final_path(self):
+        self.invoke("overlay")
 
     def test_failed_replace_preserves_settings_and_cleans_up(self):
         self.reg.write_bytes(b'REGEDIT4\n"0034"=dword:00000003')
