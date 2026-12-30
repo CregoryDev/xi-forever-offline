@@ -139,14 +139,16 @@ ERA_PLUS_RATES = {"map.EXP_RATE": 2.0, "main.EXP_RATE": 2.0, "main.BOOK_EXP_RATE
                   # (2026-12-19, the user: "lets add fast travel to our new era + mode") Home Point and Survival Guide teleports
                   "main.HOMEPOINT_TELEPORT": 1, "main.ENABLE_SURVIVAL_GUIDE": 1,
                   # (2026-12-23, the user: "off in regular era and on in era plus") the Porter Moogles and their storage slips
-                  "main.PORTER_MOOGLES": 1}
+                  "main.PORTER_MOOGLES": 1,
+                  # (2026-12-29, the user: "yes mounts on for era +") earned in the era's content, ridden with /mount
+                  "main.MOUNTS": 1}
 # Character creation shows only the first four rules. Keep party and trade partners separate.
 ERA_PARTIES = "No Trusts. Party only with Era, Era+ and bot players"
 ERA_TRADES = "Trade with Era, Era+, Randomized and bot players"
 STEEL_SILVER_PARTIES = "Party with Iron, Steel, Silver and Randomized players, squad mates and bots"
 HARDCORE_TRADES = "Trades are limited to free linkpearls and giving items to your own squad mates"
 ERA_PLUS_RULES = [ERA_PLUS_LABEL + ": Era rules at 2x experience, page experience, gil, skills, crafting and fishing; drops stay 1x",
-                  "Home Point and Survival Guide teleports (Era has none)",
+                  "Home Point and Survival Guide teleports, and mounts (Era has none of them)",
                   ERA_PARTIES, ERA_TRADES,
                   "Level cap 75, the 75 era's world",
                   "Auction house open. No bazaars or delivery box",
