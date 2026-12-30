@@ -63,6 +63,15 @@ static void user32_post(uint32_t hwnd, int msg, int a, int b) {}
         part(editor, "static const char PAD_KEY", "static List g_pad =") + \
         part(editor, "static void pad_read", "static List *list_of") + \
         part(host, "static void soft_keyboard_off(void)", "/* A tap while") + r"""
+#define FFXI_MOBILE 1
+#define reg_load_final(path) load(path)
+static void read_settings(int automatic) {
+    static char display_reg[] = "settings.reg";
+    const char *overlay = g_overlay;
+    const char *finals[] = {automatic ? display_reg : "settings.reg"};
+    unsigned nfinals = 1;
+""" + part(host, "\tfor (unsigned i = 0; i < nfinals; ++i)", "#ifdef FFXI_WII") + r"""
+}
 int main(int argc, char **argv) {
     assert(argc == 3 || argc == 4);
     strcpy(g_overlay, "pad.reg");
@@ -73,6 +82,11 @@ int main(int argc, char **argv) {
         reg_flush();
     }
     load(g_overlay);
+    if (atoi(argv[2]) == -6 || atoi(argv[2]) == -7) {
+        read_settings(atoi(argv[2]) == -6);
+        char mode[16];
+        if (!reg_get_string(PAD_KEY, "Other", mode, sizeof mode) || strcmp(mode, "ok")) return 16;
+    }
     int before[PAD_FUNCS], after[PAD_FUNCS];
     pad_read(before);
     soft_keyboard_off();
@@ -84,6 +98,11 @@ int main(int argc, char **argv) {
     int edit = atoi(argv[2]);
     if (edit == -2) pad_set(28, 11);  /* edit an unrelated row */
     if (edit == -3) pad_set(2, 10);   /* take R3 back from Keyboard */
+    if (edit == -4) {
+        pad_set(2, 6);  /* RB in the row that formerly used R3 */
+        if (pad_get(2) != 6 || pad_get(25) != 10) return 14;
+    }
+    if (edit == -5 && pad_get(2) != 6) return 15;
     if (edit >= 0) {
         pad_set(25, edit);
         if (pad_get(25) != edit) return 12;
@@ -107,6 +126,16 @@ def main(root):
         for expected, edit in [(0, -2), (0, 10), (10, -1), (10, 0), (0, 6), (6, 10), (10, -3), (0, -1)]:
             subprocess.run([str(exe), str(expected), str(edit)], cwd=d, check=True)
         print("8 launches passed. Defaults, unrelated edit, R3, None, RB and conflict resolution.")
+        # The automatically loaded display file may include an old pad map.
+        # Keep the player's saved button but still load other values. An
+        # explicit final file remains authoritative.
+        stale = "8,9,13,12,10,0,1,3,2,15,-1,-1,14,-33,-33,32,32,-36,-36,35,35,6,7,5,4,-1,-1"
+        (folder / "settings.reg").write_text(
+            "REGEDIT4\n" + r"[HKEY_LOCAL_MACHINE\SOFTWARE\PlayOnlineUS\SquareEnix\FinalFantasyXI]"
+            + '\n"Other"="ok"\n"padsin000"="' + stale + '"\n', encoding="ascii")
+        for expected, edit in [(0, 10), (10, -6), (0, -7), (10, -6)]:
+            subprocess.run([str(exe), str(expected), str(edit)], cwd=d, check=True)
+        print("4 display-file launches passed. Explicit final settings retain priority.")
         old = "8,9,-1,12,10,0,1,3,2,15,-1,-1,14,-33,-33,32,32,-36,-36,35,35,6,7,5,4,13,-1,-1,-1,-1,-1,-1"
         for expected, legacy in [(10, old), (0, old.replace("9,-1,12", "9,13,12")),
                                  (0, old.rsplit(",", 1)[0]), (0, old.replace("9,-1,12", "9,11,12")),
@@ -115,6 +144,12 @@ def main(root):
             subprocess.run([str(exe), str(expected), "-1", legacy], cwd=d, check=True)
             subprocess.run([str(exe), str(expected), "-1"], cwd=d, check=True)
         print("12 upgrade launches passed. Only an unambiguous legacy R3 survives.")
+        (folder / "pad.reg").unlink(missing_ok=True)
+        subprocess.run([str(exe), "10", "-4", old], cwd=d, check=True)
+        subprocess.run([str(exe), "10", "-5"], cwd=d, check=True)
+        subprocess.run([str(exe), "10", "-3"], cwd=d, check=True)
+        subprocess.run([str(exe), "0", "-1"], cwd=d, check=True)
+        print("4 legacy remap launches passed. Reusing the vacated row keeps R3 until reassigned.")
 
 
 if __name__ == "__main__":

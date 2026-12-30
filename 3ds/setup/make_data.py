@@ -17,11 +17,13 @@ It prints one JSON object a line, as those tools do for a launcher: step, note, 
 Nothing it makes may be shared: it is the player's own game. It needs Windows and Python 3.12 or newer.
 """
 import argparse
+from contextlib import ExitStack
 import importlib
 import json
 import os
 from pathlib import Path
 import re
+import socket
 import stat
 import subprocess
 import sys
@@ -126,6 +128,29 @@ def usable_area(path):
     return not area_problem(path)[0]
 
 
+def control_ports(windows):
+    """The pinned dumper takes one --control-port and adds each window's index."""
+    # As in the newer XI on Anything dumper, let Windows choose a port if
+    # the default is reserved. Check every port before starting this batch.
+    for count in dict.fromkeys((windows, 1)):
+        for attempt in range(9):
+            try:
+                with ExitStack() as stack:
+                    first = stack.enter_context(socket.socket())
+                    first.bind(("127.0.0.1", 54310 if attempt == 0 else 0))
+                    base = first.getsockname()[1]
+                    if base + count - 1 > 65535:
+                        continue
+                    for offset in range(1, count):
+                        other = stack.enter_context(socket.socket())
+                        other.bind(("127.0.0.1", base + offset))
+                    return base, count
+            except OSError:
+                continue
+    raise Failure("No local control port is available for the 3DS area maker. "
+                  "Close other setup windows and try again.")
+
+
 def areas(tool, a):
     windows = max(1, tool.dump_windows_default())
     if a.jobs:
@@ -159,9 +184,12 @@ def areas(tool, a):
     if os.environ.get("FFXI_ADDONS") == "0":
         note("Enabling the built-in control add-on for the 3DS area maker only.")
         env = dict(os.environ, FFXI_ADDONS="1")
+    port, count = control_ports(windows)
+    if port != 54310 or count != windows:
+        note(f"Using local control port {port} for the area maker ({count} window(s)).")
     tool.run([sys.executable, "-u", tool.HERE / "zonedump3ds.py", "--game", os.path.normpath(a.game), "--client", a.client,
               "--huffman", tool.compress_dat().parent, "--zones", requested, "--out", zones,
-              "--windows", str(windows), "--hidden", *extra], env=env, show=True)
+              "--control-port", str(port), "--windows", str(count), "--hidden", *extra], env=env, show=True)
 
 
 def convert(tool, a):

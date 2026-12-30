@@ -27,7 +27,7 @@ KIT = HERE.parents[1]
 SOURCE = "android/server/"
 AUTHOR = "UnNamedKiller"
 VERSION, CODE = "1.18", 25      # XIFO Server's own version and versionCode (app/AndroidManifest.xml)
-REVISION = 7                    # raise with every change here to the phone setup script
+REVISION = 8                    # raise with every change here to the phone setup script
 TOOLS = CODE * 100 + REVISION   # what the phone tools call themselves: above every XIFO Server versionCode
 PACKAGE = "com/xifo/servercontrol/"
 PAGES = "com.xifo.servercontrol.MainActivity"
@@ -331,7 +331,25 @@ XIFO_CHANNEL_FILE=/root/.xifo-channel             # "dev": build the newest work
 # xifo-run starts one xi_map per distinct nonzero zoneport. One survivor
 # must not enable Play for characters assigned to a missing instance.
 map_count_ok() {
-    local need have
+    local need have ports keys key n=0 run="${XIFO_RUN:-}"
+    if [ -n "$run" ]; then
+        [ ! -e "$run/stop" ] || return 1
+        if [ -e "$run/owner" ] || [ -e "$run/programs" ]; then
+            # One process for each requested port, in the order recorded by xifo-run.
+            # A survivor from a previous start must not stand in for a missing map.
+            ports=$(xi_mysql xidb -N -e "SELECT DISTINCT zoneport FROM zone_settings WHERE zoneport <> 0 ORDER BY zoneport;" 2>/dev/null) || return 1
+            keys=$(grep '^xi_map-' "$run/programs" 2>/dev/null) || return 1
+            [ -n "$ports" ] && [ "$keys" = "$(printf '%s\n' "$ports" | sed 's/^/xi_map-/')" ] || return 1
+            while IFS= read -r key; do
+                [[ "$key" =~ ^xi_map-[0-9]+$ ]] && program_up "$key" || return 1
+                n=$((n + 1))
+            done <<< "$keys"
+            have=$(pgrep -x -c xi_map) || return 1
+            [ "$n" = "$have" ]
+            return
+        fi
+    fi
+    # A running world started with older tools has no per-port records.
     need=$(xi_mysql xidb -N -e "SELECT COUNT(DISTINCT zoneport) FROM zone_settings WHERE zoneport <> 0;" 2>/dev/null) || return 1
     have=$(pgrep -x -c xi_map) || return 1
     [[ "$need" =~ ^[1-9][0-9]*$ && "$have" == "$need" ]]
@@ -613,6 +631,7 @@ start_program() {
             log="log/map-server-${key#xi_map-}.log"
             # (the log goes on in the same file: "ready to work" only counts after this point)
             stat -c %s "$log" 2>/dev/null > "$XIFO_RUN/$key.from" || echo 0 > "$XIFO_RUN/$key.from"
+            stat -c %d:%i "$log" 2>/dev/null > "$XIFO_RUN/$key.logid" || true
             rm -f "${XIFO_RUN:?}/${key:?}.ready"
             date +%s > "$XIFO_RUN/$key.since"
             setsid nohup ./xi_map --log "$log" --ip "$zone_addr" --port "${key#xi_map-}" >/dev/null 2>&1 </dev/null 9>&- &
@@ -625,8 +644,11 @@ start_program() {
 }
 
 program_up() {
+    local pid
     case "$1" in
-        xi_map-*) kill -0 "$(cat "$XIFO_RUN/$1.pid" 2>/dev/null)" 2>/dev/null ;;
+        xi_map-*)
+            pid=$(cat "$XIFO_RUN/$1.pid" 2>/dev/null) || return 1
+            [[ "$pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null ;;
         *)        pgrep -x "$1" >/dev/null ;;
     esac
 }
@@ -649,30 +671,47 @@ note_stop() {
     echo "$(date '+%F %T') $line" >> "$XIFO_LOGS/coop.log"
 }
 
+# A stop request or a newer start can arrive while the monitor is waiting.
+watch_owns_run() {
+    [ ! -e "$XIFO_RUN/stop" ] &&
+        { [ -z "${owner:-}" ] || [ "$(cat "$XIFO_RUN/owner" 2>/dev/null)" = "$owner" ]; }
+}
+
 # Starts again what died. Three times in ten minutes at most: something that cannot run is left off, with the reason.
 watch_programs() {
     local key pid rc now tries
+    watch_owns_run || return 0
     now=$(date +%s)
     if ! db_running; then
-        [ -e "$XIFO_RUN/stop" ] && return 0
-        note_stop database 0 " and was started again."
         db_lock
-        db_start
+        if ! watch_owns_run; then
+            db_unlock
+            return 0
+        fi
+        if ! db_running; then
+            if db_start; then
+                note_stop database 0 " and was started again."
+            else
+                note_stop database 0 " and could not be started again. Check the database log."
+            fi
+        fi
         db_unlock
     fi
     while read -r key; do
+        watch_owns_run || return 0
         [ -e "$XIFO_RUN/$key.off" ] && continue
         program_up "$key" && continue
         pid=$(cat "$XIFO_RUN/$key.pid" 2>/dev/null)
         rc=0
         wait "${pid:-0}" 2>/dev/null || rc=$?          # (127: started by another shell, so nobody knows)
-        [ -e "$XIFO_RUN/stop" ] && return 0
+        watch_owns_run || return 0
         case "$key" in
             xi_search|xi_profile)
                 # an extra: tried again every two minutes (another app's connection can hold its port for a while)
                 [ $((now - $(tail -n 1 "$XIFO_RUN/$key.tries" 2>/dev/null || echo 0))) -lt 120 ] && continue
                 [ -e "$XIFO_RUN/$key.tries" ] || note_stop "$key" "$rc" ". You can play without it; it is tried again every two minutes."
                 echo "$now" >> "$XIFO_RUN/$key.tries"
+                watch_owns_run || return 0
                 start_program "$key"
                 continue
                 ;;
@@ -685,21 +724,32 @@ watch_programs() {
         fi
         echo "$now" >> "$XIFO_RUN/$key.tries"
         note_stop "$key" "$rc" " and was started again."
+        watch_owns_run || return 0
         start_program "$key"
     done < "$XIFO_RUN/programs"
 }
 
 # True once every map server has said it is ready. (After ten minutes the log is not waited for any longer.)
 maps_ready() {
-    local key from log now
+    local key from log now oldid info
     [ -s "$XIFO_RUN/programs" ] || return 0            # (a world that older phone tools started)
     now=$(date +%s)
     for key in $(grep '^xi_map-' "$XIFO_RUN/programs"); do
         [ -e "$XIFO_RUN/$key.ready" ] && continue
         log="$XIFO_SRV/log/map-server-${key#xi_map-}.log"
         from=$(cat "$XIFO_RUN/$key.from" 2>/dev/null)
+        # A rotation replaces the file, while a truncation may keep its inode.
+        # When the offset is lost, continue from the beginning on later polls too.
+        oldid=$(cat "$XIFO_RUN/$key.logid" 2>/dev/null)
+        if info=$(stat -c '%d:%i %s' "$log" 2>/dev/null) &&
+            { { [ -n "$oldid" ] && [ "$oldid" != "${info% *}" ]; } || [ "${info##* }" -lt "${from:-0}" ]; }; then
+            from=0
+            echo 0 > "$XIFO_RUN/$key.from"
+        fi
+        # Consume the entire tail. With pipefail, grep -q on a busy log can
+        # otherwise give tail SIGPIPE after the marker was already found.
         if [ $((now - $(cat "$XIFO_RUN/$key.since" 2>/dev/null || echo 0))) -gt 600 ] \
-            || tail -c "+$((${from:-0} + 1))" "$log" 2>/dev/null | grep -q 'ready to work'; then
+            || tail -c "+$((${from:-0} + 1))" "$log" 2>/dev/null | grep 'ready to work' >/dev/null; then
             touch "$XIFO_RUN/$key.ready"
         else
             return 1
@@ -764,6 +814,7 @@ done
     s = replace(s, "    while pgrep -x 'xi_(map|world|connect)' >/dev/null; do\n",
                 """    while [ ! -e "$XIFO_RUN/stop" ] && [ "$(cat "$XIFO_RUN/owner" 2>/dev/null)" = "$owner" ]; do
         watch_programs
+        watch_owns_run || break
         pgrep -x 'xi_(map|world|connect)' >/dev/null || break
 """)
     # Stop: first of all, nothing is started again

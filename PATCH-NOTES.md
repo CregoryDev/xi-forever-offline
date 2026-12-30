@@ -10,6 +10,16 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • XIFO Hub on Android: StinkShell works on the phone. Switch stinkshell on under This phone > Add-ons, then wear the green pearl in the game. Talk with /sl, and /stink opens the panel.
 • My world on this phone recovers by itself: when Android closes one of the world's programs, or one crashes, it is started again, and the Status page says what stopped and why. "Partly running" no longer leaves you guessing.
 • The phone's world opens again when only its friends and chat server or its search can't start. PLAY lights up once the zones have loaded, so the game no longer meets a world that isn't ready. An update that was cut short asks you to finish it first. Update the phone tools once.
+• XIFO Hub on Android: Windowed mode and a button you set for the soft keyboard stay set when you log out or restart the app.
+• XIFO Hub on Android: on 4:3 screens and after turning the phone, the menus should fit the screen again. If yours still go missing or taps land beside the buttons, tell us your phone model.
+• My world on this phone: PLAY waits for every part of the world, and the world no longer starts a program again after you pressed Stop.
+• 3DS setup picks another free port when Windows keeps the usual one, so "no first area for zone 235" no longer stops it. It also repairs a copy that was cut short, on your PC and on the SD card.
+
+### PS2 menu
+• An old question left on the screen no longer undoes what you did after it, and it waits while a cutscene plays.
+• Applying Gambits checks that the squad mate still has the same job, and your own Gambits show the set you really use.
+• Back takes you to the page of the list you came from.
+• Your world closes cleanly when a menu is still open.
 
 ## v0.5.10 · 28 December 2026
 

@@ -518,6 +518,38 @@ def display(s):
     end, the mode was written behind that line, and the next start went back to the old one. Also, the file is
     now left as it was when it cannot be read or replaced."""
     s = patched(s, (HERE / "patches/windowed.patch").read_bytes().decode("utf-8").replace("\r\n", "\n"))
+    # settings.reg is loaded by the guest as a sectioned registry file.
+    # Modern must edit and read only the game's section. Otherwise a trailing
+    # section absorbs newly written keys and the guest keeps the previous mode.
+    target = r'	   "[HKEY_LOCAL_MACHINE\\SOFTWARE\\PlayOnlineUS\\SquareEnix\\FinalFantasyXI]"'
+    start = "static void save_display(void)\n{"
+    s = replace(s, start, """static int xifo_game_section(const char *line)
+{
+	static const char name[] =
+""" + target + """;
+	return !SDL_strncasecmp(line, name, sizeof name - 1);
+}
+
+""" + start)
+    s = replace(s, "any = 0, needs_eol = 0;", "any = 0, needs_eol = 0, game_section = 0;")
+    s = replace(s, "		for (int i = 0; !needs_eol && i < 7; ++i)", """		if (!needs_eol && line[0] == '[')
+			game_section = xifo_game_section(line);
+		for (int i = 0; game_section && !needs_eol && i < 7; ++i)""")
+    append = "		if (!written[i] && i != 2 && i != 3)\n"
+    s = replace(s, append, """		if (any && !game_section && !written[i] && i != 2 && i != 3) {
+			fprintf(out, "%s%s",
+""" + target + r""", crlf ? "\r\n" : "\n");
+			game_section = 1;
+		}
+""" + append)
+    # The preceding loop now includes the section change and the value.
+    start = "	for (int i = 0; i < 7; ++i)\n		if (any && !game_section"
+    s = replace(s, start, start.replace("++i)", "++i) {"))
+    s = replace(s, "	int failed = ferror(out);", "	}\n	int failed = ferror(out);")
+    s = replace(s, "		int start = 1;\n		while (fgets(line, sizeof line, f)) {",
+                "		int start = 1, game_section = 1;\n		while (fgets(line, sizeof line, f)) {\n"
+                "			if (start && line[0] == '[')\n				game_section = xifo_game_section(line);")
+    s = replace(s, "if (start && !strncmp(line, want,", "if (game_section && start && !strncmp(line, want,")
     # On a mobile resize, scale_now() needs the OLD window and menu heights.
     # Compare the fitted dimensions, not the requested width before shape clipping.
     resize = """	if (w < 320 || h < 240 ||
@@ -547,6 +579,34 @@ def display(s):
 	g_menu_w = mw, g_menu_h = mh;
 #else
 """ + resize + "#endif\n")
+    # The mobile compositor can notify us while a surface is being replaced.
+    # Match the lower bounds in modern_window_size and keep the pending size.
+    hook = """static void window_resized(uint32_t hwnd, int w, int h)
+{
+"""
+    s = replace(s, hook, hook + """#ifdef FFXI_MOBILE
+	if (w < 320 || h < 240)
+		return;
+#endif
+""")
+    # A phone can fit the menus between UI Scale steps. Keep the fitted
+    # height ratio, including before the list has been populated. When the
+    # difference is just even-pixel rounding, keep the original list step.
+    fit = """		w = g_now_w, h = g_now_h;
+		menu_size(w, h, scale_now(), &mw, &mh);
+"""
+    s = replace(s, fit, """#ifdef FFXI_MOBILE
+		w = g_now_w, h = g_now_h;
+		float scale = scale_now();
+		if (g_win_h >= 240 && g_menu_h >= 64) {
+			float fitted = (float)g_win_h / (float)g_menu_h;
+			if (fitted >= 0.5f && fitted <= 4.0f &&
+			    fabsf((float)g_win_h / scale - (float)g_menu_h) > 1.5f)
+				scale = fitted;
+		}
+		menu_size(w, h, scale, &mw, &mh);
+#else
+""" + fit + "#endif\n")
     # Shape used to change only the output transform. The menu target kept its
     # old width until the player also edited UI Scale or changed resolution.
     select = '\t\tuser32_set_ui_aspect(v);\n\t\tg_host_touched = 1;\n'
@@ -569,6 +629,32 @@ def display(s):
 		}
 #endif
 """)
+    # A surface recreation can leave just one half of a menu target.
+    # Reuse only a complete pair or the plain back buffer. If the existing
+    # target is sound, repair stale full-screen menu bounds without reallocating.
+    reuse = """	if (mw == rd16(scene + 0x14) && mh == rd16(scene + 0x16) &&
+	    (rd32(gfx + 0x1e0) != 0) == (mw != bw || mh != bh))
+		return;
+"""
+    s = replace(s, reuse, """#ifdef FFXI_MOBILE
+	int separate = mw != bw || mh != bh;
+	if (mw == rd16(scene + 0x14) && mh == rd16(scene + 0x16) &&
+	    (rd32(gfx + 0x1e0) != 0) == separate &&
+	    (rd32(gfx + 0x1e8) != 0) == separate) {
+		if (w0 >= 64 && h0 >= 64 && (w0 != mw || h0 != mh) &&
+		    !rd16(MGR + 0x7c) && !rd16(MGR + 0x7e)) {
+			wr32(DISP_MENU_W, (uint32_t)mw), wr32(DISP_MENU_H, (uint32_t)mh);
+			wr16(MGR + 0x80, (uint16_t)mw), wr16(MGR + 0x82, (uint16_t)mh);
+			windows_follow(w0, h0, mw, mh);
+		}
+		return;
+	}
+#else
+""" + reuse + "#endif\n")
+    # The output pointer is scratch + 48. Use the existing back-buffer
+    # fallback if the first frame cannot allocate that storage.
+    s = replace(s, "			guest_thiscall(DISP_RT, gfx, 5,",
+                "			!g_scratch ? 0 : guest_thiscall(DISP_RT, gfx, 5,")
     # Only an edit of the keyboard row opts in. A stock map also has a button in this slot.
     save = '\treg_set_string(PAD_KEY, "padsin000", s);\n'
     return replace(s, save, save + '\tif (f == 25)\n'
@@ -577,6 +663,33 @@ def display(s):
 
 def keyboard(s):
     """Keep the original mobile default until the player edits this binding in the game."""
+    # settings.reg is automatically loaded after the saved control overlay.
+    # A stale pad map in that display file used to mask an explicit edit,
+    # including a new keyboard binding. Explicit --reg-final still wins.
+    final = """	for (unsigned i = 0; i < nfinals; ++i)
+		reg_load_final(finals[i]);
+"""
+    s = replace(s, final, r"""	for (unsigned i = 0; i < nfinals; ++i) {
+#ifdef FFXI_MOBILE
+		if (overlay && finals[i] == display_reg) {
+			static const char key[] =
+				"HKEY_LOCAL_MACHINE\\SOFTWARE\\PlayOnlineUS\\SquareEnix\\FinalFantasyXI";
+			char marker[16], pad[256];
+			int edited = reg_get_string(key, "XifoSoftKeyboardSet", marker, sizeof marker)
+				&& !strcmp(marker, "1")
+				&& reg_get_string(key, "padsin000", pad, sizeof pad)
+				&& strlen(pad) < sizeof pad - 1;
+			reg_load_final(finals[i]);
+			if (edited) {
+				reg_set_string(key, "padsin000", pad);
+				reg_set_string(key, "XifoSoftKeyboardSet", "1");
+			}
+			continue;
+		}
+#endif
+		reg_load_final(finals[i]);
+	}
+""")
     read = '\tif (!reg_get_string(KEY, "padsin000", v, sizeof v))\n\t\treturn;\n'
     marker = ('\tint marked = reg_get_string(KEY, "XifoSoftKeyboardSet", v, sizeof v);\n'
               '\tif (marked && !strcmp(v, "1"))\n\t\treturn;\n')
@@ -598,8 +711,12 @@ def keyboard(s):
 			}
 			field_start = end + 1;
 		}
-		if (legacy_r3)
+		if (legacy_r3) {
+			/* Keep the accepted choice when the player later fills the
+			 * vacated row. The next normal pad save persists both. */
+			reg_set_string(KEY, "XifoSoftKeyboardSet", "1");
 			return;
+		}
 	}
 """
     return replace(s, read, marker + read + legacy)
