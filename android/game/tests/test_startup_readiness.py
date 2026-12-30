@@ -17,7 +17,7 @@ CORE = ["xi_connect", "xi_world", "xi_map"]      # nobody plays without these; t
 def already_running(script):
     """The branch of xifo-run for a world that runs already."""
     begin = script.index("\nif pgrep -x xi_map >/dev/null; then\n    if [ \"$bg\" = 1 ]; then\n")
-    return script[begin:script.index("\nif [ -e \"$XIFO_UNFINISHED\" ]", begin)]
+    return script[begin:script.index("\nif update_unfinished; then", begin)]
 
 
 class Readiness(unittest.TestCase):
@@ -205,7 +205,7 @@ trap over EXIT
         said = self.run_it('for i in 1 2 3 4; do kill -SEGV "$(pid xi_map-54230)"; sleep 0.3; watch_programs; sleep 0.3; done\n'
                            "program_up xi_map-54230 || echo off; why; watch_programs; program_up xi_map-54230 || echo off")
         self.assertEqual((said[0], said[2]), ("off", "off"))
-        self.assertRegex(said[1], r"crashed \(signal 11\).*fourth time.*press Update once more")
+        self.assertRegex(said[1], r"crashed \(signal 11\).*fourth time.*press Update now once more")
 
     def test_extra_does_not_end_the_world(self):
         (self.root / "broken-xi_profile").touch()
@@ -233,6 +233,23 @@ trap over EXIT
                          ["loading", "ready", "ready"])
         self.assertEqual(self.run_it('echo 5 > "$XIFO_RUN/xi_map-54230.since"; rm -f "${XIFO_RUN:?}/xi_map-54230.ready"\n'
                                      "maps_ready && echo long enough"), ["long enough"])
+
+    def test_half_an_update(self):
+        for folder in ("src/map/utils", "src/common"):
+            (self.root / "srv" / folder).mkdir(parents=True)
+        code = self.root / "srv/src/map/utils/zoneutils.cpp"
+        code.touch()
+        mark = str(self.root / "mark")
+        ask = f"XIFO_UNFINISHED={mark}; update_unfinished && echo unfinished || echo done\n"
+        said = self.run_it(f"touch -d '2 hours ago' {code}; {ask}touch {mark}; {ask}rm -f {mark}; "
+                           f"touch -d '1 hour' {code}; {ask}")
+        self.assertEqual(said, ["done", "unfinished", "unfinished"])
+
+    def test_old_program_with_new_files_says_so(self):
+        said = self.run_it("note_stop xi_map-54230 255 .; why; note_stop xi_map-54230 134 .; why; note_stop xi_map-54230 127 .; why")
+        self.assertIn("press Update now once more", said[0])
+        self.assertIn("press Update now once more", said[1])
+        self.assertNotIn("Update now", said[2])
 
     def test_script(self):
         script = xifoserver.phone_setup()

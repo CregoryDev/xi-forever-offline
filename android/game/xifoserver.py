@@ -27,7 +27,7 @@ KIT = HERE.parents[1]
 SOURCE = "android/server/"
 AUTHOR = "UnNamedKiller"
 VERSION, CODE = "1.18", 25      # XIFO Server's own version and versionCode (app/AndroidManifest.xml)
-REVISION = 5                    # raise with every change here to the phone setup script
+REVISION = 7                    # raise with every change here to the phone setup script
 TOOLS = CODE * 100 + REVISION   # what the phone tools call themselves: above every XIFO Server versionCode
 PACKAGE = "com/xifo/servercontrol/"
 PAGES = "com.xifo.servercontrol.MainActivity"
@@ -509,7 +509,9 @@ running=false
 pgrep -x xi_map >/dev/null && running=true
 auto=false
 [ "$(head -n 1 "$XIFO_AUTO_UPDATE_FILE" 2>/dev/null)" = on ] && auto=true
-CHANNEL="$channel" CURRENT="$current" CURRENT_TIME=$(git log -1 --format=%ct) LATEST="$latest" INFO="$info" \
+unfinished=0
+update_unfinished && unfinished=1
+UNFINISHED="$unfinished" CHANNEL="$channel" CURRENT="$current" CURRENT_TIME=$(git log -1 --format=%ct) LATEST="$latest" INFO="$info" \
     RUNNING="$running" AUTO="$auto" BRANCH="$branch" python3 - <<'PY'
 import json, os, re
 from datetime import datetime, timezone
@@ -533,6 +535,8 @@ if channel == "release":
 else:
     available = cur != latest
     cur, latest = cur[:7], latest[:7]
+if os.environ.get("UNFINISHED") == "1":
+    available, message = True, "The last update did not finish. Update now goes on where it stopped."
 running, auto = os.environ["RUNNING"] == "true", os.environ["AUTO"] == "true"
 print(json.dumps({"ok": True, "channel": channel, "branch": os.environ["BRANCH"], "current": cur,
                   "currentTime": cur_time, "latest": latest, "latestTime": when, "message": message,
@@ -570,6 +574,15 @@ RULES_EDITS = (
 WATCH = r"""
 XIFO_RUN=/root/xifo-state/run                     # what is running (xifo-run), for the status and for starting it again
 XIFO_UNFINISHED=/root/.xifo-update-unfinished     # there while an update has new files but not yet its programs
+
+# True when an update brought new files but never finished building: the map program is older than the code it is made of.
+# (A finished build always leaves it newer. The mark is set by updates from these tools on; the ages also show an update
+# that older tools left behind. Such a map stops at once: it does not know the words the new data files use.)
+update_unfinished() {
+    [ -e "$XIFO_UNFINISHED" ] && return 0
+    [ -x "$XIFO_SRV/xi_map" ] || return 1
+    [ -n "$(find "$XIFO_SRV/src/map" "$XIFO_SRV/src/common" -name '*.cpp' -newer "$XIFO_SRV/xi_map" -print -quit 2>/dev/null)" ]
+}
 
 # Nobody can play without these three and the database. The search and the friends and chat server are extras: a world
 # without them is open, and they are tried again.
@@ -629,7 +642,8 @@ note_stop() {
     line="$(program_title "$1") $how at $(date +%H:%M)$3"
     case "$2" in
         137) line="$line Android does this to save memory or when it counts too many background programs. In Android's settings set Battery to Unrestricted for Termux and XIFO Hub, and in Developer options turn on Disable child process restrictions if your phone has it." ;;
-        129|13[0-9]|14[0-9]|15[0-9]) line="$line If this began with an update, press Update once more: one that was cut short leaves old programs with new files." ;;
+        *[!0-9]*|0|127) ;;
+        *) line="$line If this began with an update, open Server > Updates and press Update now once more: one that was cut short leaves old programs with new files." ;;
     esac
     echo "$line" > "$XIFO_RUN/why"
     echo "$(date '+%F %T') $line" >> "$XIFO_LOGS/coop.log"
@@ -712,8 +726,8 @@ def startup_checks(s):
 """)
     # an update that was cut short: the new files with the old programs would only crash
     s = replace(s, 'db_lock                      # (a command that started the database for itself stops it first)\n',
-                """if [ -e "$XIFO_UNFINISHED" ]; then
-    why="the last update did not finish, so the world's programs do not match its files yet. Press Update again and keep the phone charging until it says it is done. Your characters are safe."
+                """if update_unfinished; then
+    why="the last update did not finish, so the world's programs do not match its files yet. Open Server > Updates and press Update now, also when it says up to date. It goes on where it stopped. Keep the phone charging and Termux open until it says it is done. Your characters are safe."
     echo "$why"
     [ "$bg" = 1 ] && echo "XIFO_FAILED $why"
     exit 1
