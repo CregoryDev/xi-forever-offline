@@ -129,6 +129,20 @@ ITEMS = [
         "desc": "A crystal tablet that remembers a\nmischievous Tarutaru's tower.\nUse it with a Crystal Boy.",
         "icon": "cart_hexpop.png",
     },
+    # (2026-12-29, Hurami) Pom Pop! Moogle Mail (Gobbiebag Part VI)
+    {
+        "id": 8114, "key": "courier_recollection", "name": "Courier Recollection",
+        "log": "Recollection of the Courier", "plural": "Recollections of the Courier", "article": 0,
+        "desc": "A crystal tablet that remembers a\nmoogle courier's sixty deliveries.\nUse it with a Crystal Boy.",
+        "icon": "cart_pompop.png",
+    },
+    # Gobbiebag Part VII, Moogle Tennis
+    {
+        "id": 8115, "key": "rally_recollection", "name": "Rally Recollection",
+        "log": "Recollection of the Rally", "plural": "Recollections of the Rally", "article": 0,
+        "desc": "A crystal tablet that remembers a\nmoogle tennis final in Jeuno.\nUse it with a Crystal Boy.",
+        "icon": "cart_tennis.png",
+    },
 ]
 
 

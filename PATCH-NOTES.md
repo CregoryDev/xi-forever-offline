@@ -12,14 +12,29 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • The phone's world opens again when only its friends and chat server or its search can't start. PLAY lights up once the zones have loaded, so the game no longer meets a world that isn't ready. An update that was cut short asks you to finish it first. Update the phone tools once.
 • XIFO Hub on Android: Windowed mode and a button you set for the soft keyboard stay set when you log out or restart the app.
 • XIFO Hub on Android: on 4:3 screens and after turning the phone, the menus should fit the screen again. If yours still go missing or taps land beside the buttons, tell us your phone model.
+• XIFO Hub on Android: a button you set for the soft keyboard now opens it in a zone too, not only at the login screen. Set it before this update? Clear it and set it again once.
+• XIFO Hub on Android: your own Confirm button stays after a new login.
+• XIFO Hub on Android: Download also repairs an old copy of the two game libraries. A repair that was stopped goes on where it left off, also with little space free.
 • My world on this phone: PLAY waits for every part of the world, and the world no longer starts a program again after you pressed Stop.
 • 3DS setup picks another free port when Windows keeps the usual one, so "no first area for zone 235" no longer stops it. It also repairs a copy that was cut short, on your PC and on the SD card.
+• 3DS setup checks that the first area is whole before it goes on the SD card, and keeps your last working app if a new copy goes wrong.
+
+### Era+
+• Era+ characters have mounts now: earn them in the classic content and ride with /mount. !mounts lists the ones you still miss. Era stays with chocobos.
+
+### Crystal Boy
+• New game: Pom Pop! Moogle Mail. Help a moogle courier pop his way through sixty deliveries across twelve zones. It is the Courier Recollection, Bluffnix's reward for the Gobbiebag Part VI in Lower Jeuno.
+• Play it for three hours and you get 30,000 gil, a Page from the Dragon Chronicles, an Anniversary Ring and another 1% experience under Signet at your next log in.
+• Already finished Part VI? The Courier Recollection comes to your delivery box.
+• Moogle Tennis joins Crystal Boy. Scout seven rivals and play for the trophy in Ru'Lude Gardens. Bluffnix gives you the Rally Recollection for The Gobbiebag Part VII. If you finished it earlier, check your delivery box.
+• After three hours of play, log back in for 35,000 gil, a Page from the Dragon Chronicles, an Anniversary Ring and another 1% experience under Signet.
 
 ### PS2 menu
 • An old question left on the screen no longer undoes what you did after it, and it waits while a cutscene plays.
 • Applying Gambits checks that the squad mate still has the same job, and your own Gambits show the set you really use.
 • Back takes you to the page of the list you came from.
 • Your world closes cleanly when a menu is still open.
+• A late answer to an old question can no longer dismiss the wrong squad mate or send the wrong message. Next and Prev always show your squad and rule sets as they are now.
 
 ## v0.5.10 · 28 December 2026
 

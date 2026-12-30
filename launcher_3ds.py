@@ -276,6 +276,11 @@ def _check_pc_areas(kit, count):
         with first.open("rb") as a, start.open("rb") as b:
             if hashlib.file_digest(a, "sha256").digest() != hashlib.file_digest(b, "sha256").digest():
                 raise N3dsError("The two cached copies of zone 235 disagree. Rebuild the 3DS data before copying.")
+        checker = release_tools(kit)[1]
+        for name, size in found.items():
+            reason = checker.zone_problem(zones / name, size)
+            if reason:
+                raise N3dsError(f"The cached area {name} {reason}. Rebuild the 3DS data before copying.")
     except OSError as err:
         raise N3dsError(incomplete) from err
 
@@ -308,6 +313,8 @@ def _recover_missing_start(kit, cfg, on_event):
                 _plain(folder, True)
         size = _plain(source).st_size
         if size < 68 or _plain(original).st_size != size or source.samefile(original):
+            return
+        if release_tools(kit)[1].zone_problem(source, size):
             return
         with source.open("rb") as a, original.open("rb") as b:
             digest = hashlib.file_digest(a, "sha256").digest()
@@ -687,6 +694,7 @@ def set_up(kit, cfg, root, on_event, procs=None):
     if marker is not None and not result["missing"]:
         with Awake():
             _finish_pending(kit, root, marker, on_event, procs)
+        result.pop("pending", None)
     return result
 
 
@@ -694,7 +702,22 @@ def update_app(kit, root, on_event):
     on_event({"t": "part", "text": "Putting the Hub's app on the SD card"})
     tag, how = install_app(kit, root)
     on_event({"t": "note", "text": f"XIFO-Hub {tag}: {how}"})
-    return {"app": tag, "missing": sorted(missing_files(kit, root))}
+    problems = missing_files(kit, root)
+    startup = "3ds/xizone/zone.xz3"
+    if startup not in problems:
+        zone = Path(root) / startup
+        try:
+            reason = release_tools(kit)[1].zone_problem(zone, _plain(zone).st_size)
+            if reason:
+                problems[startup] = reason
+        except OSError:
+            problems[startup] = "cannot read"
+    result = {"app": tag, "missing": sorted(problems)}
+    # App-only refresh never finishes a data transfer. Only the verified
+    # full setup above can clear its marker and report readiness.
+    if os.path.lexists(Path(root) / "3ds/xifo-data.pending"):
+        result["pending"] = True
+    return result
 
 
 def card_root(path):

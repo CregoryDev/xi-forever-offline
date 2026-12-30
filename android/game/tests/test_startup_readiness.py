@@ -31,7 +31,10 @@ class Readiness(unittest.TestCase):
             self.assertEqual(re.search(var + r'=""\s+for s in (.+?); do', script)[1].split(), NAMES)
         probe = script[script.index("core_missing() {"):script.index("\nprogram_title() {")]
         check = already_running(script)
-        self.assertIn('dead=$(core_missing)\nif [ -n "$dead" ]; then', script)
+        launched = script.split('\nsleep 5\ndead=$(core_missing)\n', 1)[1]
+        failure = launched.split('\nif [ -n "$dead" ]; then', 1)[0]
+        self.assertIn('if [ -z "$dead" ] && ! map_count_ok; then', failure)
+        self.assertIn('dead=" xi_map"', failure)
         # Return as soon as the pre-existing-world branch is finished.
         shell = r"""
 set -uo pipefail

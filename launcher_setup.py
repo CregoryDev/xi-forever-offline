@@ -732,7 +732,7 @@ def custom_inventory_problem(cfg, log=print, run=subprocess.run):
     # it is no longer offered. Match the server's custom item_basic rows.
     weapons = {23030, 23031, 23032, 23033}  # standalone weapons, Ferrywake and ForeverPole
     known = {
-        *range(8100, 8114),             # Crystal Boy and cartridges through Spire Recollection
+        *range(8100, 8116),             # Crystal Boy and cartridges through Rally Recollection
         *weapons,
         23867, 23868, 23869, 23875,     # patch, jeans, gloves and whistle
         *PANKRATION_RINGS,              # Pankration skill and experience rings
