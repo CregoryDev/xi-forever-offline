@@ -7235,7 +7235,7 @@ M.KIND_HELP     = {
     sata = 'For a Thief, main or support job: Sneak Attack, then Trick Attack, then the weapon skill you choose, as one rule. It '
         .. 'uses what is ready: both, one of them, or only the weapon skill while both are recasting. Normal attacks wait '
         .. 'meanwhile, so a swing does not use them up. Trick Attack (Thief level 30) gives the hate to the tank, else to the one '
-        .. 'the enemy attacks; it is left out while a skillchain is on the enemy, so the weapon skill closes in time. "Self: TP >= 1000" is all '
+        .. 'the enemy attacks; before a weapon skill that closes a skillchain, the second of the two goes only when the close still lands in time. "Self: TP >= 1000" is all '
         .. 'it needs; conditions about skillchains work here too, to open or close one on purpose. Keep it above your other weapon skill rules, and leave out separate rules for Sneak and Trick Attack.',
     burstcap = 'A magic burst like "Magic burst", but never above the tier you choose: with III it casts Fire III, or Fire II '
         .. 'when Fire III is missing, short of MP, recasting or too slow for the window. Use two rules with "Self: MP" to burst '
