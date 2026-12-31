@@ -2820,6 +2820,16 @@ class GfxModTab(tk.Frame):
 ERASING = threading.Event()
 
 
+def restoring():
+    """(2026-12-29) Is THIS launcher restoring a backup just now? It is not closed meanwhile (on_close)."""
+    try:
+        import launcher_trove
+        held = launcher_trove.busy(HERE) or {}
+        return held.get("what") == "restore" and held.get("pid") == os.getpid()
+    except Exception:
+        return False
+
+
 class UpdatesTab(tk.Frame):
     """The Settings page: a GM account for testing, and updates from Phoenix. setup_gm.py and server_update.py do the work; this page shows what they say."""
 
@@ -2947,6 +2957,10 @@ class UpdatesTab(tk.Frame):
     def setup_again(self):
         if ERASING.is_set():                        # (it closes this launcher: not while the world is being started over)
             messagebox.showwarning("Starting the world over", "The world is being started over. Wait for the message that "
+                                   "says it is done, then run setup again.", parent=self)
+            return
+        if restoring():
+            messagebox.showwarning("Restoring a backup", "A backup is being restored (CHARACTERS). Wait for the message that "
                                    "says it is done, then run setup again.", parent=self)
             return
         if self.app.running:
@@ -5793,7 +5807,7 @@ class App(tk.Tk):
         place and on the same page: the same code as a start, so each theme changes exactly what it changes at a start.
         Not while the world runs (launcher_theme's set_theme waits for the next start then), nor while the world is being
         started over (the theme waits for the next start then too)."""
-        if self.running or ERASING.is_set():
+        if self.running or ERASING.is_set() or restoring():
             return
         try:
             x, y = self.winfo_x(), self.winfo_y()
@@ -5824,6 +5838,11 @@ class App(tk.Tk):
             messagebox.showwarning("Starting the world over", "The world is being started over (SYSTEM > Settings). Closing "
                                    "the launcher now would leave your world half made, and the game would not start.\n\n"
                                    "Wait for the message that says it is done (a few minutes), then close.", parent=self)
+            return
+        if restoring():
+            messagebox.showwarning("Restoring a backup", "A backup is being restored (CHARACTERS). Closing the launcher now "
+                                   "would cut that short.\n\nWait for the message that says it is done (a few minutes), then "
+                                   "close.", parent=self)
             return
         if self.running and not messagebox.askyesno("Quit", "The servers are running. Stop them and quit?"):
             return
@@ -6583,6 +6602,16 @@ class App(tk.Tk):
             self.say(f"Still waiting for confirmation from xi_map after {seconds} seconds. Continuing startup.")
         return seconds
 
+    def log_setup(self, boot):
+        """The add-ons and plugins this start loads, and what changed since the last PLAY, in launcher.log only."""
+        try:
+            import launcher_setup_report as report
+            mode = report.mode_text(getattr(self, "hardcore_mode", 0), getattr(self, "hardcore_perma", False))
+            for line in report.play_lines(LOGS, self.ashita, boot, self.cfg.get("ffxi_client_dir"), mode):
+                self.q.put(("logfile", line))
+        except Exception as e:                  # (a list for the devs never stops a PLAY)
+            self.q.put(("logfile", f"Setup: could not be listed ({type(e).__name__})."))
+
     def launch_ashita(self):
         if linux is not None:
             return self.launch_ashita_linux()
@@ -6604,6 +6633,7 @@ class App(tk.Tk):
         self.logfiles.append(alog)
         boot = getattr(self, "launch_boot", None) or cfg.get("ashita_boot", core.DEFAULT_BOOT)      # the GM game starts with its own boot file
         self.launch_boot = None
+        self.log_setup(boot)
         self.apply_game_lang(boot)
         if cfg.get("game_copy"):     # our own copy of the game: point PlayOnline at it until every game window closes
             import launcher_game as lg
@@ -7043,6 +7073,7 @@ class App(tk.Tk):
         self.logfiles.append(alog)
         boot = getattr(self, "launch_boot", None) or cfg.get("ashita_boot", core.DEFAULT_BOOT)
         self.launch_boot = None
+        self.log_setup(boot)
         core.check_offline_boot(self.ashita, boot)
         try:
             lang = linux.apply_boot_lang(os.path.join(self.ashita, "config", "boot", boot), linux.game_lang(cfg))
