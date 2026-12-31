@@ -1371,11 +1371,10 @@
   {
    "id": "A010",
    "group": "album",
-   "radio": false,
    "name": "Before the World Awoke | 世界が目覚める前に",
    "artist": "J-NULL × NØX",
    "size": 5,
-   "about": "(0.22.0, J-NULL and NØX's Before the World Awoke handoff, 30 Dec) A five-track EP, Beta Testers' Edition. \"radio\": false as J recommends for now: it plays when picked (Playlist Mode, a playlist, a menu) and never on Radio, until J and Hurami decide otherwise. 01 and 05, and 02 and 04, are different recordings. Files: battle-pack\\BEFORE THE WORLD AWOKE NN - Name.mp3, the handoff's MP3s unchanged; each id is the first 32 hex digits of the manifest's sha256. Cover and one picture per song: J's WebP files unchanged (app/art/A010, a song's picture at its id). A010 is the next unused album id.",
+   "about": "(0.22.0, J-NULL and NØX's Before the World Awoke handoff, 30 Dec) A five-track EP, Beta Testers' Edition. On Radio since 0.23.0 (J-NULL and Hurami, 30 Dec); it was left out of 0.22.0's Radio. 01 and 05, and 02 and 04, are different recordings. Files: battle-pack\\BEFORE THE WORLD AWOKE NN - Name.mp3, the handoff's MP3s unchanged; each id is the first 32 hex digits of the manifest's sha256. Cover and one picture per song: J's WebP files unchanged (app/art/A010, a song's picture at its id). A010 is the next unused album id.",
    "tracks": [
     {
      "no": 1,

@@ -162,8 +162,8 @@ test("settings from the released player and from 0.17.0: the old choices stay, t
   assert.deepEqual([released.active, sorted(released.radio)], ["set:A005", ["A001", "A005", "mine"]]);   // moved over once
   assert.equal(offerNewAlbums(released, lib), true);
   // (0.19.0: The Dunes, A008, is offered the same way)
-  assert.deepEqual(sorted(released.radio), ["A001", "A005", "A007", "A008", "mine"]);  // Gilded Empire (A004) is still out
-  assert.deepEqual(sorted(released.radioKnown), ["A001", "A002", "A003", "A004", "A005", "A006", "A007", "A008"]);
+  assert.deepEqual(sorted(released.radio), ["A001", "A005", "A007", "A008", "A010", "mine"]);  // Gilded Empire (A004) is still out
+  assert.deepEqual(sorted(released.radioKnown), ["A001", "A002", "A003", "A004", "A005", "A006", "A007", "A008", "A010"]);
   assert.equal(released.active, "set:A005");
   assert.deepEqual(released.playlists[0].tracks, [set("A005")[7], set("A001")[2]]);
   assert.equal(offerNewAlbums(released, lib), false);
@@ -174,7 +174,7 @@ test("settings from the released player and from 0.17.0: the old choices stay, t
   assert.deepEqual([older.radio, older.active, older.albumOrder], [["A004"], "set:A006", { A006: set("A006") }]);
   assert.equal(older.radioKnown.includes("A007"), false);
   assert.equal(offerNewAlbums(older, lib), true);
-  assert.deepEqual(sorted(older.radio), ["A004", "A007", "A008"]);
+  assert.deepEqual(sorted(older.radio), ["A004", "A007", "A008", "A010"]);
   // settings of today keep A007 as it is: nothing moves it, and its shuffled order and Playlist Mode choice stay
   const today = settings({ radio: ["A007"], radioKnown: ["A007"], active: "set:A007", albumOrder: { A007: [ids[3], ids[0]] },
     catalogVersion: CATALOG_VERSION });

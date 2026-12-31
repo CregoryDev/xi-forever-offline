@@ -1,4 +1,4 @@
-// (0.22.0) J-NULL and NØX's EP Before the World Awoke: five songs, their album (A010), their pictures, and not on Radio.
+// (0.22.0) J-NULL and NØX's EP Before the World Awoke: five songs, their album (A010), their pictures, and (0.23.0) Radio.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -14,8 +14,8 @@ const library = { sets: catalog.sets.map(({ tracks, ...s }) => s), tracks: Objec
     role: t.role || (s.group === "album" ? "listening" : ""), ...(s.radio === false ? { radio: false } : {}) }]))) };
 
 test("five recordings in J's order, with his titles and the delivered bytes", () => {
-  assert.deepEqual([album.name, album.artist, album.size, album.radio],
-    ["Before the World Awoke | 世界が目覚める前に", "J-NULL × NØX", 5, false]);
+  assert.deepEqual([album.name, album.artist, album.size, album.radio ?? true],
+    ["Before the World Awoke | 世界が目覚める前に", "J-NULL × NØX", 5, true]);      // (0.23.0) on Radio: J-NULL and Hurami, 30 Dec
   assert.deepEqual(album.tracks.map(t => t.title), ["The Shore That Waited — 帰る場所 (Chamber Overture)", "The Sun Goes Down Twice",
     "帰り道", "The Sun Goes Down Twice (Remix)", "The Shore That Waited — 帰る場所 (Piano Reprise)"]);
   assert.ok(album.tracks[1].aliases.includes("Lost on Purpose") && album.tracks[2].aliases.includes("Kaerimichi"));
@@ -34,13 +34,16 @@ test("a picture for each song, and the album's cover", () => {
   for (const id of ids) assert.ok(existsSync(here("app/art/A010/" + id + ".webp")));
 });
 
-test("it plays when picked; Radio, battle sets and older albums are as they were", () => {
+test("it plays when picked and on Radio (offered once, an untick stays); battle sets and older albums are as they were", () => {
   assert.deepEqual(queueOf(settings({ active: "set:A010" }), library), ids);
   const prefs = settings({});
   offerNewAlbums(prefs, library);
-  assert.equal(prefs.radio.includes("A008") && !prefs.radio.includes("A010") && !prefs.radioKnown.includes("A010"), true);
-  assert.equal(ids.some(id => radioEligible(library.tracks[id])), false);
-  assert.equal(radioPool(settings({ radio: ["A010"] }), library).length, 0);
+  assert.equal(prefs.radio.includes("A008") && prefs.radio.includes("A010") && prefs.radioKnown.includes("A010") && !prefs.radio.includes("A009"), true);
+  prefs.radio = prefs.radio.filter(id => id !== "A010");
+  offerNewAlbums(prefs, library);
+  assert.equal(prefs.radio.includes("A010"), false);
+  assert.equal(ids.every(id => radioEligible(library.tracks[id])), true);
+  assert.equal(radioPool(settings({ radio: ["A010"] }), library).length, 5);
   assert.equal(releaseNoticeText(ids, library), "5 new songs available — " + album.name);
   assert.equal(BATTLE_SETS.length, 7);
 });

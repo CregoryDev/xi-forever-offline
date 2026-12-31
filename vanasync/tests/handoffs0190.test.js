@@ -625,9 +625,9 @@ test("the page: the battle menus list each size's themes Vol. I to VI and then X
 
 test("the release: the version is the same everywhere it is written", () => {
   const pkg = JSON.parse(readFileSync(here("package.json"), "utf8"));
-  assert.equal(pkg.version, "0.22.0");
-  assert.match(readFileSync(here("app/index.html"), "utf8"), /<footer>VanaSync · 0\.22\.0 <span>/);
-  assert.match(readFileSync(here("CHANGELOG.md"), "utf8"), /^## 0\.22\.0\b/m);
+  assert.equal(pkg.version, "0.23.0");
+  assert.match(readFileSync(here("app/index.html"), "utf8"), /<footer>VanaSync · 0\.23\.0 <span>/);
+  assert.match(readFileSync(here("CHANGELOG.md"), "utf8"), /^## 0\.23\.0\b/m);
 });
 
 // ---------- (0.19.1) NØX's editorial decisions of 27 Dec ----------

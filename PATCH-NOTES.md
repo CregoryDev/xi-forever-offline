@@ -18,6 +18,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • My world on this phone: PLAY waits for every part of the world, and the world no longer starts a program again after you pressed Stop.
 • My world on this phone saves your characters: Server > Players > Characters has Save now and Restore, and every character is saved when it logs off. Pick any folder on the phone, or a Google Drive folder. They are the PC's own .xichar files, so a character can move between your phone and your PC. Thanks UnNamedKiller.
 • My world on this phone has an auction house: Rules > Auction house, off until you choose Stock only, or Stock and buy, which also buys what you list. Same items and prices as on PC. Thanks UnNamedKiller.
+• XIFO Hub on Android: add your own Ashita add-ons. This phone > Add-ons > Install your own add-on takes a .zip or a .lua file. It starts switched off; install only add-ons you trust. Thanks UnNamedKiller.
 • These come with newer phone tools: open Server > Updates and tap Update phone tools with the world stopped.
 • 3DS setup picks another free port when Windows keeps the usual one, so "no first area for zone 235" no longer stops it. It also repairs a copy that was cut short, on your PC and on the SD card.
 • 3DS setup checks that the first area is whole before it goes on the SD card, and keeps your last working app if a new copy goes wrong.
@@ -30,7 +31,13 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Era+ characters have mounts now: earn them in the classic content and ride with /mount. !mounts lists the ones you still miss. Era stays with chocobos.
 
 ### VanaSync
-• New album: Before the World Awoke | 世界が目覚める前に, a five-song EP by J-NULL × NØX. Find it in Playlist Mode and in the XIFO app; each song has its own artwork. It is not on Radio for now. Thanks JØ.
+• New album: Before the World Awoke | 世界が目覚める前に, a five-song EP by J-NULL × NØX. Find it in Playlist Mode and in the XIFO app; each song has its own artwork. It plays on Radio too. Thanks JØ.
+• Battle music starts with a real fight: the moment you draw on a monster, or with the first hit, shot, spell or attack by or against your party. Targeting or walking past a monster starts nothing, and a monster you left behind no longer keeps it going. Thanks JØ and NØX.
+• Playing two characters on one PC? The music follows the game window in front.
+• If the player freezes or crashes, the launcher reopens it more reliably, and a song that gets stuck starts again where it was.
+• Pick the browser the player opens in: More settings > Window and look.
+• New controls under the song: Previous, Play or Pause, Next, Mute and volume. The player also has its own taskbar icon, designed by JØ and NØX.
+• New mini player beside the in-game icon, off until you choose it: More settings > In-game icon > Mini player on the icon.
 
 ### Crystal Boy
 • New game: Pom Pop! Moogle Mail. Help a moogle courier pop his way through sixty deliveries across twelve zones. It is the Courier Recollection, Bluffnix's reward for the Gobbiebag Part VI in Lower Jeuno.

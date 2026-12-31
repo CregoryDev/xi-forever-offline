@@ -271,9 +271,9 @@ class CatalogTest(unittest.TestCase):
                           ("A009", "Melodies of Forever — Boss Chronicles Vol. 01"),       # (0.21.0)
                           ("A010", "Before the World Awoke | 世界が目覚める前に")])      # (0.22.0)
         # (0.21.0) that album says it is never Radio's, for the set and for each of its tracks; no other one does
-        self.assertEqual([s["id"] for s in sets if s.get("radio") is False], ["A009", "A010"])      # (0.22.0) the EP too, for now
-        self.assertEqual({t["set"] for t in shared.values() if t.get("radio") is False}, {"A009", "A010"})
-        self.assertEqual(sum("radio" in t for t in shared.values()), 9)
+        self.assertEqual([s["id"] for s in sets if s.get("radio") is False], ["A009"])      # (0.23.0) the EP A010 is on Radio
+        self.assertEqual({t["set"] for t in shared.values() if t.get("radio") is False}, {"A009"})
+        self.assertEqual(sum("radio" in t for t in shared.values()), 4)
         self.assertFalse(any("splitFrom" in s or s["name"] == "Launcher Themes" for s in sets))
         # (0.19.0) Vana After Hours' recording of Beyond the Gold has the same title now: the album tells them apart
         self.assertEqual({t["set"] for t in shared.values() if t["title"] == "East of Everything"}, {"A004"})
