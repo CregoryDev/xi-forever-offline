@@ -87,7 +87,7 @@ test("one album, A007 Vana After Hours: 14 songs in J's order, with his titles a
   assert.deepEqual(ids, SHA.map(s => s.slice(0, 32)));                       // the id is the audio, as for every bundled song
   // the next unused id then: the albums before it are where they were ((0.19.0) and The Dunes, A008, follows it)
   assert.deepEqual(catalog.sets.filter(s => s.group === "album").map(s => s.id),
-    ["A001", "A002", "A003", "A004", "A005", "A006", "A007", "A008", "A009"]);     // (0.21.0) Boss Chronicles Vol. 01
+    ["A001", "A002", "A003", "A004", "A005", "A006", "A007", "A008", "A009", "A010"]);     // (0.21.0) Boss Chronicles Vol. 01, (0.22.0) the EP
   // a display title is never a file name: // stays //, the Japanese titles stay, ROOTS carries no credit in its title
   assert.equal(album.tracks[6].title.includes("__"), false);
   assert.equal(album.tracks[13].title.includes("NØX"), false);
@@ -110,7 +110,7 @@ test("each song is one bundled file with the handoff's bytes, registered once, a
   // no second record of a song anywhere: every id once in the whole catalog, and these 14 only in this album
   const every = catalog.sets.flatMap(s => s.tracks.map(t => [t.id, s.id]));
   assert.equal(new Set(every.map(([id]) => id)).size, every.length);
-  assert.equal(every.length, 112);                    // (0.21.0: Boss Chronicles 4) (0.19.0: 98 then, plus The Dunes 6, Vol. VI 3, Vol. XX's bonus 1)
+  assert.equal(every.length, 117);                    // (0.22.0: the EP 5) (0.21.0: Boss Chronicles 4) (0.19.0: 98 then, plus The Dunes 6, Vol. VI 3, Vol. XX's bonus 1)
   assert.deepEqual([...new Set(every.filter(([id]) => ids.includes(id)).map(([, set]) => set))], ["A007"]);
   // the bundled defaults are the ones they were
   const slots = Object.fromEntries(pack.extras.filter(e => e.slot).map(e => [e.slot, e.sha256.slice(0, 32)]));
@@ -259,10 +259,11 @@ test("artwork: the album's cover in every list and for 01-13; ROOTS shows its ow
   }
   // ROOTS' is the only picture of a single track in the player: every other set folder holds its cover and nothing else
   // ((0.19.0) G001 also holds the covers of two battle profiles, Vol. XX and Vol. VI: a profile's cover, not a track's)
-  for (const folder of readdirSync(here("app/art")).filter(name => name !== "A007"))
+  // ((0.22.0) and Before the World Awoke, A010: a picture for each of its five songs, awoke0220.test.js)
+  for (const folder of readdirSync(here("app/art")).filter(name => !["A007", "A010"].includes(name)))
     assert.deepEqual(readdirSync(here("app/art/" + folder)).sort(),
       folder === "G001" ? ["cover.webp", "profile-5.webp", "profile-6.webp"] : ["cover.webp"], folder);
-  assert.equal(readdirSync(here("app/art")).flatMap(f => readdirSync(here("app/art/" + f))).filter(n => /^[a-f0-9]{32}\.webp$/.test(n)).length, 1);
+  assert.equal(readdirSync(here("app/art")).flatMap(f => readdirSync(here("app/art/" + f))).filter(n => /^[a-f0-9]{32}\.webp$/.test(n)).length, 6);
   const lib = library();
   const cover = "/art/A007/cover.webp", roots = "/art/A007/" + ROOTS + ".webp";
   assert.equal(lib.sets.find(s => s.id === "A007").art, cover);               // album cards, the chooser, the library

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.22.0 — Before the World Awoke (2026-12-30)
+
+J-NULL and NØX's five-track EP, Beta Testers' Edition.
+
+- **New album: Before the World Awoke | 世界が目覚める前に (A010):** The Shore That Waited — 帰る場所 (Chamber Overture), The Sun
+  Goes Down Twice, 帰り道, The Sun Goes Down Twice (Remix) and The Shore That Waited — 帰る場所 (Piano Reprise). Search also
+  finds the songs under their earlier names.
+- **A picture for every song** while it plays; the album shows its cover.
+- **It plays when you pick it.** It is not on Radio for now, and no game music changes.
+
 ## 0.21.0 — Boss Chronicles Vol. 01 and the Boss Victory Fanfare (2026-12-27)
 
 J-NULL and NØX's four recordings for Boss Encounter Melodies, and the victory fanfare of their technical handoff v1.4.

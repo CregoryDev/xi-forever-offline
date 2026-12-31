@@ -29,6 +29,9 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 ### Era+
 • Era+ characters have mounts now: earn them in the classic content and ride with /mount. !mounts lists the ones you still miss. Era stays with chocobos.
 
+### VanaSync
+• New album: Before the World Awoke | 世界が目覚める前に, a five-song EP by J-NULL × NØX. Find it in Playlist Mode and in the XIFO app; each song has its own artwork. It is not on Radio for now. Thanks JØ.
+
 ### Crystal Boy
 • New game: Pom Pop! Moogle Mail. Help a moogle courier pop his way through sixty deliveries across twelve zones. It is the Courier Recollection, Bluffnix's reward for the Gobbiebag Part VI in Lower Jeuno.
 • Play it for three hours and you get 30,000 gil, a Page from the Dragon Chronicles, an Anniversary Ring and another 1% experience under Signet at your next log in.
