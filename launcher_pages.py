@@ -1232,7 +1232,7 @@ class LogsPage(w.ScrollPage):
         trouble = w.Card(self.body, "Troubleshooting")
         trouble.pack(fill="x", pady=(10, 0))
         trouble.note("When a dev asks for your logs, press Bundle logs for the devs. It makes one zip and opens its folder: "
-                     "drag that zip into Discord.", wrap=980)
+                     "drag that zip into Discord. It also lists your add-ons, plugins, HD packs, shaders and mods.", wrap=980)
         bar = tk.Frame(trouble.body, bg=PANEL)
         bar.pack(fill="x", pady=(4, 2))
         self.bundle_btn = w.button(bar, "Bundle logs for the devs", self.make_bundle, primary=True, small=True)
@@ -1282,7 +1282,9 @@ class LogsPage(w.ScrollPage):
                                                 logs_dir=G.LOGS, ashita_dir=app.cfg.get("ashita_dir"),
                                                 mariadb_dir=app.cfg.get("mariadb_dir"),
                                                 vanacore_dir=lb.vanacore_folder(G.HERE, app.cfg, G.LOGS),
-                                                setup=lb.setup_lines(G.HERE, app.cfg))
+                                                setup=lb.setup_lines(G.HERE, app.cfg),
+                                                game_dir=app.cfg.get("ffxi_client_dir"),
+                                                boot_name=app.cfg.get("ashita_boot"))
             except Exception as e:
                 done["error"] = e
 

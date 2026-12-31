@@ -6583,6 +6583,16 @@ class App(tk.Tk):
             self.say(f"Still waiting for confirmation from xi_map after {seconds} seconds. Continuing startup.")
         return seconds
 
+    def log_setup(self, boot):
+        """The add-ons and plugins this start loads, and what changed since the last PLAY, in launcher.log only."""
+        try:
+            import launcher_setup_report as report
+            mode = report.mode_text(getattr(self, "hardcore_mode", 0), getattr(self, "hardcore_perma", False))
+            for line in report.play_lines(LOGS, self.ashita, boot, self.cfg.get("ffxi_client_dir"), mode):
+                self.q.put(("logfile", line))
+        except Exception as e:                  # (a list for the devs never stops a PLAY)
+            self.q.put(("logfile", f"Setup: could not be listed ({type(e).__name__})."))
+
     def launch_ashita(self):
         if linux is not None:
             return self.launch_ashita_linux()
@@ -6604,6 +6614,7 @@ class App(tk.Tk):
         self.logfiles.append(alog)
         boot = getattr(self, "launch_boot", None) or cfg.get("ashita_boot", core.DEFAULT_BOOT)      # the GM game starts with its own boot file
         self.launch_boot = None
+        self.log_setup(boot)
         self.apply_game_lang(boot)
         if cfg.get("game_copy"):     # our own copy of the game: point PlayOnline at it until every game window closes
             import launcher_game as lg
@@ -7043,6 +7054,7 @@ class App(tk.Tk):
         self.logfiles.append(alog)
         boot = getattr(self, "launch_boot", None) or cfg.get("ashita_boot", core.DEFAULT_BOOT)
         self.launch_boot = None
+        self.log_setup(boot)
         core.check_offline_boot(self.ashita, boot)
         try:
             lang = linux.apply_boot_lang(os.path.join(self.ashita, "config", "boot", boot), linux.game_lang(cfg))
