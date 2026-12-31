@@ -1242,6 +1242,17 @@ class LogsPage(w.ScrollPage):
         self.bundle_said = tk.Label(trouble.body, text="", bg=PANEL, fg=DIM, font=(UI_FONT, 9), anchor="w",
                                     justify="left", wraplength=980)
         self.bundle_said.pack(fill="x", pady=(2, 0))
+        # (2026-12-30, Dexee) only there while something is wrong with a player's own installed PlayOnline (App.check_pol)
+        self.pol_box = tk.Frame(trouble.body, bg=PANEL)
+        self.pol_why = tk.Label(self.pol_box, text="", bg=PANEL, fg=GOLD, font=(UI_FONT, 10), anchor="w", justify="left",
+                                wraplength=980)
+        self.pol_why.pack(fill="x", pady=(8, 4))
+        self.pol_btn = w.button(self.pol_box, "Repair PlayOnline's settings", self.repair_pol, small=True)
+        self.pol_btn.pack(anchor="w")
+        self.pol_seen, self.pol_busy = "", False
+        self.pol_said = tk.Label(trouble.body, text="", bg=PANEL, fg=FG, font=(UI_FONT, 9), anchor="w", justify="left",
+                                 wraplength=980)
+        self.pol_said.pack(fill="x")
 
         # the links that sat beside PLAY: PLAY's character screen does all three; these open them directly
         more = w.Card(self.body, "Characters and windows")
@@ -1265,6 +1276,27 @@ class LogsPage(w.ScrollPage):
         # (2026-11-30, odqahn: for another game client; since 2026-12-23 on Windows too, as START WORLD beside PLAY)
         w.button(bar, "Start the world only (for another game client)", app.start_world_only, small=True).pack(side="left")
         self.tick()
+
+    def repair_pol(self):
+        if self.pol_busy:
+            return
+        self.pol_busy = True
+        try:
+            self.pol_said.configure(text=self.app.repair_pol())
+        finally:
+            self.pol_busy = False
+
+    def show_pol(self):
+        """The Repair button comes when PLAY has found PlayOnline's settings broken, and goes once they are right."""
+        found = getattr(self.app, "pol_trouble", "") or ""
+        if found == self.pol_seen:
+            return
+        self.pol_seen = found
+        if found:
+            self.pol_why.configure(text=f"PlayOnline's settings in Windows look broken: {found}.")
+            self.pol_box.pack(fill="x", before=self.pol_said)
+        else:
+            self.pol_box.pack_forget()
 
     def make_bundle(self):
         """Bundle logs for the devs: the zip is made in the background, then its folder opens with it selected."""
@@ -1325,6 +1357,7 @@ class LogsPage(w.ScrollPage):
                 colour = app.dots[name].cget("fg")
                 if dot.cget("fg") != colour:
                     dot.configure(fg=colour)
+            self.show_pol()
             end = app.log.index("end-1c")
             if end != self.seen:
                 self.seen = end

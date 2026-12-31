@@ -6154,6 +6154,11 @@ class App(tk.Tk):
                 problem = wk.unfinished_world(cfg, HERE)
                 if problem:
                     raise RuntimeError(problem)
+            try:                              # (2026-12-30, Dexee) an older Windows world: latin1 as its default, a warning at every start
+                if not dev:
+                    launcher_setup.ensure_charset(cfg, log=self.say)
+            except Exception as e:
+                self.say(f"Could not check the database's text setting ({e}) - starting anyway.")
             try:                              # the map server stops at start when a trigger is missing
                 if not dev:                   # (a dev install's database is brought up to date by dbtool below)
                     launcher_setup.ensure_triggers(cfg, cfg["server_dir"], log=self.say)
@@ -7002,7 +7007,46 @@ class App(tk.Tk):
 
     def say_pol_trouble(self):
         self.say(f"PlayOnline's settings in Windows look broken: {self.pol_trouble}. The game may close right after it "
-                 "starts. Installing PlayOnline again puts them right.")
+                 "starts. SYSTEM > Logs > Repair PlayOnline's settings puts them right.")
+
+    def repair_pol(self):
+        """(2026-12-30, Dexee) The button on SYSTEM > Logs: says what will be written, keeps the old values in a .reg file,
+        and has Windows ask for permission. Returns the line the page shows, or '' when the player said no."""
+        import launcher_game as lg
+        again = "Installing PlayOnline again puts it right."
+        try:
+            changes = lg.pol_repair_plan(self.cfg)
+        except ValueError as e:
+            return f"The launcher can't repair this one: {e} {again}"
+        except Exception as e:
+            return f"PlayOnline's settings could not be read ({e})."
+        if not changes:
+            self.pol_trouble = ""
+            return "PlayOnline's settings in Windows are fine. Nothing was changed."
+        if core.is_running("xiloader") or core.is_running("pol"):
+            return "Close the game and PlayOnline first, then press this again."
+        shown = "\n".join(f"\u2022 {value}" for _path, _name, value in changes if value and value != lg.POL_THREADING)
+        if not messagebox.askyesno("Repair PlayOnline's settings", "Windows will be told again where PlayOnline is:\n\n"
+                                   f"{shown}\n\nThe old values are kept in a file first, and no game file is changed. "
+                                   "Windows may ask for permission next: choose Yes.\n\nRepair it?", parent=self):
+            return ""
+        try:
+            plan, undo = lg.write_pol_repair(HERE, changes)
+            run_elevated(["polrepair", plan])
+            for _ in range(120):
+                if os.path.exists(plan + ".done"):
+                    break
+                self.update()
+                time.sleep(0.25)
+            left = lg.pol_trouble(self.cfg)
+        except Exception as e:
+            return f"PlayOnline's settings were not repaired ({e})."
+        self.pol_trouble = left
+        if left:
+            return f"PlayOnline's settings are still not right: {left}. {again}"
+        said = f"PlayOnline's settings are repaired. Press PLAY. The old values are in {undo} (double-click it to undo this)."
+        self.say(said)
+        return said
 
     def explain_quick_close(self, began, appdata=None, launched_at=None):
         """(2026-11-22) A game that closes within a minute of starting says nothing about why: the loader's own log does.

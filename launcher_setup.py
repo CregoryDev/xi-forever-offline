@@ -597,7 +597,7 @@ def quote(value):
 
 
 # (2026-12-27, Dexee) every new world: utf8mb4, on Windows too since now (Linux from the start). The server warns about
-# MariaDB's own default, latin1. A Windows world that is there already keeps what it has.
+# MariaDB's own default, latin1. A Windows world that was there already gets the same default from ensure_charset.
 DB_CHARSET = " CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci"
 
 
@@ -656,6 +656,24 @@ def trigger_names(server_dir):
         return []
     with open(path, encoding="utf-8", errors="replace") as handle:
         return re.findall(r"CREATE\s+TRIGGER\s+`?(\w+)`?", handle.read(), re.IGNORECASE)
+
+
+def ensure_charset(cfg, server_dir=None, log=print, run=subprocess.run):
+    """(2026-12-30, Dexee) A Windows world made before v0.5.10 has MariaDB's own default, latin1, and the servers warn
+    about it at every start. Only the world's default is changed, which is what a new table takes when it names none:
+    no table and no saved text is touched (the game's tables name utf8 themselves). Returns True when it was changed."""
+    import launcher_trove
+    if launcher_trove.restore_pending() is not None:
+        return False
+    mdb, port, user, pw = cfg["mariadb_dir"], int(cfg.get("db_port", 3306)), cfg.get("db_user", DB_USER), cfg["db_pass"]
+    name = cfg.get("db_name", DB_NAME)
+    have = sql(mdb, port, user, pw, "SELECT DEFAULT_CHARACTER_SET_NAME, DEFAULT_COLLATION_NAME FROM "
+               "information_schema.SCHEMATA WHERE SCHEMA_NAME = DATABASE()", database=name, run=run).split()
+    if len(have) != 2 or all(each.lower().startswith("utf8") for each in have):
+        return False
+    sql(mdb, port, user, pw, f"SET SESSION lock_wait_timeout=15; ALTER DATABASE `{name}`{DB_CHARSET};", database=name, run=run)
+    log(f"Database: the default for new text is utf8mb4 now (it was {have[0]}). Your saved data is unchanged.")
+    return True
 
 
 def ensure_triggers(cfg, server_dir, log=print, run=subprocess.run):

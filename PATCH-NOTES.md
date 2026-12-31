@@ -221,7 +221,10 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Tools: the XI Forever Character Editor installs its newest version, 2.0.12.
 • PLAY checks every custom item for missing data, not only some, and points you to Repair when one is broken.
 • An add-on texture pack no longer hides the name of the Spire item.
-• A new Normal character no longer starts as Era because you once began an Era character with the same name.
+• A new Normal character no longer starts as Era, Iron, Steel, Silver or Randomized because you once began one with the same name. This holds in a world open to friends too. Thanks Dexee.
+• Create a Character says that choosing Era or Era+ is permanent, and log bundles now include your list of characters waiting to start.
+• PLAY says when PlayOnline's settings in Windows are broken, and SYSTEM > Logs now has a button that repairs them. The old values are kept in a file first. Thanks Dexee.
+• Older Windows worlds no longer warn about latin1 at every start. Your saved data is not touched. Thanks Dexee.
 • A world with Pankration switched off keeps Zandjarl's rings you already own: PLAY puts their item data back when an update left it out.
 • XIFO Hub on Android: a fix for Windowed going back to another mode at the next start.
 • XITrove: Stop stays in view during a long sale, and the count shows how many pieces are listed.
