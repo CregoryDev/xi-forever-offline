@@ -341,6 +341,9 @@ local function loadSpells()
             local levels, any = {}, false;
             for job = 1, #JOBS do
                 local v = tonumber(sp.LevelRequired[job + off]);
+                -- Ashita reads modern client data. Our pre-RoV server removes
+                -- PLD30 Banishga (modules/era/data/rov/spells.yaml). Keep WHM15.
+                if id == 38 and job == JOB_ID.PLD then v = nil; end
                 if v and v >= 1 and v <= 99 then levels[job] = v; any = true; end
             end
             if any then

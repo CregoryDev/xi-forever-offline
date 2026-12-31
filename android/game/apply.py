@@ -605,6 +605,11 @@ static void xifo_keyboard_follow(void)
 			return;
 		}
 		xifo_owner = player;
+	} else if (bound && cur == 1 && xifo_pending) {
+		/* Assigning a button while the keyboard is already On is still
+		 * an explicit request. Keep it for this character if a zone
+		 * reloads an older cnf.dat, just as after a successful SET. */
+		xifo_owner = player;
 	} else if (!bound || cur == 2)
 		xifo_owner = 0;
 	if (xifo_pending) {
@@ -706,7 +711,15 @@ def display(s):
 		menu_size(menu_w, menu_h, 1.0f, &mw, &mh);
 	else
 		menu_size(w, h, scale_now(), &mw, &mh);
-	if (w == g_win_w && h == g_win_h && mw == g_menu_w && mh == g_menu_h)
+	int sync_borderless = 0;
+#ifdef __ANDROID__
+	/* A cached resolution can match the first fitted buffer even when
+	 * the initial borderless window still has desktop dimensions. */
+	static int fitted_once;
+	sync_borderless = !fitted_once && g_mode == 3;
+	fitted_once = 1;
+#endif
+	if (!sync_borderless && w == g_win_w && h == g_win_h && mw == g_menu_w && mh == g_menu_h)
 		return;
 	g_win_w = w, g_win_h = h;
 	g_menu_w = mw, g_menu_h = mh;
@@ -740,6 +753,15 @@ def display(s):
 		menu_size(w, h, scale, &mw, &mh);
 #else
 """ + fit + "#endif\n")
+    # On Android the outer surface is always fullscreen. A desktop-sized
+    # client (mode 3) stretches hit testing past the fitted back buffer.
+    # Give user32 the sized borderless variant while retaining the player's
+    # actual mode in the game and in settings.reg.
+    window = "		user32_set_window(hwnd, g_mode, w, h);"
+    s = replace(s, window, """#ifdef __ANDROID__
+		user32_set_window(hwnd, g_mode == 3 ? 2 : g_mode, w, h);
+#else
+""" + window + "\n#endif")
     # During resume the compositor can announce a valid size before the
     # back buffer accepts it. A failed first resize cleared g_display_live,
     # leaving menus at the old logical size until a second user action.

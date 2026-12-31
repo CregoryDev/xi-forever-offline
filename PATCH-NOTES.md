@@ -53,6 +53,22 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Your world closes cleanly when a menu is still open.
 • A late answer to an old question can no longer dismiss the wrong squad mate or send the wrong message. Next and Prev always show your squad and rule sets as they are now.
 
+### Squads
+• Gear you trade to a squad mate shows up in the Gear view right away, and Reload always asks for the newest list.
+• The Gear view no longer keeps asking the server when your squad owns no gear yet.
+• Profile has a Close button of its own, and /sq sheet close shuts it too. Unsaved gear changes are asked about first.
+• Paladin mates are no longer told they miss Banishga, which Paladins do not learn in this era.
+• Renaming a gear set changes it for that job only, not for another job with a set of the same name.
+• Squad bags: the Power Gi from Overnight Delivery and the White Cape from Distant Loyalties can be bought for your mates once you did the quest.
+• With Geomancer and Rune Fencer on, Geomancers can put merits into Geomancy and Handbell skill.
+
+### More fixes
+• StinkShell shows each line once, also when two launchers are open.
+• XIFO Hub on Android: in Borderless, taps should land where you see the buttons, also near the right edge. The soft keyboard button keeps working after you change areas.
+• Linux setup goes on where a stopped server download left off, instead of starting over.
+• An update that stops halfway keeps your working launcher and is offered again, so it can finish.
+• Co-op: Take back never quietly uses the character from before the visit. When the last saved copy is missing or damaged it asks you first, and No keeps the visit open.
+
 ## v0.5.10 · 28 December 2026
 
 ### Besieged

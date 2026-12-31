@@ -2166,7 +2166,7 @@ class CoopTab(tk.Frame):
         if result.get("from_checkpoint") is True:
             lines.append("Brought back from the last saved copy.")
         elif result.get("from_checkpoint") is False:
-            lines.append("Brought back as it was before the visit (there was no saved copy).")
+            lines.append("Brought back as it was before the visit.")
         lines.extend(result.get("notes") or [])
         messagebox.showinfo("Welcome home", "\n".join(lines), parent=self)
 
@@ -2211,7 +2211,31 @@ class CoopTab(tk.Frame):
         if not messagebox.askyesno("Take back", f"{why}\n\n{row['name']} comes back {what}. Anything earned after that is lost, and the "
                                    "copy in your friend's world can never come home.\n\nTake it back?", icon="warning", parent=self):
             return
-        self.job(lambda: co.take_back(self.cfg, self.kit, row["charid"], log=self.log), self.welcome_home, f"Taking {row['name']} back...")
+        visit = (row["nonce"], row["generation"])
+        label = f"Taking {row['name']} back..."
+
+        def work(before_visit=False):
+            try:
+                return co.take_back(self.cfg, self.kit, row["charid"], log=self.log,
+                                    expected_visit=visit, before_visit=before_visit)
+            except co.CheckpointUnavailable as e:
+                return e
+
+        def done(result):
+            if not isinstance(result, co.CheckpointUnavailable):
+                self.welcome_home(result)
+                return
+            if messagebox.askyesno("Saved copy unavailable",
+                                   f"{result}\n\nNo changes were made. Choose No to keep the visit open and ask the host "
+                                   "for a going-home file.\n\n"
+                                   f"Bring {row['name']} back as they were before the visit? This loses all progress "
+                                   "from the visit and prevents a later return from the host.",
+                                   default="no", icon="warning", parent=self):
+                self.job(lambda: work(True), self.welcome_home, label)
+            else:
+                self.refresh()
+
+        self.job(work, done, label)
 
     def load_file(self):
         path = filedialog.askopenfilename(title="A going-home file from your friend", filetypes=[("Character file", "*.zip")], parent=self)
