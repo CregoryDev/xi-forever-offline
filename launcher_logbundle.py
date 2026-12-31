@@ -11,6 +11,8 @@ One button makes one zip a player can drop into Discord when a dev asks for thei
   ashita\crash\*.dmp             the newest crash dump anywhere in the Ashita folder, when there is one
   vanacore\logs\...              VanaCore's own newest logs, for a player who runs the game through it (a login in them is
                                  blanked). Never the rest of its folder: vanacore.ini holds the password
+  hardcore\...                   hardcore.json, hardcore_pending.lua and hardcore_world.lua: which characters wait to become
+                                 Hardcore, Randomized or Era, and what the server was told about this session
   about.txt                      when the bundle was made, the version, Windows, the client, whose game, shaders and
                                  DLSS 5 on or off, and what was cut short
   setup.txt                      the add-ons, plugins, HD packs, shaders and mods, on and off (launcher_setup_report)
@@ -191,6 +193,7 @@ def make_bundle(kit, server_dir, logs_dir=None, out_dir=None, now=None, ashita_d
     partial = path + ".part"
     with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as archive:
         setup_notes = add_setup(archive, add, kit, ashita_dir, game_dir, boot_name, server_dir)     # (small, so first: they always fit)
+        add_hardcore(archive, add, kit, server_dir)
         database_notes = add_database_log(archive, add, mariadb_dir)
         # Keep the main-thread stack even if the map log or a binary dump fills the remaining room.
         crash = newest_crash(server_dir)
@@ -326,6 +329,18 @@ def add_setup(archive, add, kit, ashita_dir, game_dir, boot_name, server_dir):
     except Exception as e:
         return [f"setup: setup.txt could not be made ({e.__class__.__name__})"]
     return ["setup: setup.txt"] if add(archive, "setup.txt", data) else []
+
+
+def add_hardcore(archive, add, kit, server_dir):
+    """(2026-12-30, Dexee: a Normal character that came out as Era+) the waiting list and the server's copy of it."""
+    lua = os.path.join(server_dir, "modules", "custom", "lua")
+    for path in (os.path.join(kit, "hardcore.json"), os.path.join(lua, "hardcore_pending.lua"),
+                 os.path.join(lua, "hardcore_world.lua")):
+        try:
+            data, _cut = tail(path, DB_TAIL)
+        except OSError:
+            continue
+        add(archive, "hardcore/" + os.path.basename(path), data)
 
 
 def add_database_log(archive, add, mariadb_dir):

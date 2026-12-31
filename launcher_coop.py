@@ -1104,7 +1104,8 @@ def character_mode(conn, charid, kit=None):
             named = cur.fetchone()
             import launcher_hardcore
             for entry in launcher_hardcore.settings(kit).get("pending", []):
-                if named and isinstance(entry, dict) and str(entry.get("name", "")).lower() == str(named[0]).lower():
+                if named and isinstance(entry, dict) and str(entry.get("name", "")).lower() == str(named[0]).lower() \
+                        and int(entry.get("charid") or charid) == int(charid):
                     return int(entry.get("mode", 0))
         return 0
     except Exception:
