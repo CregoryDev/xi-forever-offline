@@ -171,9 +171,9 @@ def hide_blank_recollections(kit, game, ashita, log=print):
     if not ashita or not game:
         return None
     icb = _kit_module(kit, "install_crystalboy_items")
-    recollections = (8110, 8111, 8112, 8113, 8114, 8115)
+    recollections = (8110, 8111, 8112, 8113, 8114, 8115, 8116)
     # Moving a whole DAT also hides custom names on its ten older cartridges.
-    expected = {it["id"]: it["name"] for it in icb.ITEMS if 8100 <= it["id"] <= 8115}
+    expected = {it["id"]: it["name"] for it in icb.ITEMS if 8100 <= it["id"] <= 8116}
 
     def labels(path):
         try:
@@ -186,7 +186,7 @@ def hide_blank_recollections(kit, game, ashita, log=print):
         except (OSError, RuntimeError, ValueError):
             return {}
 
-    if len(expected) != 16 or labels(os.path.join(game, icb.DAT_REL)) != expected:
+    if len(expected) != 17 or labels(os.path.join(game, icb.DAT_REL)) != expected:
         return None
 
     def conflicts(path):

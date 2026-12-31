@@ -45,6 +45,8 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Already finished Part VI? The Courier Recollection comes to your delivery box.
 • Moogle Tennis joins Crystal Boy. Scout seven rivals and play for the trophy in Ru'Lude Gardens. Bluffnix gives you the Rally Recollection for The Gobbiebag Part VII. If you finished it earlier, check your delivery box.
 • After three hours of play, log back in for 35,000 gil, a Page from the Dragon Chronicles, an Anniversary Ring and another 1% experience under Signet.
+• Blitzball surfaces on the Crystal Boy. Run a six-a-side team through league seasons and cups, scout free agents, learn techniques by marking rivals, or take a team of Vana'diel's heroes into the water. It is the Blitz Recollection, Bluffnix's reward for The Gobbiebag Part VIII. If you finished that part earlier, check your delivery box.
+• Three hours of Blitzball pay 40,000 gil, a Page from the Dragon Chronicles, an Anniversary Ring and another 1% experience under Signet at your next log in.
 
 ### PS2 menu
 • An old question left on the screen no longer undoes what you did after it, and it waits while a cutscene plays.
