@@ -601,6 +601,12 @@ def map_server_running():
     """True when xi_map runs on this PC, or when that cannot be checked (then a login row is trusted)."""
     try:
         import launcher_core
+        if launcher_core.IS_LINUX:
+            import launcher_linux
+            # in_game may remove a character's login row. Only a complete
+            # process scan can show that the map actually stopped.
+            table = launcher_linux._proc_table(strict=True)
+            return bool(launcher_linux.pids_named("xi_map", table))
         return bool(launcher_core.is_running("xi_map"))
     except Exception:
         return True

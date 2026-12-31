@@ -1682,6 +1682,13 @@ def reapply_era_dats(ffxi_dir, era_dir, backup, files, log=print):
         src, dest = os.path.join(era_dir, rel), existing_case(ffxi_dir, rel)
         if os.path.exists(dest) and filecmp.cmp(src, dest, shallow=False):
             continue
+        # Setup and visits can patch this file before the first PLAY records
+        # sizes and times. Never promote our own one-byte fix to a retail backup.
+        if rel.replace("\\", "/").upper() == "ROM/118/110.DAT" and os.path.isfile(dest):
+            import launcher_client
+            with open(src, "rb") as era, open(dest, "rb") as current:
+                if launcher_client.corrected_inhibitor(era.read()) == current.read():
+                    continue
         saved = os.path.join(backup, rel)
         if os.path.exists(dest) and not (os.path.exists(saved) and filecmp.cmp(saved, dest, shallow=False)):
             if os.path.exists(saved) or os.path.exists(dest):

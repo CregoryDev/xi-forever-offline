@@ -7289,12 +7289,11 @@ M.KIND_HELP     = {
 M.SUBJECTS = {
     { key = 'ALWAYS',  label = 'Always',      ops = { { 'always', 'ALWAYS' } } },
     { key = 'HP',      label = 'HP',          ops = { { 'below', 'HPP_LT' }, { 'at least', 'HPP_GTE' } }, unit = '%', default = 50 },
-    -- (0.4.9, second review M1) MP, "MP (mages)" and "Uses MP" are one type: "only if it has MP" is false for a target
-    -- without an MP pool (a Warrior), plain MP counts it as 0 %. The same five conditions as before, nothing renamed.
+    -- All five MP conditions keep their original IDs. HAS_MP checks maximum MP, even on a non-caster.
     { key = 'MP',      label = 'MP',          ops = { { 'below', 'MPP_LT' }, { 'at least', 'MPP_GTE' },
                                                       { 'below (only if it has MP)', 'HAS_MP_MPP_LT', late = true },
                                                       { 'at least (only if it has MP)', 'HAS_MP_MPP_GTE', late = true },
-                                                      { 'uses MP at all', 'HAS_MP', late = true } }, unit = '%', default = 50 },
+                                                      { 'maximum MP above 0', 'HAS_MP', late = true } }, unit = '%', default = 50 },
     { key = 'TP',      label = 'TP',          ops = { { 'below', 'TP_LT' }, { 'at least', 'TP_GTE' } }, unit = 'TP', default = 1000 },
     { key = 'MISSING', label = 'Missing HP',  ops = { { 'at least', 'HP_MISSING' } }, unit = 'HP', default = 500, advanced = true },
     { key = 'AGGRO',   label = 'Aggro',       ops = { { 'this mate has it', 'HAS_TOP_ENMITY' },
@@ -7468,8 +7467,9 @@ M.SUBJECT_HELP = {
         .. 'skillchain this mate opens now can be closed. Use it with "TP at least 1000" and "no skillchain is open".',
     ALWAYS     = 'No condition: the rule is used whenever it is reached and its action is possible.',
     HP         = 'The target\'s HP in percent of its maximum HP.',
-    MP         = 'The target\'s MP in percent. A target without MP (a Warrior) counts as 0 %, so "below" matches it; '
-        .. '"below (only if it has MP)" does not. "Uses MP at all" is true for anyone with an MP pool.',
+    MP         = 'A target with no MP pool counts as 0% for "below". "Below (only if it has MP)" skips that target. '
+        .. '"Maximum MP above 0" includes MP from gear or merits, even on a non-caster with 0 current MP. '
+        .. 'To restrict Refresh to specific roles, use Party role instead.',
     MPUSER     = 'MP in percent, only for targets that have MP: a target without MP (a Warrior) never matches.',
     HASMP      = 'True when the target has MP at all (maximum MP above 0).',
     -- (0.4.9) the merged MP type: see MP above (the old MPUSER / HASMP entries stay for old help lookups)
@@ -7611,9 +7611,9 @@ M.COND_LABELS = {
     READYING_MS        = { 'Readying a special move' },
     READYING_JA        = { 'Readying a job ability' },
     CASTING_MA         = { 'Casting a spell' },
-    HAS_MP             = { 'Uses MP' },
-    HAS_MP_MPP_LT      = { 'MP (mages) below', '%' },
-    HAS_MP_MPP_GTE     = { 'MP (mages) at least', '%' },
+    HAS_MP             = { 'Maximum MP above 0' },
+    HAS_MP_MPP_LT      = { 'MP below (max MP > 0)', '%' },
+    HAS_MP_MPP_GTE     = { 'MP at least (max MP > 0)', '%' },
     JA_ON_COOLDOWN     = { 'On cooldown:', 'ja' },
     JA_READY           = { 'Ready:', 'ja' },         -- (0.4.58)
     MOD_LT             = { 'Below:', 'mod' },
@@ -7863,11 +7863,11 @@ M.COND_SHORT = {
     ALWAYS = 'Always', HAS_TOP_ENMITY = 'Top enmity', NOT_HAS_TOP_ENMITY = 'Not top enmity', PT_HAS_TANK = 'Tank in party',
     NOT_PT_HAS_TANK = 'No tank', SC_AVAILABLE = 'Skillchain open', NOT_SC_AVAILABLE = 'No skillchain', MB_AVAILABLE = 'Burst window',
     CASTING_MA = 'Casting', CASTING_DEBUFF = 'Casting a debuff', READYING_WS = 'Readying WS', READYING_MS = 'Readying move',
-    READYING_JA = 'Readying JA', HAS_MP = 'Uses MP',
+    READYING_JA = 'Readying JA', HAS_MP = 'Max MP > 0',
 }
 M.COND_SHORT_VALUE = { -- id -> prefix, suffix
     HPP_LT = { 'HP < ', '%' }, HPP_GTE = { 'HP >= ', '%' }, MPP_LT = { 'MP < ', '%' }, MPP_GTE = { 'MP >= ', '%' },
-    HAS_MP_MPP_LT = { 'Mage MP < ', '%' }, HAS_MP_MPP_GTE = { 'Mage MP >= ', '%' }, TP_LT = { 'TP < ', '' }, TP_GTE = { 'TP >= ', '' },
+    HAS_MP_MPP_LT = { 'Max MP > 0, MP < ', '%' }, HAS_MP_MPP_GTE = { 'Max MP > 0, MP >= ', '%' }, TP_LT = { 'TP < ', '' }, TP_GTE = { 'TP >= ', '' },
     HP_MISSING = { 'Missing ', ' HP' }, LVL_LT = { 'Lv < ', '' }, LVL_GTE = { 'Lv >= ', '' }, RANDOM = { '', '% chance' },
     TIMER = { 'Every ', ' s' }, HATE_LT = { 'My hate < ', '%' }, HATE_GTE = { 'My hate >= ', '%' }, -- (0.4.40)
     HATE_LT_TANK = { 'My hate < ', '% of tank' }, -- (0.4.45)

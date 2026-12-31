@@ -2048,11 +2048,28 @@ def load_rates(here):
 
 
 def save_rates(here, rates):
+    import tempfile
     data = dict(rates)
     data["main.SQUAD_BODIES"] = 2
     data.pop("main.SQUAD_MATES_RAISABLE", None)
-    with open(rates_path(here), "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+    # PLAY and EXIT both save here. A partial JSON file would load as defaults on the next start.
+    path = os.path.realpath(rates_path(here))
+    if os.path.exists(path) and not os.access(path, os.W_OK):
+        raise PermissionError(f"{path} is read-only")
+    temp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=os.path.dirname(path),
+                                       prefix=".rates-", suffix=".tmp", delete=False)
+    try:
+        with temp:
+            json.dump(data, temp, indent=2)
+        if os.path.exists(path):
+            shutil.copymode(path, temp.name)
+        os.replace(temp.name, path)
+    except Exception:
+        try:
+            os.unlink(temp.name)
+        except OSError:
+            pass
+        raise
 
 
 # --- Rate profiles (2026-11-18): save the Rates tab under a name, load it later, share it as a .txt file -----------

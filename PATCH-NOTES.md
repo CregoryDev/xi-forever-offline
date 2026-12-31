@@ -63,6 +63,15 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Renaming a gear set changes it for that job only, not for another job with a set of the same name.
 • Squad bags: the Power Gi from Overnight Delivery and the White Cape from Distant Loyalties can be bought for your mates once you did the quest.
 • With Geomancer and Rune Fencer on, Geomancers can put merits into Geomancy and Handbell skill.
+• The Automaton page and menu count Fire and the other elements the way your world does, so a part that does not fit is no longer offered.
+• Camp: monsters that have not appeared yet no longer show as level 0 or get picked for a pull.
+• Merits: a squad mate restored from a backup no longer shows twice.
+• Gambits: "Uses MP" is now called "Maximum MP above 0". Merits or gear can give a Ranger MP, so use Party role to pick who gets Refresh. Your saved rules stay the same.
+• Squad mates no longer pick up spells for free that still need a scroll, after a recall or by shopping in town. Spells they already know stay.
+• Auto gear compares a Light Crossbow and its bolts with stat ammo, so a White Mage can wear a Mantra Coin. Rangers, Corsairs, pullers and slots you locked keep their crossbow.
+• A puller that gets stuck on its way back no longer sends the whole camp after a monster far away.
+• Gambits: "Use in turn" on an enemy item, such as Terroanima, now keeps its wait for the whole party or alliance.
+• Corsairs: Quick Draw is a menu, so pick a shot by name, such as Fire Shot. The Gambits lists only offer the shots now. A saved rule with Quick Draw is skipped until you change it.
 
 ### More fixes
 • StinkShell shows each line once, also when two launchers are open.
@@ -70,6 +79,13 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Linux setup goes on where a stopped server download left off, instead of starting over.
 • An update that stops halfway keeps your working launcher and is offered again, so it can finish.
 • Co-op: Take back never quietly uses the character from before the visit. When the last saved copy is missing or damaged it asks you first, and No keeps the visit open.
+• Puppetmaster: Inhibitor costs 1 Fire in the game's own menu too, as it always did in your world.
+• Your Rules stay safe when a save is cut short, and the launcher tells you when it cannot save them.
+• XIFO Hub on Android: Windowed mode also stays set when you play on another world.
+• Linux: a first start of Proton that failed is tried again with PLAY, and a program that has already ended no longer keeps your character logged in.
+• !merits list shows both merit groups of your current job in chat, also for the optional jobs whose tab the game hides.
+• Co-op: a visitor marked LEAVING has a Return help button that says what to do next.
+• Ventures: the Wingrats in Garlaige Citadel are bats again, not a rabbit.
 
 ## v0.5.10 · 28 December 2026
 

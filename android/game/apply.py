@@ -53,6 +53,7 @@ PACKAGER = "tools/build_android_apk.py"
 LOGIN = "host/signin/lsb_login.c"
 DISPLAY = "host/modern.c"
 HOST = "host/host64.c"
+REGISTRY = "runtime/portable/winapi/reg.c"
 # git blob ids at REVISION
 BLOBS = {
     MANIFEST: "ffd33426bec13b72f9a1ab5a4996bedfaf86f46e",
@@ -62,6 +63,7 @@ BLOBS = {
     LOGIN: "cdbc278c4f342afbff7bbf2d8474ff3a100bd3f4",
     DISPLAY: "bcf58956207a536cdddd676fd84402cb034a7b82",
     HOST: "28a580f90a780d3a8fd5bb78aee560dc6bb89f4c",
+    REGISTRY: "2e5e2c69736f4cd9a25a7e00c11adf6ace944aee",
 }
 JAVA = ("Json.java", "Pin.java", "HubException.java", "HubHttp.java", "HubApi.java", "BackupCode.java",
         "Fetch.java", "GameFiles.java", "Addons.java", "Vault.java", "Look.java", "LocalWorld.java", "Stink.java",
@@ -841,6 +843,11 @@ def display(s):
 
 def keyboard(s):
     """Keep the original mobile default until the player edits this binding in the game."""
+    # Android already passes settings.reg as the writable overlay. If the
+    # sign-in screen also names it as a final file, display edits bypass the
+    # in-memory registry and a subsequent pad save reverts the display mode.
+    signin = '\t\t\tif (!nfinals)\n\t\t\t\tfinals[nfinals++] = strdup(sr.settings_reg);'
+    s = replace(s, signin, signin.replace('!nfinals', '!nfinals && (!overlay || strcmp(overlay, sr.settings_reg))'))
     # settings.reg is automatically loaded after the saved control overlay.
     # A stale pad map in that display file used to mask an explicit edit,
     # including a new keyboard binding. Explicit --reg-final still wins.
@@ -910,11 +917,22 @@ def keyboard(s):
     return replace(s, read, marker + read + legacy)
 
 
+def registry(s):
+    """Preserve the last good settings if a write fails, including on close."""
+    return replace(s, '\tfclose(f);\n\tplat_rename(tmp, g_overlay);', r"""	int failed = ferror(f);
+	if (fclose(f) || failed) {
+		remove(tmp);
+		fprintf(stderr, "[registry] Could not save settings. Kept the previous file.\n");
+		return;
+	}
+	plat_rename(tmp, g_overlay);""")
+
+
 def plan(root, cfg):
     """{path under root: bytes} for everything the overlay writes."""
     out = {}
     edits = {MANIFEST: manifest, ACTIVITY: activity, STARTER: starter, PACKAGER: lambda s: packager(s, cfg),
-             LOGIN: login, DISPLAY: display, HOST: keyboard}
+             LOGIN: login, DISPLAY: display, HOST: keyboard, REGISTRY: registry}
     for name, edit in edits.items():
         data = (root / name).read_bytes()
         if blob(data) != BLOBS[name]:

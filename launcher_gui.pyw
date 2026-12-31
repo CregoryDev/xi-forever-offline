@@ -5463,10 +5463,7 @@ class App(tk.Tk):
             return
         self.rates = self.rates_tab.collect()
         self.saved_play_rates = dict(self.rates)  # before any session-only Hardcore, Era or DLSS overrides
-        try:
-            core.save_rates(HERE, self.rates)
-        except OSError:
-            pass
+        self.save_rules(self.rates)
         try:                                   # (2026-11-23) HARDCORE: the server's hardcore files, and PLAY HARDCORE's rules
             import launcher_hardcore_gui       # for this session only (rates.json above stays your own)
             self.rates = launcher_hardcore_gui.before_play(self, self.rates)
@@ -5831,6 +5828,17 @@ class App(tk.Tk):
         except tk.TclError:
             pass
 
+    def save_rules(self, rates):
+        while True:
+            try:
+                core.save_rates(HERE, rates)
+                return
+            except OSError as problem:
+                if not messagebox.askretrycancel("Rules could not be saved",
+                        f"{core.rates_path(HERE)}\n\n{problem}\n\nCheck free space and write access, then retry. "
+                        "Cancel continues without saving these changes.", parent=self):
+                    return
+
     def on_close(self):
         # (2026-12-20, Discord "Server Crashing after World Reset") closing while the world was being started over stopped
         # the database half way: the world stayed empty and the game could not start. Not until it is done.
@@ -5859,9 +5867,9 @@ class App(tk.Tk):
         # (2026-11-21, Tasou: "Squad gets all gear" was unticked again after a restart) the Rules page is kept on quit too,
         # not only when PLAY is pressed
         try:
-            core.save_rates(HERE, self.rates_tab.collect())
-        except Exception:
-            pass
+            self.save_rules(self.rates_tab.collect())
+        except Exception as problem:
+            messagebox.showwarning("Rules could not be saved", str(problem), parent=self)
         # Keep a change made after PLAY or before closing without PLAY. Preserve empty automatic size fields.
         try:
             if getattr(self, "graphics_tab", None) is not None:
