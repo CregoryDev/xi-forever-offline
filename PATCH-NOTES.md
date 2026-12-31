@@ -16,8 +16,15 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • XIFO Hub on Android: your own Confirm button stays after a new login.
 • XIFO Hub on Android: Download also repairs an old copy of the two game libraries. A repair that was stopped goes on where it left off, also with little space free.
 • My world on this phone: PLAY waits for every part of the world, and the world no longer starts a program again after you pressed Stop.
+• My world on this phone saves your characters: Server > Players > Characters has Save now and Restore, and every character is saved when it logs off. Pick any folder on the phone, or a Google Drive folder. They are the PC's own .xichar files, so a character can move between your phone and your PC. Thanks UnNamedKiller.
+• My world on this phone has an auction house: Rules > Auction house, off until you choose Stock only, or Stock and buy, which also buys what you list. Same items and prices as on PC. Thanks UnNamedKiller.
+• These come with newer phone tools: open Server > Updates and tap Update phone tools with the world stopped.
 • 3DS setup picks another free port when Windows keeps the usual one, so "no first area for zone 235" no longer stops it. It also repairs a copy that was cut short, on your PC and on the SD card.
 • 3DS setup checks that the first area is whole before it goes on the SD card, and keeps your last working app if a new copy goes wrong.
+
+### Add-ons
+• Autobox plays Puppetmaster: Deploy and the maneuvers in your sheet are used now, on new and saved sheets. Maneuvers wait while you are Overloaded. Thanks UnNamedKiller.
+• Squad Trade's Gear view opens again instead of closing with an error. Thanks UnNamedKiller.
 
 ### Era+
 • Era+ characters have mounts now: earn them in the classic content and ride with /mount. !mounts lists the ones you still miss. Era stays with chocobos.

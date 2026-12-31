@@ -46,6 +46,7 @@
 !/android/server/**/
 !/android/server/**/*.java
 !/android/server/**/*.py
+!/android/server/server/ah_*_prices.json
 !/android/server/**/*.sh
 !/android/server/**/*.lua
 !/android/server/**/*.xml
