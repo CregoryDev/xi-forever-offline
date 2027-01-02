@@ -522,7 +522,8 @@ class Overlay(unittest.TestCase):
         game = apply.activity((self.root / apply.ACTIVITY).read_text())
         self.assertIn("super.onCreate(savedInstanceState);\n        if (!xifoSession)\n            return;", game)
         destroy = game.split("protected void onDestroy()", 1)[1].split("public void ", 1)[0]
-        self.assertRegex(destroy, r"stopXifoBackgroundForDestroy\(\);\s+super.onDestroy\(\);")
+        self.assertLess(destroy.index("stopXifoBackgroundForDestroy();"), destroy.index("xifoOfflinePause.close();"))
+        self.assertLess(destroy.index("xifoOfflinePause.close();"), destroy.index("super.onDestroy();", destroy.index("try {")))
         self.assertLess(destroy.index("super.onDestroy();", destroy.index("try {")), destroy.index(".detach(this)"))
         if SDL_JAVA:
             original = (SDL_JAVA / xifo_sdl.SDL_ACTIVITY).read_text(encoding="utf-8")
@@ -533,6 +534,8 @@ class Overlay(unittest.TestCase):
             self.assertIn("super.onWindowFocusChanged(hasFocus);\n"
                           "        if (mXifoCreateRejected || mBrokenLibraries) return;", staged)
             self.assertLess(staged.index("if (!xifoAllowCreate())"), staged.index("mBrokenLibraries = false;"))
+            self.assertIn("if (mXifoDestroying || mXifoCooperativePause == paused)", staged)
+            self.assertRegex(staged, r"nativeSetXifoClockPaused\(false\);\s+}\s+SDLActivity.nativeSendQuit\(\);")
 
     def test_native_generations_survive_fast_return(self):
         cxx = shutil.which("c++") or shutil.which("clang++")

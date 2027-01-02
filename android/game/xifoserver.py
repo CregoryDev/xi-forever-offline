@@ -28,7 +28,7 @@ KIT = HERE.parents[1]
 SOURCE = "android/server/"
 AUTHOR = "UnNamedKiller"
 VERSION, CODE = "1.28", 35      # XIFO Server's own version and versionCode (app/AndroidManifest.xml)
-REVISION = 1                    # raise with every change here to the phone setup script
+REVISION = 2                    # raise with every change here to the phone setup script
 TOOLS = CODE * 100 + REVISION   # what the phone tools call themselves: above every XIFO Server versionCode
 PACKAGE = "com/xifo/servercontrol/"
 PAGES = "com.xifo.servercontrol.MainActivity"
@@ -81,7 +81,7 @@ FILES = {
 }
 JAVA = ("ApkProvider.java", "CrashCatcher.java", "Icon.java", "Look.java", "MainActivity.java", "Notifier.java",
         "SetupKit.java", "Termux.java", "UpdateJob.java", "UpdateReceiver.java")
-OURS = ("PlayHere.java",)       # this app's own, in XIFO Server's package (java/com/xifo/servercontrol)
+OURS = ("PlayHere.java", "PauseTermux.java")  # this app's own, in XIFO Server's package (java/com/xifo/servercontrol)
 RES = ("drawable-nodpi/bg_dark_fantasy.png", "drawable-nodpi/bg_frutiger_aero.jpg", "drawable-nodpi/bg_online_2003.jpg",
        "drawable-nodpi/bg_vanadiel_2006.jpg", "drawable-mdpi/ic_stat_xifo.png", "drawable-hdpi/ic_stat_xifo.png",
        "drawable-xhdpi/ic_stat_xifo.png", "drawable-xxhdpi/ic_stat_xifo.png", "drawable-xxxhdpi/ic_stat_xifo.png")
@@ -664,7 +664,18 @@ start_program() {
             stat -c %d:%i "$log" 2>/dev/null > "$XIFO_RUN/$key.logid" || true
             rm -f "${XIFO_RUN:?}/${key:?}.ready"
             date +%s > "$XIFO_RUN/$key.since"
-            setsid nohup ./xi_map --log "$log" --ip "$zone_addr" --port "${key#xi_map-}" >/dev/null 2>&1 </dev/null 9>&- &
+            if [ -n "${pause_admission:-}" ]; then
+                XIFO_PAUSE_ADMISSION_LOCK="$pause_admission" setsid nohup bash -c '
+                    export XIFO_PAUSE_CONTROL_SOCKET="/root/xifo-state/pause-$$.ctl"
+                    rm -f -- "$XIFO_PAUSE_CONTROL_SOCKET"
+                    exec ./xi_map "$@"
+                ' xifo-map --log "$log" --ip "$zone_addr" --port "${key#xi_map-}" >/dev/null 2>&1 </dev/null 9>&- &
+            else
+                setsid nohup ./xi_map --log "$log" --ip "$zone_addr" --port "${key#xi_map-}" >/dev/null 2>&1 </dev/null 9>&- &
+            fi
+            ;;
+        xi_connect|xi_world)
+            XIFO_PAUSE_ADMISSION_LOCK="${pause_admission:-}" setsid nohup "./$key" --log "log/${key#xi_}-server.log" >/dev/null 2>&1 </dev/null 9>&- &
             ;;
         *)
             setsid nohup "./$key" --log "log/${key#xi_}-server.log" >/dev/null 2>&1 </dev/null 9>&- &
@@ -897,6 +908,83 @@ fi
                    'echo "Still loading after 150 seconds. Check status and Logs before playing."')
 
 
+def pause_tools(s):
+    """Install the bridge with the phone tools and run its dispatcher under the world supervisor."""
+    bridge = (HERE / "xifo_pause.py").read_text(encoding="ascii").rstrip("\n") + "\n"
+    checksum = digest(bridge.encode("ascii"))
+    inner = "    cat > /usr/local/bin/xifo-ctl-inner <<'EOF'\n"
+    s = replace(s, inner, f"""    cat > "$LIB_DIR/xifo_pause.py.new" <<'XIFO_PAUSE_PY'
+{bridge}XIFO_PAUSE_PY
+    printf '%s  %s\\n' '{checksum}' "$LIB_DIR/xifo_pause.py.new" | sha256sum --check --status \\
+        || die "The pause bridge in the phone tools failed its checksum."
+    mv -f "$LIB_DIR/xifo_pause.py.new" "$LIB_DIR/xifo_pause.py"
+""" + inner)
+    s = replace(s, 'cmd="${1:-status}"\n[ $# -gt 0 ] && shift\n\ncase "$cmd" in\n',
+                r'''cmd="${1:-status}"
+[ $# -gt 0 ] && shift
+
+# The bridge pins these settings while asking for or holding a lease.
+if [ "$cmd" = ip ] || { [ "$cmd" = coop ] && [ "${1:-}" = set ]; }; then
+    mkdir -p /root/xifo-state
+    exec 8>>/root/xifo-state/pause.lock
+    exec 7>>/root/xifo-state/pause-admission.lock
+    # The map may still be resuming after the bridge has disconnected.
+    if ! flock -n 8 || ! flock -sn 7; then
+        echo '{"ok":false,"error":"Resume the game before changing how players connect."}'
+        exit 1
+    fi
+fi
+case "$cmd" in
+    pause-bridge)
+        exec python3 -I -u "$XIFO_LIB/xifo_pause.py" "$@"
+        ;;
+''')
+    ports = 'ports=$(xi_mysql xidb -N -e "SELECT DISTINCT zoneport FROM zone_settings WHERE zoneport <> 0 ORDER BY zoneport;")\n'
+    s = replace(s, ports, "")
+    start = "mkdir -p log/alliance-record\n"
+    s = replace(s, start, start + ports.rstrip("\n") + r''' || ports=""
+unset XIFO_PAUSE_ADMISSION_LOCK XIFO_PAUSE_CONTROL_SOCKET
+pause_admission=""
+if [ "$zone_addr" = 127.0.0.1 ] && [[ "$ports" =~ ^[0-9]+$ ]] &&
+        [ -r "$XIFO_LIB/xifo_pause.py" ] &&
+        python3 -I "$XIFO_LIB/xifo_pause.py" solo "$XIFO_IP_FILE"; then
+    pause_admission=/root/xifo-state/pause-admission.lock
+fi
+''')
+    s = replace(s, '    local pid now6 was6 n=0\n',
+                '    local pid now6 was6 n=0 pause_dispatch="" pause_parent=$BASHPID\n')
+    s = replace(s, "        pgrep -x 'xi_(map|world|connect)' >/dev/null || break\n",
+                """        pgrep -x 'xi_(map|world|connect)' >/dev/null || break
+        if [ -n "$pause_admission" ] && ! kill -0 "$pause_dispatch" 2>/dev/null; then
+            python3 -I -u "$XIFO_LIB/xifo_pause.py" serve "$XIFO_IP_FILE" "$owner" "$pause_parent" \\
+                >> "$XIFO_LOGS/pause.log" 2>&1 </dev/null 9>&- &
+            pause_dispatch=$!
+        fi
+""")
+    s = replace(s, '    done\n    bridge6_stop\n    ah_stop\n}\n',
+                '''    done
+    if [ -n "$pause_dispatch" ] && jobs -pr | grep -Fx "$pause_dispatch" >/dev/null; then
+        kill "$pause_dispatch" 2>/dev/null || true
+        wait "$pause_dispatch" 2>/dev/null || true
+    fi
+    bridge6_stop
+    ah_stop
+}
+''')
+    s = replace(s, 'echo "Stopping the server..."\nmkdir -p "$XIFO_RUN"\ntouch "$XIFO_RUN/stop"\n',
+                '''echo "Stopping the server..."
+mkdir -p "$XIFO_RUN"
+touch "$XIFO_RUN/stop"
+# Give the dispatcher a chance to close its leases before signalling the map.
+if [ -e /root/xifo-state/pause-dispatch.lock ]; then
+    flock -w 5 /root/xifo-state/pause-dispatch.lock true || true
+fi
+''')
+    return replace(s, '        coop)                         f="$XIFO_LOGS/coop.log" ;;\n',
+                   '        coop)                         f="$XIFO_LOGS/coop.log" ;;\n'
+                   '        pause)                        f="$XIFO_LOGS/pause.log" ;;\n')
+
+
 def phone_setup(kit=KIT, edited=True):
     """The setup script the app carries: UnNamedKiller's template with its helper files put in, as his own packager
     (server/make_setup.py) does, then this app's changes. edited=False: exactly what XIFO Server VERSION carries."""
@@ -911,6 +999,7 @@ def phone_setup(kit=KIT, edited=True):
         s = replace(s, KIT_OLD, KIT_NEW)
         s = replace(s, CHECK_OLD, CHECK_NEW)
         s = replace(s, CONFIG_OLD, CONFIG_NEW)
+        s = pause_tools(s)
         for old, new in AH_EDITS:
             s = replace(s, old, new)
         s = replace(s, 'echo "XIFO_UPDATE_DONE $(git -C "$XIFO_SRV" rev-parse --short HEAD)"\n',

@@ -45,6 +45,7 @@ sys.path.insert(0, str(GAME))
 sys.path.insert(0, str(KIT))
 import apply  # noqa: E402
 import fake_hub  # noqa: E402
+import test_phone_pause  # noqa: E402
 import xifoserver  # noqa: E402
 import launcher_coop  # noqa: E402
 import launcher_gamefiles  # noqa: E402
@@ -263,7 +264,7 @@ def pages(work, folder, cert, key, pin, pin_hex, archive, ashita, pictures=None)
     sources += [GAME / "java" / "com" / "xiforever" / "game" / name for name in apply.JAVA]
     sources += [generated / "Config.java"]
     sources += [HERE / "java" / "com" / "xiforever" / "game" / f"{n}.java"
-                for n in ("FakeKeystore", "Picture", "Pages", "Handed", "SessionTests")]
+                for n in ("FakeKeystore", "Picture", "Pages", "Handed", "SessionTests", "PauseTests")]
     # My world on this phone: this app's own code in XIFO Server's package, against a stand-in for its page
     world = HERE / "java" / "com" / "xifo" / "servercontrol"
     sources += [GAME / "java" / xifoserver.PACKAGE / name for name in xifoserver.OURS]
@@ -282,6 +283,21 @@ def pages(work, folder, cert, key, pin, pin_hex, archive, ashita, pictures=None)
     run([tool("java"), "-ea", "-cp", classes, "com.xifo.servercontrol.PlayTests",
          KIT / xifoserver.SOURCE / "app/src" / xifoserver.PACKAGE / "MainActivity.java", world / "MainActivity.java", work])
     run([tool("java"), "-ea", "-cp", classes, "com.xiforever.game.SessionTests", work])
+    pause = [tool("java"), "-ea", "-cp", classes, "com.xiforever.game.PauseTests", work, assets]
+    if sys.platform.startswith("linux"):
+        with tempfile.TemporaryDirectory(prefix="xifo-p-") as folder:
+            phone = test_phone_pause.Phone(folder)
+            try:
+                phone.start()
+                phone.wait_dispatch()
+                run(pause + [phone.ctl])
+                test_phone_pause.until(lambda: phone.seen(b"EOF"))
+                if not phone.seen(b"PAUSE Player123") or not phone.seen(b"RESUME"):
+                    raise AssertionError("The Android transport did not use the installed bridge")
+            finally:
+                phone.close()
+    else:
+        run(pause)
     return door, release
 
 

@@ -47,10 +47,12 @@ WORLD_PICTURES = ("drawable-nodpi/bg_dark_fantasy.png", "drawable-nodpi/bg_fruti
                   "drawable-xxxhdpi/ic_stat_xifo.png")
 WORLD_CLASSES = ("com.xifo.servercontrol.MainActivity", "com.xifo.servercontrol.PlayHere",
                  "com.xifo.servercontrol.UpdateJob", "com.xifo.servercontrol.UpdateReceiver",
-                 "com.xifo.servercontrol.ApkProvider", "com.xiforever.game.LocalWorld")
+                 "com.xifo.servercontrol.ApkProvider", "com.xifo.servercontrol.PauseTermux",
+                 "com.xiforever.game.LocalWorld")
 WORLD_PAGES = "com.xifo.servercontrol.MainActivity"
 GAMEPLAY_SERVICE = "com.xiforever.game.ClientForegroundService"
-GAMEPLAY_CLASSES = ("com.xiforever.game.GameSession", GAMEPLAY_SERVICE)
+GAMEPLAY_CLASSES = ("com.xiforever.game.GameSession", "com.xiforever.game.OfflinePause",
+                    "com.xiforever.game.PauseChannel", "com.xiforever.game.PauseState", GAMEPLAY_SERVICE)
 
 
 def require(condition, message):
@@ -119,6 +121,11 @@ def check_world(apk, names):
     require(script.startswith(b"#!/usr/bin/env bash\n") and re.search(rb"\nXIFO_TOOLS_VERSION=[0-9]{3,6} ", script)
             and b"\nfirst_defaults() {\n" in script and b"\n    update-channel)\n" in script,
             "The phone setup script in the APK is not the one this app's pages expect")
+    bridge = re.search(rb'''cat > "\$LIB_DIR/xifo_pause\.py\.new" <<'XIFO_PAUSE_PY'\n(.*?)\nXIFO_PAUSE_PY\n'''
+                       rb"    printf '%s  %s\\n' '([0-9a-f]{64})'", script, re.DOTALL)
+    require(bridge and digest(bridge[1] + b"\n").encode() == bridge[2]
+            and b'\n    pause-bridge)\n        exec python3 -I -u "$XIFO_LIB/xifo_pause.py" "$@"\n' in script,
+            "The phone setup script has no verified pause bridge")
     for picture in WORLD_PICTURES:
         folder, name = picture.split("/")
         # (the packager names a folder for the oldest Android that reads it: drawable-nodpi-v4)

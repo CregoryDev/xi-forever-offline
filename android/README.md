@@ -73,6 +73,14 @@ Use **Return to Game** on the Hub page or gameplay notification to pick up the s
 
 Allow XIFO Hub notifications to see the gameplay controls there. If notifications are blocked, Return to Game and Exit Game are still on the Hub page. If your phone often closes background apps, try setting Battery to **Unrestricted** for XIFO Hub and, for a world on this phone, Termux. Android can still close either app. Return to Game is available while the original game session is alive.
 
+### Pause a world on this phone
+
+Start the world with **Only this phone** selected and open it with **PLAY ON THIS PHONE**. Cooperative pause needs phone tools **3502** or later and a server with cooperative pause support. The world must run on a single map server with open-world hosting off. **Pause** appears when your character is fully in the world and you are the only human player. Bots and squad mates can stay.
+
+Tap **Pause**, then **Resume Game** when you are ready to play. In **This phone → Background play**, turn on **Auto-pause on minimise or lock** to request the same pause when you minimise the game or lock the screen. It starts off, and changes apply the next time you open the game. Continued background play for your phone world takes precedence over auto-pause. To resume after minimising or locking, return through the app or its gameplay notification and tap **Resume Game**.
+
+Closing the game releases the pause, and the world keeps running in Termux. To shut the world down, use **Stop** on its Status page. Resume before changing how players connect. Older servers and phone tools still let you play. Update the tools from the phone world's page when offered and use a server update that includes cooperative pause to get the Pause control.
+
 ## In the game
 
 Controls, settings and files are XI on Anything's, described in [its Android notes](https://github.com/ff-on-anything/xi-on-anything/blob/600c9d85b3e7a5c07e7c5de888d909f205f2ee1c/docs/platforms/android.md): a touch gamepad over the game, a controller if one is connected, and Back as Escape. When the game closes, the Hub page is there again.

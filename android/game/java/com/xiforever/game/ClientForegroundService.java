@@ -25,7 +25,44 @@ public final class ClientForegroundService extends Service {
     private static final String CHANNEL = "gameplay";
     private static GameActivity activity;
     private static GameSession session;
+    private static ClientForegroundService promotedService;
+    private static boolean pauseKeepAlive;
+    private static boolean paused;
     private GameActivity promotedGame;
+
+    static String pauseLogin(GameActivity game) {
+        return activity == game && session != null && session.world == GameSession.World.PHONE
+                ? game.getIntent().getStringExtra(LocalWorld.PAUSE_LOGIN) : null;
+    }
+
+    static boolean autoPause(GameActivity game) {
+        return pauseLogin(game) != null && !session.background
+                && game.getIntent().getBooleanExtra(LocalWorld.AUTO_PAUSE, false);
+    }
+
+    static void pauseChanged(GameActivity game, boolean keepAlive, boolean value) {
+        if (activity != game || session == null || (pauseKeepAlive == keepAlive && paused == value))
+            return;
+        pauseKeepAlive = keepAlive;
+        paused = value;
+        if (game.isFinishing())
+            return;
+        if (promotedService != null) {
+            if (session.background || pauseKeepAlive) {
+                NotificationManager manager = promotedService.getSystemService(NotificationManager.class);
+                if (manager != null)
+                    manager.notify(GameSession.NOTIFICATION_ID, promotedService.notification());
+            } else {
+                promotedService.stopForeground(STOP_FOREGROUND_REMOVE);
+                promotedService.promotedGame = null;
+                promotedService = null;
+            }
+        } else if (pauseKeepAlive && !session.background) {
+            // Arm this while the game is eligible and visible, before Android
+            // restricts service starts as the game goes to the background.
+            startPromotion(game);
+        }
+    }
 
     public static boolean attach(GameActivity game) {
         if (activity != null) {
@@ -64,11 +101,18 @@ public final class ClientForegroundService extends Service {
     public static void promote(GameActivity game) {
         if (activity != game || session == null || !session.background)
             return;
+        startPromotion(game);
+    }
+
+    private static void startPromotion(GameActivity game) {
         try {
             game.startForegroundService(session.identify(new Intent(game, ClientForegroundService.class)
                     .putExtra(FOREGROUND, true)));
         } catch (RuntimeException e) {
-            showFailure(game, e);
+            if (session.background)
+                showFailure(game, e);
+            else
+                Log.w("XIFO", "Could not start the pause foreground service", e);
         }
     }
 
@@ -79,6 +123,8 @@ public final class ClientForegroundService extends Service {
         // while SDL is joining its game thread can attach to a dying process.
         activity = null;
         session = null;
+        pauseKeepAlive = false;
+        paused = false;
         game.stopService(new Intent(game, ClientForegroundService.class));
     }
 
@@ -117,15 +163,24 @@ public final class ClientForegroundService extends Service {
             return START_NOT_STICKY;
         }
 
-        if (!expectForeground || !session.background || promotedGame == game)
+        if (!expectForeground || promotedGame == game)
             return START_NOT_STICKY;
+        if (!session.background && !pauseKeepAlive) {
+            promoteClosing();
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         try {
             promoteNow(GameSession.NOTIFICATION_ID, game.isFinishing() ? placeholderNotification() : notification());
             promotedGame = game;
-            if (!game.isFinishing())
+            promotedService = this;
+            if (session.background && !game.isFinishing())
                 game.setBackgroundGameplay(true);
         } catch (RuntimeException e) {
-            showFailure(game, e);
+            if (session.background)
+                showFailure(game, e);
+            else
+                Log.w("XIFO", "Could not promote the pause foreground service", e);
             stopSelf(startId);
         }
         return START_NOT_STICKY;
@@ -180,7 +235,7 @@ public final class ClientForegroundService extends Service {
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle("XIFO Hub")
-                .setContentText("Gameplay active \u00B7 " + session.world.label)
+                .setContentText((paused ? "Gameplay paused \u00B7 " : "Gameplay active \u00B7 ") + session.world.label)
                 .setContentIntent(back)
                 .addAction(new Notification.Action.Builder(null, "Return to Game", back).build())
                 .addAction(new Notification.Action.Builder(null, "Exit Game", exit).build())
@@ -200,10 +255,12 @@ public final class ClientForegroundService extends Service {
     @Override
     public void onDestroy() {
         if (promotedGame != null) {
-            if (activity == promotedGame && !activity.isFinishing())
+            if (activity == promotedGame && session.background && !activity.isFinishing())
                 activity.setBackgroundGameplay(false);
             stopForeground(STOP_FOREGROUND_REMOVE);
         }
+        if (promotedService == this)
+            promotedService = null;
         super.onDestroy();
     }
 

@@ -12,6 +12,7 @@ The checkout is ff-on-anything/xi-on-anything at REVISION, untouched. The overla
   - lets the packager take the app's version and assets;
   - makes the game check the server's key when the Hub page asks it to (XIFO_LOGIN_PIN);
   - adds optional background gameplay, live-session controls, and surface and input recovery;
+  - adds cooperative pause for compatible phone worlds, including a pause-aware guest clock;
   - keeps the window mode chosen in the game (Windowed) for the next start (patches/windowed.patch);
   - respects the Soft Keyboard button chosen in Config > Gamepad at the next mobile start;
   - adds My world on this phone: UnNamedKiller's XIFO Server from android/server, whose pages run a whole world
@@ -37,6 +38,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import background  # noqa: E402
+import pause_native  # noqa: E402
 import xifoserver  # noqa: E402
 
 UPSTREAM = "ff-on-anything/xi-on-anything"
@@ -72,12 +74,22 @@ BLOBS = {
     TOUCH: "a10256ff891de4edc981e776d3a0fa601b695887",
     INPUT: "860671031f92423ae14d9ffe7f7940d5ed1f4e77",
     USER32: "c3d3b50c4ef6d93cdf3ddfd68807c92d2a0253dd",
+    "runtime/portable/plat.h": "f88f3130c6ed4bff73f0cda97b5b7c5ec03c40c7",
+    "runtime/portable/gthread.c": "10fc3e289f72c68812d11be13dd37b78f1ca6463",
+    "runtime/portable/gamecore/gamecore_files.c": "8ce6cabc7c9a30d182b0a5b45babdfd10dae11cf",
+    "runtime/portable/winapi/k32.c": "e2e405972e08c6c428901ca282aa35cffaf75a1f",
+    "runtime/portable/winapi/k32_io.c": "eb33ece674fe798981005fee1bd0df50a402a4c0",
+    "runtime/portable/winapi/dsound.c": "02f5d4a16970566f6d24ed6a55ee8938cdae0071",
+    "runtime/portable/winapi/kobj.c": "f661cdaf760ae6f59000d81266eeb4b44bbe4c33",
+    "runtime/portable/winapi/ws2.c": "eb9ceaa007605517193c0fe487ab69f3d01fe79a",
+    "tools/build_android.py": "a27394cfb64f80cf4ae111611bb0b0b66304de38",
     HOST: "28a580f90a780d3a8fd5bb78aee560dc6bb89f4c",
     REGISTRY: "2e5e2c69736f4cd9a25a7e00c11adf6ace944aee",
 }
 JAVA = ("Json.java", "Pin.java", "HubException.java", "HubHttp.java", "HubApi.java", "BackupCode.java",
         "Fetch.java", "GameFiles.java", "Addons.java", "Vault.java", "Look.java", "LocalWorld.java", "Stink.java",
-        "HubActivity.java", "GameSession.java", "ClientForegroundService.java")
+        "HubActivity.java", "GameSession.java", "ClientForegroundService.java",
+        "PauseChannel.java", "PauseState.java", "OfflinePause.java")
 # What the Hub pages are drawn with, the XIFO app's Dark Fantasy look: {name in the app's assets: file in the
 # kit}. The fonts are the launcher's (SIL Open Font License, shown in the app with the other licenses), the
 # shields and the banner are the launcher's own, the backdrop is the XIFO app's moonlit vista (art/).
@@ -289,7 +301,7 @@ def manifest(original):
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps the player's live gameplay session running while the game is minimised." />
+                android:value="Keeps the player's gameplay session available while minimised or paused." />
         </service>
 {xifoserver.manifest_application()}    </application>
 </manifest>
@@ -312,6 +324,7 @@ def activity(s):
     private boolean xifoSession;
     private boolean xifoPromotionRequested;
     private boolean xifoStinkStarted;
+    private com.xiforever.game.OfflinePause xifoOfflinePause;
 
     @Override
     protected boolean xifoAllowCreate() {
@@ -325,7 +338,51 @@ def activity(s):
         if (xifoSession && !mBrokenLibraries && !xifoPromotionRequested) {
             xifoPromotionRequested = true;
             com.xiforever.game.ClientForegroundService.promote(this);
+            if (mLayout != null)
+                xifoOfflinePause = com.xiforever.game.OfflinePause.attach(this, mLayout);
         }
+        if (xifoOfflinePause != null)
+            xifoOfflinePause.onActivityResumed();
+    }
+
+    @Override
+    protected void onPause() {
+        if (xifoOfflinePause != null)
+            xifoOfflinePause.onActivityPaused();
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        if (xifoOfflinePause != null)
+            xifoOfflinePause.onActivityStopped();
+        super.onStop();
+    }
+
+    public boolean canPauseGameplay() {
+        return canAutoPauseGameplay() && hasWindowFocus();
+    }
+
+    public boolean canAutoPauseGameplay() {
+        return mSDLThread != null && !isFinishing();
+    }
+
+    public void setCooperativePause(boolean paused) {
+        if (xifoSession && !mBrokenLibraries)
+            setXifoCooperativePause(paused);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (xifoOfflinePause != null && xifoOfflinePause.blocksInput()
+                && (event.isFromSource(InputDevice.SOURCE_GAMEPAD)
+                    || event.isFromSource(InputDevice.SOURCE_JOYSTICK)
+                    || event.isFromSource(InputDevice.SOURCE_KEYBOARD)
+                        && event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_UP
+                        && event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_DOWN
+                        && event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_MUTE))
+            return true;
+        return super.dispatchKeyEvent(event);
     }
 
     public void setBackgroundGameplay(boolean enabled) {
@@ -351,7 +408,10 @@ def activity(s):
             return;
         }
         try {
-            stopXifoBackgroundForDestroy();
+            if (!mBrokenLibraries)
+                stopXifoBackgroundForDestroy();
+            if (xifoOfflinePause != null)
+                xifoOfflinePause.close();
             super.onDestroy();
         } finally {
             try {
@@ -366,10 +426,13 @@ def activity(s):
 ''')
     s = replace(s, "    public boolean dispatchGenericMotionEvent(MotionEvent event) {\n",
                 "    public boolean dispatchGenericMotionEvent(MotionEvent event) {\n"
-                "        if (!xifoSession) return false;\n")
+                "        if (!xifoSession) return false;\n"
+                "        if (xifoOfflinePause != null && xifoOfflinePause.blocksInput()) return true;\n")
     s = replace(s, "    public void onBackPressed() {\n        if (mBrokenLibraries) {\n"
                 "            super.onBackPressed();\n",
-                "    public void onBackPressed() {\n        if (!xifoSession || mBrokenLibraries) {\n"
+                "    public void onBackPressed() {\n"
+                "        if (xifoOfflinePause != null && xifoOfflinePause.blocksInput()) return;\n"
+                "        if (!xifoSession || mBrokenLibraries) {\n"
                 "            finish();\n")
     return replace(s, 'Toast.makeText(GameActivity.this, "Allow All files access so XI on Anything can read',
                    f'Toast.makeText(GameActivity.this, "Allow All files access so {LABEL} can read')
@@ -603,7 +666,53 @@ def patched(s, diff):
 def zone_keyboard(s):
     """A button edit opts in. The game's zone keyboard has a separate Config switch."""
     s = replace(s, '"The game\'s on-screen keyboard, to type with the pad."',
-                '"Assign a button to turn on the game keyboard in a zone if it is off."')
+                '"No controller? Tap to cycle free buttons and None. Left/right can reassign a button."')
+    # The touch window and the in-game page have separate record handlers.
+    # Without a physical controller there is no button event to wait for.
+    marker = "static List *list_of(const char *key)"
+    s = replace(s, marker, """
+#ifdef FFXI_MOBILE
+static void xifo_touch_keyboard(void)
+{
+	int map[PAD_FUNCS];
+	pad_read(map);
+	/* A tap must never unbind Confirm, Cancel or another control. The
+	 * regular left/right picker can still make an explicit reassignment. */
+	for (int i = pad_get(25) + 1; i < PAD_NBUTTONS; ++i) {
+		int k = 0;
+		while (k < PAD_FUNCS && map[k] != PAD_BUTTONS[i].code)
+			++k;
+		if (k == PAD_FUNCS) {
+			pad_set(25, i);
+			return;
+		}
+	}
+	pad_set(25, 0);
+}
+#endif
+
+""" + marker)
+    record = "\tif (c < 0 || !padmap_open())\n\t\treturn;"
+    s = replace(s, record, """	if (c < 0)
+		return;
+	int opened = padmap_open();
+#ifdef FFXI_MOBILE
+	if (c == PAD_ROW + 25 && (!opened || !padmap_device())) {
+		xifo_touch_keyboard();
+		return;
+	}
+#endif
+	if (!opened)
+		return;""")
+    select = "\t\telse if (row->kind == PICK && l &&\n\t\t\t (pmap_ctl(row->key) >= 0 || l == &g_pad) &&"
+    s = replace(s, select, """#ifdef FFXI_MOBILE
+		else if (ev == EV_SELECT && l == &g_pad && rec_key(row) == PAD_ROW + 25 && !padmap_device()) {
+			padmap_listen(-1);
+			g_pmap_nopad_ctl = g_pmap_missed_ctl = g_pad_listen = -1;
+			xifo_touch_keyboard();
+		}
+#endif
+""" + select)
     set_pad = "static void pad_set(int f, int i)"
     s = replace(s, set_pad, """
 #if defined(FFXI_MOBILE) && defined(FFXI_WRAP_CONFIG_SET)
@@ -900,13 +1009,21 @@ def display(s):
 		return;
 """
     s = replace(s, reuse, """#ifdef FFXI_MOBILE
+	static int retry_w, retry_h;
+	static unsigned failures;
 	int separate = mw != bw || mh != bh;
+	if (!separate || mw != retry_w || mh != retry_h)
+		retry_w = mw, retry_h = mh, failures = 0;
 	if (mw == rd16(scene + 0x14) && mh == rd16(scene + 0x16) &&
 	    (rd32(gfx + 0x1e0) != 0) == separate &&
 	    (rd32(gfx + 0x1e8) != 0) == separate) {
+		failures = 0;
+		/* Reusing the target does not imply the display globals survived
+		 * a resume. Restore them even if the window manager already fits. */
+		if (rd32(DISP_MENU_W) != (uint32_t)mw || rd32(DISP_MENU_H) != (uint32_t)mh)
+			wr32(DISP_MENU_W, (uint32_t)mw), wr32(DISP_MENU_H, (uint32_t)mh);
 		if (w0 >= 64 && h0 >= 64 && (w0 != mw || h0 != mh) &&
 		    !rd16(MGR + 0x7c) && !rd16(MGR + 0x7e)) {
-			wr32(DISP_MENU_W, (uint32_t)mw), wr32(DISP_MENU_H, (uint32_t)mh);
 			wr16(MGR + 0x80, (uint16_t)mw), wr16(MGR + 0x82, (uint16_t)mh);
 			windows_follow(w0, h0, mw, mh);
 		}
@@ -914,6 +1031,24 @@ def display(s):
 	}
 #else
 """ + reuse + "#endif\n")
+    # A successful resize can still be followed by a failed color or depth
+    # allocation. Use the safe fallback for this frame, keeping the requested
+    # menu size pending for at most two more Presents.
+    resources = """		if (tex && depth)
+			wr32(gfx + 0x1e0, tex), wr32(gfx + 0x1e8, depth);
+		else {
+"""
+    s = replace(s, resources, """#ifdef FFXI_MOBILE
+		if (tex && depth) {
+			failures = 0;
+			wr32(gfx + 0x1e0, tex), wr32(gfx + 0x1e8, depth);
+		} else {
+			if (++failures < 3)
+				g_display_live = 1;
+			else
+				failures = 0;
+#else
+""" + resources + "#endif\n")
     # The output pointer is scratch + 48. Use the existing back-buffer
     # fallback if the first frame cannot allocate that storage.
     s = replace(s, "			guest_thiscall(DISP_RT, gfx, 5,",
@@ -1020,11 +1155,13 @@ def plan(root, cfg):
              LOGIN: login, DISPLAY: display, HOST: keyboard, REGISTRY: registry,
              VULKAN: lambda s: background.vulkan(s, replace), TOUCH: lambda s: background.touch(s, replace),
              INPUT: lambda s: background.input(s, replace), USER32: lambda s: background.user32(s, replace)}
-    for name, edit in edits.items():
+    for name in (*edits, *pause_native.FILES):
         data = (root / name).read_bytes()
         if blob(data) != BLOBS[name]:
             raise ValueError(f"Expected {name} from {UPSTREAM} at {REVISION[:12]}. Review a different client first.")
-        out[name] = edit(data.decode("utf-8")).encode("utf-8")
+        out[name] = edits[name](data.decode("utf-8")).encode("utf-8") if name in edits else data
+    pause_native.stage(out, replace, HERE, cfg["build"])
+    out[USER32] = pause_native.user32(out[USER32].decode("utf-8"), replace).encode("utf-8")
     out["tools/xifo_sdl.py"] = (HERE / "xifo_sdl.py").read_bytes()
     out["runtime/portable/xifo_background.h"] = background.HEADER.encode("utf-8")
     package = MAIN + "java/com/xiforever/game/"

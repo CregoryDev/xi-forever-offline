@@ -697,6 +697,10 @@ public final class HubActivity extends Activity {
     }
 
     private void startGame(GameSession launch, String[] args, String[] env) {
+        startGame(launch, args, env, null);
+    }
+
+    private void startGame(GameSession launch, String[] args, String[] env, String pauseLogin) {
         String problem = gameProblem();
         if (problem != null || !launch.canLaunch(this)) {
             launch.abandonLaunch(this);
@@ -705,7 +709,10 @@ public final class HubActivity extends Activity {
         }
         try {
             startActivity(launch.identify(new Intent(this, BuildActivity.class).putExtra(GameActivity.EXTRA_ARGS, args)
-                    .putExtra(GameActivity.EXTRA_ENV, env).putExtra(GameActivity.EXTRA_BUILD, Config.GAME_BUILD)));
+                    .putExtra(GameActivity.EXTRA_ENV, env).putExtra(GameActivity.EXTRA_BUILD, Config.GAME_BUILD)
+                    .putExtra(LocalWorld.PAUSE_LOGIN, pauseLogin)
+                    .putExtra(LocalWorld.AUTO_PAUSE,
+                            LocalWorld.autoPause(launch, pauseLogin, GameSession.autoPausePhone(this)))));
             gameHadAddons = java.util.Arrays.asList(args).contains("--android-addons");
             gameInOwnWorld = launch.world == GameSession.World.PHONE;
             gameStarted = System.currentTimeMillis();
@@ -773,7 +780,8 @@ public final class HubActivity extends Activity {
                     public void run() {
                         startGame(s.launch, gameArgs(addonArgs, "--server", s.host, "--user", s.login, "--loader-version",
                                 "3.0.0", "--trust", "off"),
-                                new String[] {"FFXI_PASSWORD=" + s.password, "XIFO_LOGIN_PIN=" + Pin.hex(s.pin)});
+                                new String[] {"FFXI_PASSWORD=" + s.password, "XIFO_LOGIN_PIN=" + Pin.hex(s.pin)},
+                                LocalWorld.pauseLogin(s.launch, s.host, s.login));
                     }
                 };
             }
@@ -941,6 +949,24 @@ public final class HubActivity extends Activity {
                     }
                 }
             });
+            card("Pause my phone world");
+            text("Pause is available in a compatible phone world with one human player. "
+                    + "When the game pauses, tap Resume Game to continue.", 15, Look.INK);
+            boolean autoPause = GameSession.autoPausePhone(HubActivity.this);
+            row("Auto-pause on minimise or lock" + (autoPause ? "  \u00B7  On" : "  \u00B7  Off"), new Runnable() {
+                @Override
+                public void run() {
+                    if (!GameSession.setAutoPausePhone(HubActivity.this, !autoPause)) {
+                        say("The gameplay setting could not be saved.");
+                        return;
+                    }
+                    show(gameplayPage);
+                    if (!autoPause && !GameSession.World.PHONE.background(HubActivity.this))
+                        promptForGameplayNotifications();
+                }
+            });
+            if (autoPause && GameSession.World.PHONE.background(HubActivity.this))
+                text("This phone world uses continued background play on minimise and lock.", 14, Look.DIM);
         }
     };
 

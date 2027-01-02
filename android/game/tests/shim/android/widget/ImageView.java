@@ -6,7 +6,7 @@ import android.view.View;
 
 public class ImageView extends View {
     public enum ScaleType {
-        FIT_CENTER, CENTER_CROP, FIT_XY
+        FIT_CENTER, CENTER_CROP, FIT_XY, CENTER
     }
 
     public Bitmap picture;

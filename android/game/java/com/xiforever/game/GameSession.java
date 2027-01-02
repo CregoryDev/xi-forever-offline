@@ -58,6 +58,16 @@ public final class GameSession {
     static final String RETURN = "com.xiforever.game.RETURN";
     public static final String CLOSED = "com.xiforever.game.CLOSED";
     private static final long LAUNCH_TIMEOUT_MS = 60_000;
+    private static final String AUTO_PAUSE_PHONE = "auto_pause_phone";
+
+    static boolean autoPausePhone(Context context) {
+        return context.getSharedPreferences("gameplay", Context.MODE_PRIVATE).getBoolean(AUTO_PAUSE_PHONE, false);
+    }
+
+    static boolean setAutoPausePhone(Context context, boolean enabled) {
+        return context.getSharedPreferences("gameplay", Context.MODE_PRIVATE).edit()
+                .putBoolean(AUTO_PAUSE_PHONE, enabled).commit();
+    }
 
     // Held by :game until process exit, including crashes and cached-process teardown.
     private static FileLock processLock;

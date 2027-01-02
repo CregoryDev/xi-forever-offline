@@ -15,6 +15,17 @@ import android.content.Intent;
 public final class LocalWorld {
     /* XIFO Server's pages (android/game/xifoserver.py: PAGES). Named, not referred to: the Hub page stands alone. */
     static final String PAGES = "com.xifo.servercontrol.MainActivity";
+    static final String PAUSE_LOGIN = "com.xiforever.game.PAUSE_LOGIN";
+    static final String AUTO_PAUSE = "com.xiforever.game.AUTO_PAUSE";
+
+    static String pauseLogin(GameSession launch, String host, String login) {
+        return launch.world == GameSession.World.PHONE && "127.0.0.1".equals(host)
+                && login != null && login.matches("[A-Za-z0-9]{3,16}") ? login : null;
+    }
+
+    static boolean autoPause(GameSession launch, String pauseLogin, boolean configured) {
+        return launch.world == GameSession.World.PHONE && !launch.background && pauseLogin != null && configured;
+    }
 
     static final class SignIn {
         final String host, login, password, pin;
@@ -58,8 +69,9 @@ public final class LocalWorld {
             return why;
         if (!launch.canLaunch(from))
             return EXPIRED;
+        SignIn attempt = new SignIn(host, login, password, pin, launch);
         synchronized (LocalWorld.class) {
-            waiting = new SignIn(host, login, password, pin, launch);
+            waiting = attempt;
         }
         try {
             from.startActivity(new Intent(from, HubActivity.class)
@@ -67,9 +79,10 @@ public final class LocalWorld {
             return null;
         } catch (RuntimeException e) {
             synchronized (LocalWorld.class) {
-                if (waiting != null && waiting.launch == launch)
+                if (waiting == attempt)
                     waiting = null;
             }
+            launch.abandonLaunch(from);
             return "The game could not open. Press PLAY again.";
         }
     }

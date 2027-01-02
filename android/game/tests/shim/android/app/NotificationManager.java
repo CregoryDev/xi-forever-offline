@@ -13,4 +13,7 @@ public final class NotificationManager {
 
     public void cancel(int id) {
     }
+
+    public void notify(int id, Notification notification) {
+    }
 }

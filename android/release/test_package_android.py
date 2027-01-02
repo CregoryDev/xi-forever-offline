@@ -35,8 +35,12 @@ def addons(change=None):
     return files
 
 
-SETUP = (b"#!/usr/bin/env bash\nXIFO_TOOLS_VERSION=2301     # the app\nfirst_defaults() {\n}\ncase x in\n"
-         b"    update-channel)\n        ;;\nesac\n")
+PAUSE_HELPER = b"# bridge stand-in\n"
+SETUP = (b"#!/usr/bin/env bash\nXIFO_TOOLS_VERSION=2301     # the app\nfirst_defaults() {\n}\n"
+         b'    cat > "$LIB_DIR/xifo_pause.py.new" <<\'XIFO_PAUSE_PY\'\n' + PAUSE_HELPER
+         + b"XIFO_PAUSE_PY\n    printf '%s  %s\\n' '" + digest(PAUSE_HELPER).encode() + b"'\n"
+         + b"case x in\n    update-channel)\n        ;;\n"
+         + b'    pause-bridge)\n        exec python3 -I -u "$XIFO_LIB/xifo_pause.py" "$@"\n        ;;\nesac\n')
 DEX = b"dex" + b"".join(b"\x00L" + name.replace(".", "/").encode() + b";"
                        for name in WORLD_CLASSES + GAMEPLAY_CLASSES) + b"\x00"
 MANIFEST = b"manifest" + WORLD_PAGES.encode("utf-16-le") + b"\x00" + GAMEPLAY_SERVICE.encode("utf-16-le")
@@ -241,6 +245,8 @@ class PackageTest(unittest.TestCase):
         cases += [dict(replace={"AndroidManifest.xml": b"manifest of an app without the pages"}),
                   dict(replace={"AndroidManifest.xml": MANIFEST.replace(GAMEPLAY_SERVICE.encode("utf-16-le"), b"")}),
                   dict(replace={"assets/" + WORLD_ASSETS[0]: b""}),
+                  dict(replace={"assets/" + WORLD_ASSETS[0]: SETUP.replace(PAUSE_HELPER, b"# damaged helper\n")}),
+                  dict(replace={"assets/" + WORLD_ASSETS[0]: SETUP.replace(b"pause-bridge)", b"other-command)")}),
                   # XIFO Server's own script, without this app's changes: the pages would wait for answers it never gives
                   dict(replace={"assets/" + WORLD_ASSETS[0]: world.phone_setup(edited=False).encode()}),
                   dict(replace={"assets/" + WORLD_ASSETS[0]: SETUP.replace(b"2301", b"23")})]

@@ -223,6 +223,7 @@ final class PlayHere {
         update();
         a.ctl(new MainActivity.Done() {
             public void run(MainActivity.Result r) {
+                if (a.isFinishing() || a.isDestroyed()) return;
                 busy = false;
                 update();
                 String problem = MainActivity.problem(r);
@@ -278,7 +279,8 @@ final class PlayHere {
 
     private void keep(String login, boolean ready, boolean thenPlay) {
         if (a.importing) return;
-        SharedPreferences.Editor e = prefs().edit().putString(ACCOUNT, login).remove(IMPORTED);
+        // The imported world can outlive this login, including after reopening the app.
+        SharedPreferences.Editor e = prefs().edit().putString(ACCOUNT, login);
         if (ready) {
             e.putString(READY, login);
         } else {
@@ -306,8 +308,14 @@ final class PlayHere {
         update();
         a.ctl(new MainActivity.Done() {
             public void run(MainActivity.Result r) {
+                if (!canFinishLaunch(launch)) return;
                 String problem = MainActivity.problem(r);
                 if (ready && problem != null && problem.startsWith("There is no player account")) {
+                    if (choosingAfterImport()) {
+                        prefs().edit().remove(ACCOUNT).remove(READY).apply();
+                        enter(login, password, "That imported account is missing. Check Players and select your account again.", launch);
+                        return;
+                    }
                     prefs().edit().remove(READY).apply();       // deleted under Players since: made again
                     make(login, password, launch);
                     return;
@@ -328,9 +336,24 @@ final class PlayHere {
         }
         a.ctl(new MainActivity.Done() {
             public void run(MainActivity.Result r) {
+                if (!canFinishLaunch(launch)) return;
                 made(login, password, MainActivity.problem(r), launch);
             }
         }, "account-add", login, password);
+    }
+
+    private boolean canFinishLaunch(GameSession launch) {
+        if (a.isFinishing() || a.isDestroyed()) {
+            launch.abandonLaunch(a);
+            return false;
+        }
+        if (launch.canLaunch(a))
+            return true;
+        busy = false;
+        update();
+        launch.abandonLaunch(a);
+        a.toast("The game is no longer opening. Press PLAY again.");
+        return false;
     }
 
     private void made(String login, String password, String problem, GameSession launch) {

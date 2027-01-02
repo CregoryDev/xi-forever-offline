@@ -29,6 +29,10 @@ public class ViewGroup extends View {
             rightMargin = right;
             bottomMargin = bottom;
         }
+
+        public void setMarginEnd(int end) {
+            rightMargin = end;
+        }
     }
 
     private final List<View> children = new ArrayList<>();

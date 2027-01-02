@@ -49,13 +49,29 @@ def activity(text):
     text = replace(text, "    /* Transition to next state */\n    public static void handleNativeState() {\n", """
     private static boolean mXifoBackgroundExecution;
     private static boolean mXifoPresentationVisible = true;
+    private static boolean mXifoCooperativePause;
+    private static boolean mXifoPauseInputSuspended;
+    private static boolean mXifoDestroying;
     private static native void nativeSetXifoPresentationVisible(boolean visible);
     private static native void nativeSetXifoInputEnabled(boolean enabled);
+    private static native void nativeSetXifoClockPaused(boolean paused);
+
+    protected static void setXifoCooperativePause(boolean paused) {
+        if (mXifoDestroying || mXifoCooperativePause == paused)
+            return;
+        mXifoCooperativePause = paused;
+        if (paused) {
+            mXifoPauseInputSuspended = true;
+            nativeSetXifoInputEnabled(false);
+        }
+        nativeSetXifoClockPaused(paused);
+        handleNativeState();
+    }
 
     // Called on the activity thread after promotion or when foreground service coverage ends.
     protected static void setXifoBackgroundExecution(boolean enabled) {
         mXifoBackgroundExecution = enabled;
-        if (!enabled) {
+        if (!enabled && !mXifoPauseInputSuspended && !mXifoDestroying) {
             if (!mXifoPresentationVisible) {
                 mXifoPresentationVisible = true;
                 nativeSetXifoPresentationVisible(true);
@@ -68,23 +84,26 @@ def activity(text):
     // SDL's destroy event wakes a suspended native loop. Do not run a normal
     // pause/resume transition or reopen input/presentation on the way to quit.
     protected static void stopXifoBackgroundForDestroy() {
-        if (mXifoBackgroundExecution) {
-            mXifoBackgroundExecution = false;
-            nativeSetXifoInputEnabled(false);
-            if (mXifoPresentationVisible) {
-                mXifoPresentationVisible = false;
-                nativeSetXifoPresentationVisible(false);
-            }
+        mXifoDestroying = true;
+        mXifoBackgroundExecution = false;
+        nativeSetXifoInputEnabled(false);
+        if (mXifoPresentationVisible) {
+            mXifoPresentationVisible = false;
+            nativeSetXifoPresentationVisible(false);
         }
     }
 
     /* Transition to next state */
     public static void handleNativeState() {
-        if (mXifoBackgroundExecution) {
-            boolean visible = mNextNativeState == NativeState.RESUMED &&
+        if (mXifoDestroying)
+            return;
+        if (mXifoBackgroundExecution || mXifoPauseInputSuspended) {
+            boolean visible = !mXifoCooperativePause && mNextNativeState == NativeState.RESUMED &&
                     mSurface != null && mSurface.mIsSurfaceReady &&
                     (mHasFocus || mHasMultiWindow) && mIsResumedCalled;
             nativeSetXifoInputEnabled(visible && mHasFocus);
+            if (visible && mHasFocus)
+                mXifoPauseInputSuspended = false;
             if (mXifoPresentationVisible != visible) {
                 mXifoPresentationVisible = visible;
                 nativeSetXifoPresentationVisible(visible);
@@ -94,7 +113,14 @@ def activity(text):
                     mSurface.handlePause();
                 }
             }
-            if (!visible && mSDLThread != null) {
+            if (mXifoCooperativePause) {
+                if (mCurrentNativeState != NativeState.PAUSED) {
+                    nativePause();
+                    mCurrentNativeState = NativeState.PAUSED;
+                }
+                return;
+            }
+            if (mXifoBackgroundExecution && !visible && mSDLThread != null) {
                 // The surface can disappear while the SDL/guest thread keeps pumping.
                 // If promotion raced with the normal SDL pause, wake that thread too.
                 if (mCurrentNativeState == NativeState.PAUSED) {
@@ -104,6 +130,12 @@ def activity(text):
                 return;
             }
         }
+""")
+    text = replace(text, "            SDLActivity.nativeSendQuit();\n", """            if (mXifoCooperativePause) {
+                mXifoCooperativePause = false;
+                nativeSetXifoClockPaused(false);
+            }
+            SDLActivity.nativeSendQuit();
 """)
     for callback in ("onResume()", "onPause()", "onStart()", "onStop()",
                      "onTrimMemory(level)", "onConfigurationChanged(newConfig)",

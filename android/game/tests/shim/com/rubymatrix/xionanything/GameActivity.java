@@ -6,9 +6,22 @@ import android.app.Activity;
  * the real GameActivity still has them. */
 public class GameActivity extends Activity {
     public boolean backgroundGameplay;
+    public boolean cooperativePause;
 
     public void setBackgroundGameplay(boolean enabled) {
         backgroundGameplay = enabled;
+    }
+
+    public boolean canPauseGameplay() {
+        return !isFinishing();
+    }
+
+    public boolean canAutoPauseGameplay() {
+        return !isFinishing();
+    }
+
+    public void setCooperativePause(boolean paused) {
+        cooperativePause = paused;
     }
 
     public static final String EXTRA_BUILD = "com.rubymatrix.xionanything.BUILD";
